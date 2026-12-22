@@ -20,7 +20,7 @@ from .profile import Profile, load_profile
 from .settings import Settings, load_settings
 from .sources import SourceError
 from .sources.adzuna import Adzuna
-from .store import Store
+from .store import Store, StoreError
 from .telegram import TelegramChat, TelegramError
 from .wizard import run_wizard, wait_for_chat
 
@@ -168,7 +168,7 @@ def main() -> None:
     args = parser.parse_args()
     try:
         _COMMANDS[args.command][0](load_settings())
-    except SetupProblem as problem:
+    except (SetupProblem, StoreError) as problem:
         sys.exit(str(problem))
     except httpx.HTTPError as error:
         sys.exit(f"Network problem: {type(error).__name__}")

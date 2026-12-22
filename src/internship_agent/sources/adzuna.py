@@ -29,6 +29,7 @@ def parse_adzuna(data: Any) -> list[Job]:
                 source="adzuna",
                 title=title,
                 company=(item.get("company") or {}).get("display_name") or "",
+                provider_id=f"adzuna:{item['id']}" if item.get("id") else "",
                 location=", ".join(area) or place.get("display_name") or "",
                 url=item["redirect_url"],
                 description=description,

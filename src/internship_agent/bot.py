@@ -52,7 +52,9 @@ class Bot:
     def card(self, stored: StoredJob) -> str:
         job, decision = stored.job, stored.decision
         assert decision is not None, "only assessed jobs are offered"
-        lines = [f"<b>{_esc(job.title)}</b>", _esc(job.company or job.source)]
+        # Two openings can share a title, and then the team tells them apart.
+        where = " · ".join(part for part in (job.company or job.source, job.team) if part)
+        lines = [f"<b>{_esc(job.title)}</b>", _esc(where)]
         lines.append(f"{self._text('score')}: <b>{decision.score}/100</b>")
         lines.append(self._travel_line(stored))
         lines += [f"➕ {_esc(reason)}" for reason in decision.pros]
