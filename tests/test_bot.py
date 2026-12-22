@@ -226,3 +226,51 @@ def test_status_command(world) -> None:
     world.offer()
     world.bot.handle(Event(message_id=5, text="/durum"))
     assert "Waiting: 1" in world.chat.last
+
+
+def test_skipping_closes_a_preview_that_is_still_open(world) -> None:
+    job_id = world.offer()
+    world.press(f"apply:{job_id}")
+    preview = len(world.chat.messages)
+    world.press(f"skip:{job_id}", 1)
+    world.press(f"send:{job_id}", preview)
+    assert world.mailer.sent == []
+    assert "already handled" in world.chat.last
+
+    world.bot.handle(Event(message_id=99, text="shorter", reply_to=preview))
+    assert "already handled" in world.chat.last, "a reply cannot open it again either"
+    assert world.store.job(job_id).status == "skipped"
+
+
+@pytest.mark.parametrize("status", ["new", "rejected", "skipped", "applied"])
+def test_only_an_offered_job_can_be_sent(world, status) -> None:
+    """Also covers databases written before skipping closed the draft."""
+    job_id = world.offer()
+    world.press(f"apply:{job_id}")
+    world.store.set_status(job_id, status)
+    world.press(f"send:{job_id}")
+    assert world.mailer.sent == []
+    assert world.store.draft(job_id).status == "draft"
+
+
+def test_apply_after_an_interrupted_send_does_not_start_again(world) -> None:
+    job_id = world.offer()
+    world.press(f"apply:{job_id}")
+    preview = len(world.chat.messages)
+    world.store.set_draft_status(job_id, "sending")  # the program was closed at this moment
+    world.press(f"apply:{job_id}", 1)
+    assert "check Sent in Gmail" in world.chat.last
+    for press in (f"send:{job_id}", f"cancel:{job_id}", f"send:{job_id}"):
+        world.press(press, preview)
+    assert world.mailer.sent == []
+
+
+def test_cancel_on_an_old_preview_keeps_the_new_one(world) -> None:
+    job_id = world.offer()
+    world.press(f"apply:{job_id}")
+    old_preview = len(world.chat.messages)
+    world.bot.handle(Event(message_id=99, text="shorter", reply_to=old_preview))
+    new_preview = len(world.chat.messages)
+    world.press(f"cancel:{job_id}", old_preview)
+    world.press(f"send:{job_id}", new_preview)
+    assert len(world.mailer.sent) == 1

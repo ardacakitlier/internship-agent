@@ -9,6 +9,7 @@ from .models import Assessment, Decision, Job, Letter
 
 JobStatus = Literal["new", "rejected", "offered", "skipped", "applied"]
 DraftStatus = Literal["draft", "sending", "sent", "failed", "manual", "cancelled"]
+Claim = Literal["claimed", "unclear", "closed"]
 
 _SCHEMA = """
 CREATE TABLE IF NOT EXISTS jobs (
@@ -94,15 +95,23 @@ class Store:
         rows = self._db.execute("SELECT status, COUNT(*) AS n FROM jobs GROUP BY status")
         return {row["status"]: row["n"] for row in rows}
 
-    def save_draft(self, job_id: int, recipient: str | None, letter: Letter) -> None:
+    def save_draft(self, job_id: int, recipient: str | None, letter: Letter) -> bool:
+        """Store a new letter; False when the job is closed or an email may already be out.
+
+        Overwriting a draft that is 'sending' would forget that the email may have left, and
+        the next press of Send would send a second one.
+        """
         with self._db:
-            self._db.execute(
-                """INSERT INTO drafts (job_id, recipient, letter) VALUES (?, ?, ?)
+            cursor = self._db.execute(
+                """INSERT INTO drafts (job_id, recipient, letter)
+                   SELECT id, ?, ? FROM jobs WHERE id = ? AND status = 'offered'
                    ON CONFLICT(job_id) DO UPDATE SET recipient = excluded.recipient,
                        letter = excluded.letter, status = 'draft', message_id = NULL,
-                       updated_at = CURRENT_TIMESTAMP""",
-                (job_id, recipient, letter.model_dump_json()),
+                       updated_at = CURRENT_TIMESTAMP
+                   WHERE drafts.status NOT IN ('sending', 'sent')""",
+                (recipient, letter.model_dump_json(), job_id),
             )
+        return cursor.rowcount == 1
 
     def link_draft_message(self, job_id: int, message_id: int) -> None:
         with self._db:
@@ -120,19 +129,60 @@ class Store:
         ).fetchone()
         return _to_draft(row) if row else None
 
-    def claim_draft(self, job_id: int, message_id: int) -> bool:
-        """Move a draft to 'sending' exactly once, so a double tap cannot send two emails.
+    def claim_draft(self, job_id: int, message_id: int) -> Claim:
+        """Move a draft to 'sending' exactly once. Only 'claimed' allows an email to leave.
 
-        The message id has to match too: an older preview must not send a newer text that the
-        student has not seen under that button.
+        Every condition is in one UPDATE, so nothing can change between checking and claiming:
+        - the job is still offered, not skipped or applied to
+        - the draft is open, so a double tap cannot send two emails
+        - the button belongs to the newest preview, because an older one must not send a text
+          that the student has not seen above that button
         """
         with self._db:
             cursor = self._db.execute(
                 """UPDATE drafts SET status = 'sending', updated_at = CURRENT_TIMESTAMP
-                   WHERE job_id = ? AND message_id = ? AND status IN ('draft', 'failed')""",
+                   WHERE job_id = ? AND message_id = ? AND status IN ('draft', 'failed')
+                     AND EXISTS (SELECT 1 FROM jobs
+                                 WHERE jobs.id = drafts.job_id AND jobs.status = 'offered')""",
                 (job_id, message_id),
             )
+            if cursor.rowcount == 1:
+                return "claimed"
+            draft = self.draft(job_id)
+        return "unclear" if draft and draft.status == "sending" else "closed"
+
+    def skip_job(self, job_id: int) -> bool:
+        """Close an offer together with its open draft, so no old preview can send it."""
+        with self._db:
+            cursor = self._db.execute(
+                "UPDATE jobs SET status = 'skipped' WHERE id = ? AND status = 'offered'", (job_id,)
+            )
+            if cursor.rowcount == 1:
+                self._cancel_open_draft(job_id)
         return cursor.rowcount == 1
+
+    def cancel_draft(self, job_id: int, message_id: int) -> bool:
+        """Cancel the preview the button belongs to. A newer preview stays open."""
+        with self._db:
+            return self._cancel_open_draft(job_id, message_id)
+
+    def _cancel_open_draft(self, job_id: int, message_id: int | None = None) -> bool:
+        cursor = self._db.execute(
+            """UPDATE drafts SET status = 'cancelled', updated_at = CURRENT_TIMESTAMP
+               WHERE job_id = ? AND status IN ('draft', 'failed')
+                 AND (? IS NULL OR message_id = ?)""",
+            (job_id, message_id, message_id),
+        )
+        return cursor.rowcount == 1
+
+    def mark_applied(self, job_id: int, draft_status: Literal["sent", "manual"]) -> None:
+        """Close the draft and the job together, so a crash cannot leave the job open."""
+        with self._db:
+            self._db.execute(
+                "UPDATE drafts SET status = ?, updated_at = CURRENT_TIMESTAMP WHERE job_id = ?",
+                (draft_status, job_id),
+            )
+            self._db.execute("UPDATE jobs SET status = 'applied' WHERE id = ?", (job_id,))
 
     def set_draft_status(self, job_id: int, status: DraftStatus) -> None:
         with self._db:

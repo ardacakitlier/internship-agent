@@ -97,21 +97,30 @@ class Bot:
         elif stored.status != "offered":
             self._chat.send(self._text("already_handled"))
         elif name == "apply":
+            draft = self._store.draft(stored.id)
+            if draft and draft.status == "sending":
+                self._chat.send(self._text("send_unclear"))
+                return
             self._chat.send(self._text("writing"))
             self._prepare(stored)
         elif name == "skip":
-            self._store.set_status(stored.id, "skipped")
-            self._chat.remove_buttons(message_id)
-            self._chat.send(self._text("skipped"))
+            self._skip(stored, message_id)
         elif name == "cancel":
-            self._store.set_draft_status(stored.id, "cancelled")
+            is_cancelled = self._store.cancel_draft(stored.id, message_id)
             self._chat.remove_buttons(message_id)
-            self._chat.send(self._text("cancelled"))
+            self._chat.send(self._text("cancelled" if is_cancelled else "already_handled"))
         elif name == "manual":
-            self._store.set_draft_status(stored.id, "manual")
-            self._store.set_status(stored.id, "applied")
+            self._store.mark_applied(stored.id, "manual")
             self._chat.remove_buttons(message_id)
             self._chat.send(self._text("marked_applied"))
+
+    def _skip(self, stored: StoredJob, message_id: int) -> None:
+        draft = self._store.draft(stored.id)
+        self._store.skip_job(stored.id)
+        self._chat.remove_buttons(message_id)
+        if draft and draft.message_id:
+            self._chat.remove_buttons(draft.message_id)
+        self._chat.send(self._text("skipped"))
 
     def _letter_language(self, stored: StoredJob) -> str:
         is_polish = stored.assessment is not None and stored.assessment.listing_language == "pl"
@@ -135,7 +144,9 @@ class Bot:
         except AssistantError as error:
             self._chat.send(self._text("letter_failed", error=_esc(str(error))))
             return
-        self._store.save_draft(stored.id, recipient, letter)
+        if not self._store.save_draft(stored.id, recipient, letter):
+            self._chat.send(self._text("already_handled"))
+            return
         if recipient:
             buttons = [
                 Button(self._text("send"), f"send:{stored.id}"),
@@ -165,7 +176,7 @@ class Bot:
         stored = self._store.job(draft.job_id) if draft else None
         if draft is None or stored is None or not request:
             self._chat.send(self._text("help", run_at=self._run_at))
-        elif draft.status not in {"draft", "failed"}:
+        elif draft.status not in {"draft", "failed"} or stored.status != "offered":
             self._chat.send(self._text("already_handled"))
         else:
             self._chat.remove_buttons(message_id)
@@ -176,9 +187,9 @@ class Bot:
         draft = self._store.draft(stored.id)
         if draft is None or draft.recipient is None:
             return
-        if not self._store.claim_draft(stored.id, message_id):
-            is_unclear = draft.status == "sending"
-            self._chat.send(self._text("send_unclear" if is_unclear else "already_handled"))
+        claim = self._store.claim_draft(stored.id, message_id)
+        if claim != "claimed":
+            self._chat.send(self._text("send_unclear" if claim == "unclear" else "already_handled"))
             return
         try:
             body = sign(draft.letter, self._profile, self._letter_language(stored))
@@ -195,7 +206,6 @@ class Bot:
             self._store.set_draft_status(stored.id, "draft")
             self._chat.send(self._text("dry_run", path=_esc(str(saved_to))))
             return
-        self._store.set_draft_status(stored.id, "sent")
-        self._store.set_status(stored.id, "applied")
+        self._store.mark_applied(stored.id, "sent")
         self._chat.remove_buttons(message_id)
         self._chat.send(self._text("sent", recipient=_esc(draft.recipient)))
