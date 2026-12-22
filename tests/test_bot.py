@@ -1,0 +1,228 @@
+import email
+import email.policy
+from pathlib import Path
+
+import pytest
+
+from internship_agent.assistant import AssistantError
+from internship_agent.bot import Bot
+from internship_agent.mailer import FileMailer, MailError
+from internship_agent.models import Decision, Letter
+from internship_agent.telegram import Event
+
+
+class Chat:
+    def __init__(self) -> None:
+        self.messages: list[tuple[str, list]] = []
+
+    def send(self, html, keyboard=None) -> int:
+        self.messages.append((html, keyboard or []))
+        return len(self.messages)
+
+    def remove_buttons(self, message_id) -> None: ...
+
+    @property
+    def last(self) -> str:
+        return self.messages[-1][0]
+
+    def actions(self) -> list[str]:
+        return [button.action for row in self.messages[-1][1] for button in row if button.action]
+
+
+class Mailer:
+    def __init__(self) -> None:
+        self.sent: list = []
+        self.error: MailError | None = None
+
+    def send(self, message):
+        if self.error:
+            raise self.error
+        self.sent.append(message)
+        return None
+
+
+class Writer:
+    def __init__(self) -> None:
+        self.error: AssistantError | None = None
+        self.languages: list[str] = []
+
+    def write_letter(self, job, profile, language, previous=None, request=""):
+        self.languages.append(language)
+        if self.error:
+            raise self.error
+        return Letter(subject="Hello", body=f"Changed: {request}" if previous else "First version")
+
+
+@pytest.fixture
+def world(store, profile, cv, make_job, make_assessment):
+    class World:
+        chat, mailer, writer = Chat(), Mailer(), Writer()
+
+        def __init__(self) -> None:
+            self.store = store
+            self.bot = self.make_bot(self.mailer)
+
+        def make_bot(self, mailer) -> Bot:
+            return Bot(
+                self.chat, store, profile, self.writer, mailer, cv, lambda: None, run_at="08:00"
+            )
+
+        def offer(self, listing_language="en", **changes) -> int:
+            store.add_job(make_job(**changes))
+            job_id = store.jobs("new")[0].id
+            store.save_evaluation(
+                job_id,
+                make_assessment(listing_language=listing_language),
+                Decision(keep=True, score=80, commute_minutes=25, commute_is_exact=True),
+            )
+            self.bot.offer(store.job(job_id))
+            store.set_status(job_id, "offered")
+            return job_id
+
+        def press(self, action: str, message_id: int | None = None) -> None:
+            self.bot.handle(Event(message_id or len(self.chat.messages), action=action))
+
+    return World()
+
+
+def test_nothing_is_sent_before_the_student_presses_send(world) -> None:
+    job_id = world.offer()
+    world.press(f"apply:{job_id}")
+    assert world.mailer.sent == []
+    for part in ("jobs@example.com", "Hello", "First version", "CV_Alex_Example.pdf"):
+        assert part in world.chat.last
+    assert world.chat.actions() == [f"send:{job_id}", f"cancel:{job_id}"]
+
+
+def test_sent_email_is_exactly_the_preview(world) -> None:
+    job_id = world.offer()
+    world.press(f"apply:{job_id}")
+    preview = world.chat.last
+    world.press(f"send:{job_id}")
+    (message,) = world.mailer.sent
+    assert message["To"] == "jobs@example.com"
+    assert message.get_body(("plain",)).get_content().strip() in preview
+    assert [a.get_filename() for a in message.iter_attachments()] == ["CV_Alex_Example.pdf"]
+    assert world.store.job(job_id).status == "applied"
+
+
+def test_double_tap_sends_once(world) -> None:
+    job_id = world.offer()
+    world.press(f"apply:{job_id}")
+    preview = len(world.chat.messages)
+    world.press(f"send:{job_id}", preview)
+    world.press(f"send:{job_id}", preview)
+    assert len(world.mailer.sent) == 1
+    assert "already handled" in world.chat.last
+
+
+def test_reply_rewrites_the_letter_and_retires_the_old_preview(world) -> None:
+    job_id = world.offer()
+    world.press(f"apply:{job_id}")
+    old_preview = len(world.chat.messages)
+    world.bot.handle(Event(message_id=99, text="shorter", reply_to=old_preview))
+    new_preview = len(world.chat.messages)
+    assert "Changed: shorter" in world.chat.last
+
+    world.press(f"send:{job_id}", old_preview)
+    assert world.mailer.sent == []
+    world.press(f"send:{job_id}", new_preview)
+    assert "Changed: shorter" in world.mailer.sent[0].get_body(("plain",)).get_content()
+
+
+def test_cancelled_preview_cannot_be_sent(world) -> None:
+    job_id = world.offer()
+    world.press(f"apply:{job_id}")
+    preview = len(world.chat.messages)
+    world.press(f"cancel:{job_id}", preview)
+    world.press(f"send:{job_id}", preview)
+    assert world.mailer.sent == []
+
+
+def test_failed_send_can_be_tried_again(world) -> None:
+    job_id = world.offer()
+    world.press(f"apply:{job_id}")
+    preview = len(world.chat.messages)
+    world.mailer.error = MailError("no connection")
+    world.press(f"send:{job_id}", preview)
+    assert "no connection" in world.chat.last
+    world.mailer.error = None
+    world.press(f"send:{job_id}", preview)
+    assert len(world.mailer.sent) == 1
+
+
+def test_interrupted_send_is_never_repeated(world) -> None:
+    job_id = world.offer()
+    world.press(f"apply:{job_id}")
+    preview = len(world.chat.messages)
+    world.store.set_draft_status(job_id, "sending")  # the program was closed at this moment
+    world.press(f"send:{job_id}", preview)
+    assert world.mailer.sent == []
+    assert "check Sent in Gmail" in world.chat.last
+
+
+def test_listing_without_address_goes_through_the_form(world) -> None:
+    job_id = world.offer(description="Data protection: iod@example.com")
+    world.press(f"apply:{job_id}")
+    assert world.chat.actions() == [f"manual:{job_id}"]
+    world.press(f"send:{job_id}")
+    assert world.mailer.sent == []
+    world.press(f"manual:{job_id}")
+    assert world.store.job(job_id).status == "applied"
+
+
+def test_test_mode_saves_the_email(world, tmp_path: Path) -> None:
+    world.bot = world.make_bot(FileMailer(tmp_path / "outbox"))
+    job_id = world.offer()
+    world.press(f"apply:{job_id}")
+    world.press(f"send:{job_id}")
+    (saved,) = (tmp_path / "outbox").glob("*.eml")
+    message = email.message_from_bytes(saved.read_bytes(), policy=email.policy.default)
+    assert message["To"] == "jobs@example.com"
+    assert "NOT sent" in world.chat.last
+    assert world.store.job(job_id).status == "offered"
+
+
+def test_missing_cv_stops_the_email(world, cv: Path) -> None:
+    job_id = world.offer()
+    world.press(f"apply:{job_id}")
+    cv.unlink()
+    world.press(f"send:{job_id}")
+    assert world.mailer.sent == []
+    assert "CV not found" in world.chat.last
+
+
+def test_listing_text_cannot_inject_markup(world) -> None:
+    world.offer(title="Intern <b>&</b>", url='https://example.com/"><b>x')
+    assert "Intern &lt;b&gt;&amp;&lt;/b&gt;" in world.chat.last
+    assert '"><b>x' not in world.chat.last
+
+
+def test_polish_letter_only_with_good_polish(world, profile) -> None:
+    job_id = world.offer(listing_language="pl")
+    world.press(f"apply:{job_id}")
+    profile.languages["pl"] = "B2"
+    world.press(f"apply:{job_id}")
+    assert world.writer.languages == ["en", "pl"]
+
+
+def test_skip_and_unknown_buttons(world) -> None:
+    job_id = world.offer()
+    world.press(f"skip:{job_id}")
+    assert world.store.job(job_id).status == "skipped"
+    world.press(f"apply:{job_id}")
+    assert "already handled" in world.chat.last
+    for junk in ("apply:999", "apply:", "nonsense", "send:x"):
+        world.press(junk)
+
+
+def test_letter_error_is_shown(world) -> None:
+    world.writer.error = AssistantError("rate limit")
+    world.press(f"apply:{world.offer()}")
+    assert "rate limit" in world.chat.last
+
+
+def test_status_command(world) -> None:
+    world.offer()
+    world.bot.handle(Event(message_id=5, text="/durum"))
+    assert "Waiting: 1" in world.chat.last

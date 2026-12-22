@@ -1,0 +1,140 @@
+"""Puts the parts together and runs them every day."""
+
+import logging
+import time
+from datetime import datetime
+from pathlib import Path
+
+import anthropic
+import httpx
+
+from .assistant import Assistant, ClaudeAssistant, RuleAssistant
+from .bot import Bot
+from .geocode import Geocoder
+from .mailer import FileMailer, GmailMailer, Mailer
+from .pipeline import SearchResult, search
+from .profile import Profile
+from .settings import Settings
+from .sources import Source
+from .sources.adzuna import Adzuna
+from .sources.career_boards import DEFAULT_BOARDS, CareerBoards
+from .sources.email_alerts import EmailAlerts
+from .store import Store
+from .telegram import Chat, TelegramChat, TelegramError
+from .texts import Texts
+from .transit import WarsawTransit
+
+log = logging.getLogger(__name__)
+
+USER_AGENT = "internship-agent/0.1 (personal internship search)"
+_POLL_SECONDS = 25
+_RETRY_SECONDS = 15
+
+
+def http_client() -> httpx.Client:
+    return httpx.Client(timeout=30, follow_redirects=True, headers={"User-Agent": USER_AGENT})
+
+
+def build_sources(client: httpx.Client, settings: Settings, profile: Profile) -> list[Source]:
+    sources: list[Source] = [CareerBoards(client, [*DEFAULT_BOARDS, *profile.extra_boards])]
+    if settings.adzuna_app_id and settings.adzuna_app_key:
+        sources.append(Adzuna(client, settings.adzuna_app_id, settings.adzuna_app_key))
+    if settings.read_alerts:
+        sources.append(EmailAlerts(settings.gmail_address, settings.gmail_app_password))
+    return sources
+
+
+def build_assistant(settings: Settings) -> Assistant:
+    if not settings.use_claude:
+        return RuleAssistant()
+    return ClaudeAssistant(anthropic.Anthropic(), settings.assess_model, settings.letter_model)
+
+
+def build_mailer(settings: Settings) -> Mailer:
+    if settings.send_emails:
+        return GmailMailer(settings.gmail_address, settings.gmail_app_password)
+    return FileMailer(settings.private / "outbox")
+
+
+class App:
+    def __init__(
+        self,
+        settings: Settings,
+        profile: Profile,
+        client: httpx.Client,
+        store: Store,
+        chat: Chat,
+        cv: Path,
+    ) -> None:
+        self._profile = profile
+        self._client = client
+        self._store = store
+        self._chat = chat
+        self._text = Texts(profile.message_language)
+        self._sources = build_sources(client, settings, profile)
+        self._assistant = build_assistant(settings)
+        self._transit = WarsawTransit(
+            settings.private / "transit", (profile.home.lat, profile.home.lon)
+        )
+        self._geocoder = Geocoder(client, store)
+        self.bot = Bot(
+            chat=chat,
+            store=store,
+            profile=profile,
+            assistant=self._assistant,
+            mailer=build_mailer(settings),
+            cv=cv,
+            search=self.search_and_offer,
+            run_at=settings.run_at,
+        )
+
+    def search(self) -> SearchResult:
+        try:
+            self._transit.prepare(self._client)
+        except (httpx.HTTPError, OSError, ValueError, KeyError) as error:
+            # Jobs without a travel time are still worth showing.
+            log.warning("No timetable, so no travel times: %s", type(error).__name__)
+        return search(
+            self._sources,
+            self._store,
+            self._profile,
+            self._assistant,
+            self._transit,
+            self._geocoder.find,
+        )
+
+    def search_and_offer(self) -> None:
+        result = self.search()
+        for stored in result.offers:
+            self.bot.offer(stored)
+            self._store.set_status(stored.id, "offered")
+        lines = [self._text("summary", found=result.found, offered=len(result.offers))]
+        if result.failed_sources:
+            lines.append(self._text("source_failed", sources=", ".join(result.failed_sources)))
+        if result.not_assessed:
+            lines.append(
+                self._text("not_assessed", count=result.not_assessed, error=result.assistant_error)
+            )
+        self._chat.send("\n".join(lines).replace("<", "&lt;"))
+
+
+def is_due(now: datetime, run_at: str, last_run: str | None) -> bool:
+    """Once a day after run_at, also when the computer was asleep at that moment."""
+    hour, minute = map(int, run_at.split(":"))
+    return now.date().isoformat() != last_run and (now.hour, now.minute) >= (hour, minute)
+
+
+def serve(app: App, chat: TelegramChat, store: Store, run_at: str) -> None:
+    log.info("Running. Search every day at %s. Stop with Ctrl+C.", run_at)
+    while True:
+        try:
+            now = datetime.now()
+            if is_due(now, run_at, store.get_meta("last_run")):
+                # Saved first: a search that crashes must not repeat, and bill, in a loop.
+                store.set_meta("last_run", now.date().isoformat())
+                app.search_and_offer()
+            for event in chat.events(_POLL_SECONDS):
+                app.bot.handle(event)
+        except TelegramError as error:
+            log.warning("%s. Trying again in %s seconds.", error, _RETRY_SECONDS)
+            time.sleep(_RETRY_SECONDS)

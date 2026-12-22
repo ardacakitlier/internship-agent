@@ -1,0 +1,42 @@
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[project]
+name = "internship-agent"
+version = "0.1.0"
+description = "Finds internships in Warsaw that fit your timetable and commute, and applies only after you approve."
+readme = "README.md"
+requires-python = ">=3.12"
+dependencies = [
+    "anthropic>=2.25",
+    "httpx>=0.28",
+    "pydantic>=2.10",
+    "python-dotenv>=1.0",
+    "pyyaml>=6.0",
+]
+
+[project.optional-dependencies]
+dev = ["mypy>=1.15", "pytest>=8.0", "ruff>=0.9", "types-PyYAML"]
+
+[project.scripts]
+internship-agent = "internship_agent.cli:main"
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/internship_agent"]
+
+[tool.pytest.ini_options]
+pythonpath = ["src", "tests"]
+testpaths = ["tests"]
+
+[tool.ruff]
+line-length = 100
+src = ["src", "tests"]
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "B", "UP", "SIM", "RUF"]
+ignore = ["RUF001", "RUF002", "RUF003"]  # Turkish and Polish letters are intentional
+
+[tool.mypy]
+strict = true
+files = ["src"]

@@ -1,0 +1,107 @@
+"""Everything the student reads, in Turkish and English."""
+
+from typing import Literal
+
+Language = Literal["tr", "en"]
+
+_TEXTS: dict[str, tuple[str, str]] = {
+    # key: (Turkish, English)
+    "score": ("Uygunluk", "Match"),
+    "remote": ("Uzaktan", "Remote"),
+    "commute": ("Yol: {minutes} dk", "Commute: {minutes} min"),
+    "commute_centre": (
+        "Yol: ofis adresi yazmıyor (merkeze {minutes} dk)",
+        "Commute: office address not given ({minutes} min to the centre)",
+    ),
+    "commute_unknown": ("Yol: hesaplanamadı", "Commute: unknown"),
+    "open": ("İlanı aç", "Open listing"),
+    "apply": ("✅ Başvur", "✅ Apply"),
+    "skip": ("⏭ Geç", "⏭ Skip"),
+    "send": ("📤 Gönder", "📤 Send"),
+    "cancel": ("Vazgeç", "Cancel"),
+    "applied_myself": ("✅ Başvurdum", "✅ I applied"),
+    "skipped": ("Geçildi.", "Skipped."),
+    "cancelled": ("Vazgeçildi, mail gönderilmedi.", "Cancelled, nothing was sent."),
+    "writing": ("Mektubu yazıyorum…", "Writing the letter…"),
+    "preview": ("Bu mail gidecek", "This email will be sent"),
+    "to": ("Kime", "To"),
+    "subject": ("Konu", "Subject"),
+    "attachment": ("Ek", "Attached"),
+    "revise_hint": (
+        "Değiştirmek için bu mesajı yanıtla ve ne istediğini yaz.",
+        "To change it, reply to this message and say what you want.",
+    ),
+    "form_only": (
+        "Bu ilanda başvuru maili yok, başvuru sitedeki formdan yapılıyor. "
+        "Formda kullanabileceğin mektup:",
+        "This listing gives no application address, so it goes through the form on the site. "
+        "A letter you can paste there:",
+    ),
+    "sent": ("📨 Gönderildi: {recipient}", "📨 Sent to {recipient}"),
+    "dry_run": (
+        "🧪 Deneme modu: mail GÖNDERİLMEDİ, şuraya kaydedildi: {path}",
+        "🧪 Test mode: the email was NOT sent, it was saved to {path}",
+    ),
+    "send_failed": (
+        "⚠️ Gönderilemedi: {error}\nTekrar denemek için Gönder'e bas.",
+        "⚠️ Could not send: {error}\nPress Send to try again.",
+    ),
+    "already_handled": ("Bu zaten işlendi.", "This was already handled."),
+    "send_unclear": (
+        "⚠️ Gönderim yarıda kalmış, gidip gitmediğini bilmiyorum. "
+        "Tekrar göndermiyorum: Gmail'de Gönderilenler'e bak.",
+        "⚠️ Sending was interrupted, so I cannot tell if it went out. "
+        "I will not send it again: check Sent in Gmail.",
+    ),
+    "letter_failed": ("⚠️ Mektup yazılamadı: {error}", "⚠️ Could not write the letter: {error}"),
+    "marked_applied": ("Başvuruldu olarak kaydettim.", "Marked as applied."),
+    "searching": ("İlanlara bakıyorum…", "Looking for internships…"),
+    "search_failed": ("⚠️ Arama yarıda kaldı: {error}", "⚠️ The search stopped: {error}"),
+    "summary": (
+        "Bugün {found} yeni staj ilanı buldum, {offered} tanesi sana uygun.",
+        "Found {found} new internship listings today, {offered} fit you.",
+    ),
+    "source_failed": ("⚠️ Okunamayan kaynak: {sources}", "⚠️ Could not read: {sources}"),
+    "not_assessed": (
+        "⚠️ {count} ilan değerlendirilemedi, sonraki aramada tekrar denerim: {error}",
+        "⚠️ {count} listings could not be assessed, I will retry next time: {error}",
+    ),
+    "help": (
+        "Merhaba! Her gün {run_at} gibi staj ararım.\n/ara: şimdi ara\n/durum: sayılar",
+        "Hi! I look for internships every day around {run_at}.\n"
+        "/search: search now\n/status: numbers",
+    ),
+    "status": (
+        "Bekleyen: {offered}\nBaşvurulan: {applied}\nGeçilen: {skipped}\nElenen: {rejected}",
+        "Waiting: {offered}\nApplied: {applied}\nSkipped: {skipped}\nFiltered out: {rejected}",
+    ),
+    # Reasons that Python adds to a card
+    "summer_only": (
+        "Yaz döneminde, derslerinle çakışmıyor",
+        "In the summer, no clash with classes",
+    ),
+    "fits_week": (
+        "Haftada {needed} saat istiyor, sende {free} saat boş",
+        "Needs {needed} h a week, you have {free} h free",
+    ),
+    "too_many_hours": (
+        "Haftada {needed} saat istiyor, derslerden {free} saat kalıyor",
+        "Needs {needed} h a week, your classes leave {free} h",
+    ),
+    "hours_unknown": ("Haftalık saat yazmıyor", "Weekly hours not stated"),
+    "language_gap": (
+        "{language} {needed} istiyor, sende {have}",
+        "Needs {language} {needed}, you have {have}",
+    ),
+    "not_internship": ("Staj ilanı değil", "Not an internship"),
+    "too_far": ("Yol {minutes} dk, sınırın {limit} dk", "Commute is {minutes} min, limit {limit}"),
+    "low_score": ("Uygunluk düşük: {score}", "Low match: {score}"),
+}
+
+
+class Texts:
+    def __init__(self, language: Language) -> None:
+        self._index = 0 if language == "tr" else 1
+
+    def __call__(self, key: str, **values: object) -> str:
+        return _TEXTS[key][self._index].format(**values)

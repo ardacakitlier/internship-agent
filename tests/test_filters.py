@@ -1,0 +1,63 @@
+import pytest
+
+from internship_agent.filters import is_internship_title, is_reachable, passes
+
+
+@pytest.mark.parametrize(
+    "title",
+    [
+        "Software Engineer Intern AI/ML - Warsaw (2027)",
+        "Paid Internship in AI Application Team (f/m)",
+        "Płatny staż w dziale IT - .NET developer (k/m)",
+        "Stażysta / Stażystka Java",
+        "Praktyki studenckie - Data Science",
+        "Praktykant ds. IT",
+        "Graduate Trainee, Engineering",
+        "Working Student - Backend",
+    ],
+)
+def test_recognises_internships(title: str) -> None:
+    assert is_internship_title(title)
+
+
+@pytest.mark.parametrize(
+    "title",
+    [
+        "Internal Auditor",
+        "International Sales Manager",
+        "Senior Python Developer",
+        "Internship Program Manager",
+        "Koordynator praktyk studenckich",
+        "Stażowy",
+    ],
+)
+def test_ignores_other_jobs(title: str) -> None:
+    assert not is_internship_title(title)
+
+
+def test_years_of_experience_is_not_an_internship(make_job) -> None:
+    job = make_job(title="Python Developer", description="Wymagany staż pracy min. 3 lata")
+    assert not passes(job, accept_remote=True)
+
+
+@pytest.mark.parametrize(
+    ("location", "is_remote", "expected"),
+    [
+        ("PL-Warsaw-Lixa C", False, True),
+        ("Kraków / Warszawa", False, True),
+        ("Kraków", False, False),
+        ("Remote", True, True),
+        ("Remote - Poland", True, True),
+        ("Remote (EMEA)", True, True),
+        ("Remote - USA", True, False),
+        ("New York", True, False),
+        ("", True, True),
+    ],
+)
+def test_reachable_places(make_job, location: str, is_remote: bool, expected: bool) -> None:
+    job = make_job(location=location, is_remote=is_remote)
+    assert is_reachable(job, accept_remote=True) is expected
+
+
+def test_remote_can_be_switched_off(make_job) -> None:
+    assert not is_reachable(make_job(location="Remote", is_remote=True), accept_remote=False)

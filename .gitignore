@@ -1,0 +1,14 @@
+# Personal data and secrets: never commit these
+private/
+.env
+*.eml
+*.db
+
+# Python
+.venv/
+__pycache__/
+*.egg-info/
+dist/
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/

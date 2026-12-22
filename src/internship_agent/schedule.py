@@ -1,0 +1,43 @@
+"""Works out how many hours a week are left for an internship."""
+
+from datetime import time
+
+from .profile import WEEKDAYS, Profile
+
+SHORTEST_SHIFT_HOURS = 4.0
+LONGEST_SHIFT_HOURS = 8.0
+
+
+def _minutes(value: time) -> int:
+    return value.hour * 60 + value.minute
+
+
+def longest_free_slot(profile: Profile, day_index: int, travel_minutes: int = 0) -> float:
+    """Longest stretch on that day, in hours, after travelling to and from the office.
+
+    Travel on the side of a busy block eats into the slot. At the edges of the day it does not,
+    because that trip happens before work_start or after work_end.
+    """
+    day_start, day_end = _minutes(profile.work_start), _minutes(profile.work_end)
+    blocks = sorted(
+        (_minutes(b.start), _minutes(b.end))
+        for b in profile.weekly_busy.get(WEEKDAYS[day_index], [])
+    )
+    best = 0
+    cursor = day_start
+    for start, end in [*blocks, (day_end, day_end)]:
+        slot_end = min(start, day_end)
+        length = slot_end - cursor
+        if cursor > day_start:
+            length -= travel_minutes
+        if slot_end < day_end:
+            length -= travel_minutes
+        best = max(best, length)
+        cursor = max(cursor, end)
+    return best / 60
+
+
+def available_weekly_hours(profile: Profile, travel_minutes: int = 0) -> float:
+    """Hours free for work, ignoring gaps too short to be worth a shift."""
+    slots = (longest_free_slot(profile, day, travel_minutes) for day in range(len(WEEKDAYS)))
+    return sum(min(slot, LONGEST_SHIFT_HOURS) for slot in slots if slot >= SHORTEST_SHIFT_HOURS)

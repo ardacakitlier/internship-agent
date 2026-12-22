@@ -1,0 +1,86 @@
+import pytest
+
+from internship_agent.scoring import decide
+from internship_agent.transit import CITY_CENTRE
+
+OFFICE = (52.18, 21.0)
+
+
+class Commute:
+    def __init__(self, minutes: int | None) -> None:
+        self.minutes = minutes
+        self.asked: list = []
+
+    def minutes_to(self, target):
+        self.asked.append(target)
+        return self.minutes
+
+
+def run(job, assessment, profile, minutes=20, office=None):
+    return decide(job, assessment, profile, Commute(minutes), lambda _: office)
+
+
+def test_good_match_is_kept(make_job, make_assessment, profile) -> None:
+    decision = run(make_job(), make_assessment(weekly_hours=20), profile)
+    assert decision.keep
+    assert decision.score == 80
+    assert any("28 h free" not in p and "20 h a week" in p for p in decision.pros)
+
+
+@pytest.mark.parametrize(
+    ("facts", "reason"),
+    [
+        ({"is_internship": False}, "Not an internship"),
+        ({"skill_match": 40}, "Low match"),
+        ({"weekly_hours": 40}, "40 h a week"),
+        ({"required_languages": [{"code": "pl", "level": "C1"}]}, "PL C1, you have A2"),
+        ({"required_languages": [{"code": "de", "level": "B1"}]}, "DE B1, you have -"),
+    ],
+)
+def test_blockers(make_job, make_assessment, profile, facts, reason) -> None:
+    decision = run(make_job(), make_assessment(**facts), profile)
+    assert not decision.keep
+    assert any(reason in con for con in decision.cons)
+
+
+def test_language_the_student_speaks_is_fine(make_job, make_assessment, profile) -> None:
+    needs = [{"code": "en", "level": "B2"}, {"code": "pl", "level": "A2"}]
+    assert run(make_job(), make_assessment(required_languages=needs), profile).keep
+
+
+def test_full_time_in_the_summer_does_not_clash(make_job, make_assessment, profile) -> None:
+    facts = make_assessment(weekly_hours=40, runs_during_term=False)
+    assert run(make_job(), facts, profile).keep
+
+
+def test_far_office_is_dropped(make_job, make_assessment, profile) -> None:
+    facts = make_assessment(office_address="ul. Daleka 1")
+    decision = run(make_job(), facts, profile, minutes=50, office=OFFICE)
+    assert not decision.keep
+    assert decision.commute_is_exact
+
+
+def test_unknown_office_shows_the_centre_but_never_drops(
+    make_job, make_assessment, profile
+) -> None:
+    commute = Commute(90)
+    decision = decide(make_job(), make_assessment(), profile, commute, lambda _: None)
+    assert commute.asked == [CITY_CENTRE]
+    assert decision.keep
+    assert decision.score == 80
+    assert not decision.commute_is_exact
+
+
+def test_long_commute_costs_points(make_job, make_assessment, profile) -> None:
+    decision = run(make_job(lat=OFFICE[0], lon=OFFICE[1]), make_assessment(), profile, minutes=44)
+    assert decision.score == 73
+
+
+def test_remote_needs_no_commute(make_job, make_assessment, profile) -> None:
+    decision = run(make_job(is_remote=True), make_assessment(), profile, minutes=999)
+    assert decision.keep
+    assert decision.commute_minutes is None
+
+
+def test_match_from_the_model_is_limited_to_100(make_job, make_assessment, profile) -> None:
+    assert run(make_job(), make_assessment(skill_match=900), profile).score == 100

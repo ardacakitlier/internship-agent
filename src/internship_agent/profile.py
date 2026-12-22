@@ -1,0 +1,121 @@
+"""The student's own details, kept in private/profile.yaml and never committed."""
+
+import re
+from datetime import time
+from pathlib import Path
+from typing import Literal
+
+import yaml
+from pydantic import BaseModel, ConfigDict, Field, field_validator
+
+from .models import CEFR_ORDER, Cefr
+
+Weekday = Literal["mon", "tue", "wed", "thu", "fri"]
+WEEKDAYS: tuple[Weekday, ...] = ("mon", "tue", "wed", "thu", "fri")
+
+_BLOCK = re.compile(r"^(\d{1,2}:\d{2})\s*-\s*(\d{1,2}:\d{2})(?:\s+(.+))?$")
+
+
+def _clock(text: str) -> time:
+    hour, minute = text.split(":")
+    return time(int(hour), int(minute))
+
+
+class StrictModel(BaseModel):
+    """Rejects unknown keys, so a typo in the YAML is reported instead of ignored."""
+
+    model_config = ConfigDict(extra="forbid")
+
+
+class BusyBlock(StrictModel):
+    start: time
+    end: time
+    label: str = ""
+
+    @classmethod
+    def parse(cls, text: str) -> "BusyBlock":
+        """Read '08:00-14:00 university'."""
+        match = _BLOCK.match(text.strip())
+        if not match:
+            raise ValueError(f"expected 'HH:MM-HH:MM label', got {text!r}")
+        start, end = (_clock(part) for part in match.group(1, 2))
+        if end <= start:
+            raise ValueError(f"{text!r} ends before it starts")
+        return cls(start=start, end=end, label=match.group(3) or "")
+
+
+class Education(StrictModel):
+    university: str
+    degree: str
+    year: int
+    graduation: str = ""
+
+
+class Project(StrictModel):
+    name: str
+    description: str
+    url: str = ""
+
+
+class Home(StrictModel):
+    lat: float = Field(ge=-90, le=90)
+    lon: float = Field(ge=-180, le=180)
+
+
+class Board(StrictModel):
+    """A company career page with a public API."""
+
+    provider: Literal["greenhouse", "ashby", "lever", "smartrecruiters"]
+    token: str
+    company: str
+
+
+class Profile(StrictModel):
+    name: str
+    email: str
+    phone: str = ""
+    links: dict[str, str] = {}
+    education: Education
+    about: str = ""
+    skills: list[str]
+    interests: list[str] = []
+    projects: list[Project] = []
+    languages: dict[str, Cefr]
+    home: Home
+    max_commute_minutes: int = 60
+    accept_remote: bool = True
+    weekly_busy: dict[Weekday, list[BusyBlock]] = {}
+    work_start: time = time(8, 0)
+    work_end: time = time(18, 0)
+    cv_path: str = "private/cv.pdf"
+    message_language: Literal["tr", "en"] = "tr"
+    min_score: int = Field(default=60, ge=0, le=100)
+    max_offers_per_day: int = Field(default=5, ge=1, le=20)
+    extra_boards: list[Board] = []
+
+    @field_validator("weekly_busy", mode="before")
+    @classmethod
+    def _parse_blocks(cls, value: object) -> object:
+        if not isinstance(value, dict):
+            return value
+        return {
+            day: [BusyBlock.parse(b) if isinstance(b, str) else b for b in blocks or []]
+            for day, blocks in value.items()
+        }
+
+    def language_level(self, code: str) -> int:
+        """Position on the CEFR scale from 1 (A1) to 6 (C2), or 0 when not spoken."""
+        level = self.languages.get(code.lower())
+        return CEFR_ORDER.index(level) + 1 if level else 0
+
+    def for_assistant(self) -> str:
+        """What the AI model may see: no surname, contact details, home or timetable."""
+        shared = self.model_dump(
+            include={"education", "about", "skills", "interests", "projects", "languages"}
+        )
+        shared["first_name"] = self.name.split()[0]
+        return yaml.safe_dump(shared, allow_unicode=True, sort_keys=True)
+
+
+def load_profile(path: Path) -> Profile:
+    return Profile.model_validate(yaml.safe_load(path.read_text(encoding="utf-8")))

@@ -1,0 +1,110 @@
+"""The daily program from start to finish, against a pretend Telegram."""
+
+import json
+from pathlib import Path
+
+import httpx
+import pytest
+import yaml
+
+from internship_agent import app as app_module
+from internship_agent import wizard
+from internship_agent.app import App, serve
+from internship_agent.profile import load_profile
+from internship_agent.settings import load_settings
+from internship_agent.telegram import TelegramChat
+from tests_support import ANSWERS
+
+
+class PretendTelegram:
+    """Presses the first button of every message, then stops the program."""
+
+    def __init__(self) -> None:
+        self.sent: list[str] = []
+        self.pressed: list[str] = []
+        self.waiting: list[dict] = []
+        self.updates = 0
+        self.outage = True
+
+    def __call__(self, request: httpx.Request) -> httpx.Response:
+        if request.url.host != "api.telegram.org":
+            return httpx.Response(503)  # no timetable today
+        method = request.url.path.rsplit("/", 1)[1]
+        body = json.loads(request.content)
+        if method == "getUpdates":
+            if self.outage:
+                self.outage = False
+                return httpx.Response(502, text="bad gateway")
+            if not self.waiting:
+                raise KeyboardInterrupt
+            batch, self.waiting = self.waiting, []
+            return httpx.Response(200, json={"ok": True, "result": batch})
+        if method == "sendMessage":
+            self.sent.append(body["text"])
+            self._press(body, message_id=len(self.sent))
+            result: object = {"message_id": len(self.sent)}
+        else:
+            result = True
+        return httpx.Response(200, json={"ok": True, "result": result})
+
+    def _press(self, body: dict, message_id: int) -> None:
+        rows = body.get("reply_markup", {}).get("inline_keyboard", [])
+        actions = [b["callback_data"] for row in rows for b in row if "callback_data" in b]
+        if actions:
+            self.updates += 1
+            self.pressed.append(actions[0])
+            message = {"message_id": message_id, "chat": {"id": 42}}
+            query = {"id": "q", "data": actions[0], "message": message}
+            self.waiting.append({"update_id": self.updates, "callback_query": query})
+
+
+class OneJob:
+    name = "fake"
+
+    def __init__(self, job) -> None:
+        self.job = job
+
+    def fetch(self, wanted):
+        return [self.job]
+
+
+def test_a_whole_day(tmp_path: Path, monkeypatch, profile, make_job, store, cv) -> None:
+    monkeypatch.setattr(app_module, "build_sources", lambda *_: [OneJob(make_job())])
+    monkeypatch.setattr(app_module, "_RETRY_SECONDS", 0)
+    monkeypatch.setenv("SEND_EMAILS", "false")
+    monkeypatch.setenv("USE_CLAUDE", "false")
+    telegram = PretendTelegram()
+    client = httpx.Client(transport=httpx.MockTransport(telegram))
+    chat = TelegramChat(client, "1:token", "42")
+    app = App(load_settings(tmp_path), profile, client, store, chat, cv)
+
+    with pytest.raises(KeyboardInterrupt):
+        serve(app, chat, store, run_at="00:00")
+
+    assert telegram.pressed == ["apply:1", "send:1"]
+    assert len(list((tmp_path / "private" / "outbox").glob("*.eml"))) == 1
+    assert sum("Python Intern</b>" in text for text in telegram.sent) == 1, "one search a day"
+    assert store.get_meta("last_run")
+
+
+def test_setup_writes_both_files(tmp_path: Path, monkeypatch) -> None:
+    answers = iter([*ANSWERS, "", ""])
+    hidden = iter(["1:token", ""])
+    monkeypatch.setattr("builtins.input", lambda _="": next(answers))
+    monkeypatch.setattr(wizard, "getpass", lambda _="": next(hidden))
+    (tmp_path / ".env.example").write_text("# help\nTELEGRAM_BOT_TOKEN=\n", encoding="utf-8")
+
+    wizard.run_wizard(tmp_path, lambda _: "42")
+
+    assert load_profile(tmp_path / "private" / "profile.yaml").name == "Ada Örnek"
+    settings = load_settings(tmp_path)
+    assert (settings.telegram_token, settings.telegram_chat_id) == ("1:token", "42")
+
+    # A second run keeps the old profile unless asked, and backs it up when replaced.
+    again = iter(["e", *ANSWERS, "", ""])
+    hidden = iter(["", ""])
+    monkeypatch.setattr("builtins.input", lambda _="": next(again))
+    wizard.run_wizard(tmp_path, lambda _: None)
+    backup = tmp_path / "private" / "profile.yaml.bak"
+    assert yaml.safe_load(backup.read_text(encoding="utf-8"))["name"] == "Ada Örnek"
+    assert load_settings(tmp_path).telegram_token == "1:token", "an empty answer keeps the key"

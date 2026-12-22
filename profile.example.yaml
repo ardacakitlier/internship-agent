@@ -1,0 +1,48 @@
+# A made-up student. `internship-agent setup` writes your own to private/profile.yaml,
+# which git ignores.
+name: Alex Example
+email: alex@example.com
+phone: ""
+links:
+  github: https://github.com/example
+
+education:
+  university: Example University of Technology
+  degree: Computer Engineering
+  year: 3
+  graduation: "2028"
+
+about: I like building small tools that people really use.
+skills: [Python, JavaScript, SQL, Git]
+interests: [backend, data]
+projects:
+  - name: Tile Quest
+    description: a browser puzzle game written in JavaScript.
+    url: https://github.com/example/tile-quest
+
+# CEFR levels: A1, A2, B1, B2, C1, C2
+languages:
+  en: B2
+  pl: A2
+
+# Used only on your computer, to work out travel times.
+home:
+  lat: 52.2206
+  lon: 21.0110
+max_commute_minutes: 60
+accept_remote: true
+
+# Classes, training and anything else that is fixed.
+weekly_busy:
+  mon: ["08:00-14:00 classes"]
+  tue: ["08:00-16:00 classes"]
+  thu: ["08:00-12:00 classes", "18:00-20:00 training"]
+
+cv_path: private/cv.pdf
+message_language: en # language of the Telegram messages: tr or en
+min_score: 60
+max_offers_per_day: 5
+
+# Extra company career pages. Providers: greenhouse, ashby, lever, smartrecruiters.
+# extra_boards:
+#   - {provider: greenhouse, token: examplecompany, company: Example Company}
