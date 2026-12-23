@@ -1,6 +1,7 @@
 import type {
   ApplicationPage,
   CalendarWeek,
+  CommuteView,
   JobDetail,
   JobPage,
   JobSummary,
@@ -16,12 +17,20 @@ export const job: JobSummary = {
   title: "Python Intern",
   company: "Quillstack",
   location: "Warszawa, Wola",
-  is_remote: false,
+  workplace: "office",
+  office_days: null,
   source: "linkedin alert",
   status: "offered",
   application: "draft",
   match: { score: 87, level: "strong", assessed_by: "ai" },
-  commute: { minutes: 25, is_exact: true },
+  commute: {
+    minutes: 25,
+    is_exact: true,
+    campus_minutes: null,
+    points: 0,
+    weekly_hours: 2.5,
+    is_at_least: true,
+  },
   weekly_hours: 20,
   found_at: "2026-12-20T08:00:00Z",
   posted_at: null,
@@ -116,6 +125,8 @@ export const interview: PlannedInterview = {
   end: "12:00",
   place: "https://meet.example.com/abc",
   link: "https://meet.example.com/abc",
+  travel_minutes: null,
+  leave_at: null,
   google_link: "https://calendar.google.com/calendar/render?action=TEMPLATE",
   clashes: [{ title: "", start: "08:00", end: "12:00" }],
 };
@@ -307,6 +318,91 @@ const totals = {
   input_tokens: 12345,
   output_tokens: 678,
   cost: { usd: 0.0342, calls_without_price: 1 },
+};
+
+const trip = {
+  job_id: 1,
+  title: "Python Intern",
+  company: "Quillstack",
+  workplace: "hybrid" as const,
+  office_days: 2,
+  match: job.match,
+  spot: 1,
+  commute: {
+    minutes: 40,
+    is_exact: true,
+    campus_minutes: 18,
+    points: 2,
+    weekly_hours: 2.7,
+    is_at_least: false,
+  },
+};
+
+export const commute: CommuteView = {
+  max_minutes: 45,
+  knows_campus: true,
+  map: {
+    width: 4,
+    height: 3,
+    bands: [
+      { up_to: 20, squares: [[1, 1]] },
+      { up_to: 30, squares: [] },
+      {
+        up_to: null,
+        squares: [
+          [2, 1],
+          [3, 2],
+        ],
+      },
+    ],
+    river: [
+      [0, 0],
+      [4, 3],
+    ],
+    districts: [{ name: "Wola", x: 1, y: 1 }],
+  },
+  groups: [
+    {
+      workplace: "remote",
+      jobs: 3,
+      strong_matches: 2,
+      minutes: null,
+      weekly_hours: null,
+      points: null,
+    },
+    {
+      workplace: "hybrid",
+      jobs: 1,
+      strong_matches: 1,
+      minutes: 40,
+      weekly_hours: 2.7,
+      points: 2,
+    },
+    {
+      workplace: "office",
+      jobs: 0,
+      strong_matches: 0,
+      minutes: null,
+      weekly_hours: null,
+      points: null,
+    },
+  ],
+  trips: [
+    trip,
+    {
+      ...trip,
+      job_id: 2,
+      title: "Mystery Trainee",
+      company: "",
+      workplace: "office",
+      office_days: null,
+      spot: null,
+      commute: { ...trip.commute, campus_minutes: null, points: 0, weekly_hours: null },
+    },
+  ],
+  spots: [{ number: 1, x: 2.5, y: 1.5 }],
+  without_address: 1,
+  outdated: 0,
 };
 
 export const usage: Usage = {

@@ -199,6 +199,25 @@ test("moves between weeks, and back with the browser's own button", async ({ pag
   await expect(title).toHaveText(thisWeek);
 });
 
+test("leads from the comparison and the map to the listings", async ({ page }) => {
+  await visit(page, "/commute");
+  const trips = page.getByRole("region", { name: "Trips to open listings" });
+  const backend = trips.getByRole("listitem").filter({ hasText: "Backend Engineering Intern" });
+  await expect(backend).toContainText("Hybrid, 2 days a week in the office");
+  await expect(backend).toContainText("min from university");
+  await expect(trips.getByText(/points? less/).first()).toBeVisible();
+  await backend.getByRole("link").click();
+  await expect(page.getByRole("dialog").getByText("From university")).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(page.getByRole("dialog")).toBeHidden();
+
+  const link = page.getByRole("link", { name: /^\d+ internships$/ }).first();
+  const count = await link.innerText();
+  await link.click();
+  await expect(page.getByRole("main").getByText(count)).toBeVisible();
+  await expect(page.getByRole("button", { name: /^Open to apply/ })).toBeVisible();
+});
+
 test("shows the same free hours on the profile and in a listing", async ({ page }) => {
   await visit(page, "/profile");
   const total = await page.getByText(/^\d+ h free for work$/).innerText();
@@ -206,7 +225,7 @@ test("shows the same free hours on the profile and in a listing", async ({ page 
   const sum = counted.reduce((all, text) => all + parseInt(text), 0);
   expect(sum).toBe(parseInt(total));
   await visit(page, "/");
-  await page.getByRole("link", { name: "Backend Engineering Intern (Python)" }).first().click();
+  await page.getByRole("link", { name: "Data Platform Intern" }).first().click();
   const week = page.getByRole("dialog").getByText(/h needed\. The commute leaves/);
   await expect(week).toContainText(`of your ${sum} free hours`);
 });

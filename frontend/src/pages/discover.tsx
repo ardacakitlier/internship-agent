@@ -21,7 +21,7 @@ import { useIsWide } from "@/lib/use-media-query";
 
 const STATUSES: JobStatus[] = ["new", "offered", "applied", "skipped", "rejected"];
 const SORTS = ["score", "found", "posted", "company"] as const;
-const WORK = ["remote", "onSite"] as const;
+const WORK = ["remote", "hybrid", "office"] as const;
 const MATCHES = ["open"] as const;
 const SCORES = ["60", "70", "80", "90"] as const;
 /** A choice needs a value, and the empty text is not allowed as one. */
@@ -55,7 +55,7 @@ function useJobFilters() {
       sort,
       order: sort === "company" ? ("asc" as const) : ("desc" as const),
       ...(place ? { location: place } : {}),
-      ...(work ? { remote: work === "remote" } : {}),
+      ...(work ? { workplace: work } : {}),
       ...(minScore ? { min_score: minScore } : {}),
       ...(isOpenMatch ? { open_match: true } : {}),
     },
@@ -115,7 +115,7 @@ function FilterBar({ filters }: { filters: Filters }) {
         isActive={Boolean(filters.work)}
         options={[
           { value: ANY, label: t("common.any") },
-          ...WORK.map((work) => ({ value: work, label: t(`discover.${work}`) })),
+          ...WORK.map((work) => ({ value: work, label: t(`work.${work}`) })),
         ]}
         onChange={(work) => {
           change({ work: work === ANY ? null : work });
@@ -244,7 +244,7 @@ function JobCards({ jobs }: { jobs: JobSummary[] }) {
           <div className="mt-2 flex flex-wrap items-center gap-x-4 gap-y-1 text-sm">
             <JobStatusLabel status={job.application ?? job.status} />
             <span className="text-muted">{job.location || <Unknown />}</span>
-            {!job.is_remote && job.commute && <CommuteText job={job} />}
+            {job.workplace !== "remote" && job.commute && <CommuteText job={job} />}
           </div>
         </li>
       ))}

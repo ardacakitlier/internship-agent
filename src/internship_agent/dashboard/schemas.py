@@ -11,7 +11,7 @@ from pydantic import BaseModel, Field
 
 from ..agenda import EntryKind
 from ..errors import AiProblem
-from ..models import Cefr, EventDetail, MailProblem, ReplyKind
+from ..models import Cefr, EventDetail, MailProblem, ReplyKind, Workplace
 from ..profile import Weekday
 from ..settings import AiMode
 from ..store import EventKind, JobStatus
@@ -60,6 +60,16 @@ class Match(BaseModel):
 class Commute(BaseModel):
     minutes: int
     is_exact: bool = Field(description="False: the trip to the city centre, for lack of an address")
+    campus_minutes: int | None = Field(description="From the university. Null when it is not known")
+    points: int | None = Field(
+        description="What a long trip took off the score. Null when an older version judged it"
+    )
+    weekly_hours: float | None = Field(
+        description="On the way in a week, both ways. Null when the listing does not say enough"
+    )
+    is_at_least: bool = Field(
+        description="The days are not stated: `weekly_hours` is for the fewest that hold the work"
+    )
 
 
 class JobSummary(BaseModel):
@@ -67,7 +77,8 @@ class JobSummary(BaseModel):
     title: str
     company: str
     location: str
-    is_remote: bool
+    workplace: Workplace
+    office_days: int | None = Field(description="A week, when hybrid work says so")
     source: str
     status: JobStatus
     application: ApplicationState | None
@@ -166,6 +177,10 @@ class PlannedInterview(BaseModel):
     end: str
     place: str
     link: str | None = Field(description="A web address in the place, for an online interview")
+    travel_minutes: int | None = Field(
+        description="From home, when the interview is at the address of the listing"
+    )
+    leave_at: str | None = Field(description="To be there ten minutes early")
     google_link: str = Field(description="Opens Google Calendar with this interview filled in")
     clashes: list[Clash]
 
@@ -316,6 +331,68 @@ class ImportedCalendar(BaseModel):
     name: str | None = Field(description="Null for the calendar behind CALENDAR_ICS_URL")
     events: int
     saved_at: datetime
+
+
+class MapPlace(BaseModel):
+    name: str
+    x: float
+    y: float
+
+
+class MapBand(BaseModel):
+    up_to: int | None = Field(description="Minutes from home. Null: longer than all others")
+    squares: list[tuple[int, int]] = Field(description="Column and row, from the north-west")
+
+
+class CityMap(BaseModel):
+    """Warsaw in squares of 500 m, each with the time to its best stop."""
+
+    width: int
+    height: int
+    bands: list[MapBand]
+    river: list[tuple[float, float]]
+    districts: list[MapPlace]
+
+
+class CommuteTrip(BaseModel):
+    job_id: int
+    title: str
+    company: str
+    workplace: Workplace
+    office_days: int | None
+    match: Match | None
+    commute: Commute
+    spot: int | None = Field(description="Its number on the map. Null when it lies outside")
+
+
+class MapSpot(BaseModel):
+    """An office, or some that are too close to each other to be told apart on the map."""
+
+    number: int
+    x: float
+    y: float
+
+
+class WorkplaceGroup(BaseModel):
+    """Open listings of one kind. The values are medians, and null when no listing has one."""
+
+    workplace: Workplace
+    jobs: int
+    strong_matches: int
+    minutes: int | None
+    weekly_hours: float | None
+    points: int | None
+
+
+class CommuteView(BaseModel):
+    max_minutes: int
+    knows_campus: bool
+    map: CityMap | None = Field(description="Null until a search has read the timetable")
+    groups: list[WorkplaceGroup]
+    trips: list[CommuteTrip] = Field(description="To known offices, the shortest first")
+    spots: list[MapSpot]
+    without_address: int
+    outdated: int = Field(description="Trips that belong to an earlier state of the profile")
 
 
 class CalendarWeek(BaseModel):

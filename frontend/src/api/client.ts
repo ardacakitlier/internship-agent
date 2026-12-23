@@ -7,6 +7,7 @@ export type ApplicationState = NonNullable<Schemas["JobSummary"]["application"]>
 export type ApplicationSummary = Schemas["ApplicationSummary"];
 export type Activity = Schemas["Activity"];
 export type CalendarWeek = Schemas["CalendarWeek"];
+export type CommuteView = Schemas["CommuteView"];
 export type Commute = Schemas["Commute"];
 export type Fallback = Schemas["Fallback"];
 export type JobDetail = Schemas["JobDetail"];

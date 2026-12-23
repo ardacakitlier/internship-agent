@@ -26,11 +26,12 @@ from internship_agent.store import (
     Store,
     Tokens,
 )
+from internship_agent.transit import table_path, write_table
 
 NOW = datetime(2026, 12, 23, 11, 0, tzinfo=UTC)
 READS = (
-    "overview", "jobs", "jobs/filters", "jobs/1", "applications", "calendar", "usage", "profile",
-    "settings", "health",
+    "overview", "jobs", "jobs/filters", "jobs/1", "applications", "calendar", "commute", "usage",
+    "profile", "settings", "health",
 )  # fmt: skip
 LETTER = Letter(subject="SECRET-SUBJECT", body="SECRET-BODY")
 
@@ -166,11 +167,11 @@ def test_filters_work_together(add, ask) -> None:
     add(70, title="B", location="Warszawa, Wola", status="offered")
     add(40, title="C", location="Warszawa, Wola", status="rejected", keep=False)
     add(None, title="D", location="Warszawa, Wola")
-    assert titles(ask("jobs", remote=True)) == ["A"]
+    assert titles(ask("jobs", workplace="remote")) == ["A"]
     assert titles(ask("jobs", location="Warszawa, Wola")) == ["B", "C", "D"]
     assert titles(ask("jobs", min_score=60)) == ["A", "B"], "no score is not a low score"
     assert titles(ask("jobs", status=["offered", "rejected"])) == ["B", "C"]
-    assert titles(ask("jobs", remote=False, min_score=60, status="offered")) == ["B"]
+    assert titles(ask("jobs", workplace="office", min_score=60, status="offered")) == ["B"]
     options = ask("jobs/filters")
     assert options["locations"] == [
         {"value": "Warszawa, Wola", "count": 3}, {"value": "Remote, Poland", "count": 1},
@@ -206,7 +207,7 @@ def test_the_order_of_discovery_survives_a_missing_time(add, agent: Store, ask) 
     [
         {"page": 0}, {"page": "x"}, {"page_size": 0}, {"page_size": 101}, {"min_score": 101},
         {"min_score": -1}, {"sort": "id; DROP"}, {"order": "up"}, {"status": "secret"},
-        {"remote": "maybe"}, {"q": "x" * 101}, {"location": "x" * 201},
+        {"workplace": "maybe"}, {"q": "x" * 101}, {"location": "x" * 201},
     ],
 )  # fmt: skip
 def test_invalid_parameters_are_refused(ask, params) -> None:
@@ -242,7 +243,10 @@ def test_a_listing_in_detail(add, agent: Store, make_job, ask) -> None:
     detail = ask(f"jobs/{job}")
     assert detail["description"] == "<script>alert(1)</script> Python", "text, untouched"
     assert detail["match"] == {"score": 72, "level": "good", "assessed_by": "rules"}
-    assert detail["commute"] == {"minutes": 25, "is_exact": True}
+    assert detail["commute"] == {
+        "minutes": 25, "is_exact": True, "campus_minutes": None, "points": None,
+        "weekly_hours": 2.5, "is_at_least": True,
+    }  # fmt: skip
     assert detail["languages"] == [
         {"code": "pl", "level": "C1", "yours": "A2", "is_met": False},
         {"code": "en", "level": "B2", "yours": "B2", "is_met": True},
@@ -603,7 +607,7 @@ def test_open_matches_can_be_filtered_further(add, ask) -> None:
     add(90, status="offered", title="Data Intern", company="Beta")
     add(85, title="Web Intern")
     assert ids(ask("jobs", open_match=True, q="data")["items"]) == [1, 2]
-    assert ids(ask("jobs", open_match=True, remote=True)["items"]) == [1]
+    assert ids(ask("jobs", open_match=True, workplace="remote")["items"]) == [1]
     assert ids(ask("jobs", open_match=True, status="offered", min_score=80)["items"]) == [2]
     second = ask("jobs", open_match=True, page_size=2, page=2)
     assert (second["total"], ids(second["items"])) == (3, [3])
@@ -732,7 +736,8 @@ def test_no_answer_contains_private_data(home: Path, add, agent: Store, profile,
     path = home / "private" / "profile.yaml"
     secret = {
         "email": "SECRET-MAIL@example.com", "phone": "SECRET-PHONE", "about": "SECRET-ABOUT",
-        "links": {"site": "https://SECRET-LINK"}, "home": {"lat": 52.98765, "lon": 21.98765},
+        "links": {"site": "https://SECRET-LINK"}, "home": {"lat": 52.18765, "lon": 21.18765},
+        "campus": {"lat": 52.28765, "lon": 21.08765},
         "cv_path": "private/SECRET-CV.pdf", "weekly_busy": {},
     }  # fmt: skip
     path.write_text(yaml.safe_dump(profile.model_dump(mode="json") | secret), encoding="utf-8")
@@ -740,11 +745,14 @@ def test_no_answer_contains_private_data(home: Path, add, agent: Store, profile,
     add(status="offered")
     agent.save_draft(1, "SECRET-RECIPIENT@example.com", LETTER, "SECRET-HASH")
     agent.save_answer("SECRET-CACHE", "SECRET-ANSWER")
+    transit = home / "private" / "transit"
+    transit.mkdir()
+    write_table(table_path(transit, "home"), (52.18765, 21.18765), [(52.18765, 21.18765, 0)])
     ask.env = SECRETS
     for read in (*READS, "openapi.json"):
         text = str(ask(read))
         assert "SECRET" not in text.upper().replace("SECRETS", ""), read
-        assert "98765" not in text and str(home) not in text, read
+        assert "8765" not in text and str(home) not in text, read
     view = ask("settings")
     assert {item["name"]: item["state"] for item in view["integrations"]} == {
         "claude": "configured", "telegram": "configured", "gmail": "configured",
@@ -1112,3 +1120,131 @@ def test_a_damaged_database_is_explained(home: Path, ask) -> None:
     body = ask("overview", expect=503)
     assert body["error"]["code"] == "database_unavailable"
     assert "agent.db" not in str(body)
+
+
+# --- Commute ---
+
+CENTRE, FAR = (52.2300, 21.0100), (52.1640, 21.0900)
+
+
+def at_office(point: tuple[float, float], minutes: int, **changes) -> dict:
+    return {
+        "office": point, "commute_minutes": minutes, "commute_is_exact": True,
+        "workplace": "office", "commute_points": 0,
+    } | changes  # fmt: skip
+
+
+def test_the_commute_page_without_data(home: Path, agent, ask) -> None:
+    view = ask("commute")
+    assert view["map"] is None and view["trips"] == [] and view["spots"] == []
+    assert [(group["workplace"], group["jobs"]) for group in view["groups"]] == [
+        ("remote", 0), ("hybrid", 0), ("office", 0),
+    ]  # fmt: skip
+    (home / "private" / "profile.yaml").unlink()
+    assert ask("commute", expect=404)["error"]["code"] == "profile_missing"
+
+
+def test_work_at_home_in_between_and_in_the_office(add, ask) -> None:
+    add(90, workplace="remote")
+    add(85, **at_office(CENTRE, 20, workplace="hybrid", office_days=2), weekly_hours=20)
+    add(70, **at_office(CENTRE, 30), weekly_hours=16)
+    add(82, **at_office(FAR, 50, commute_points=10), weekly_hours=40)
+    add(75, commute_minutes=25)  # the centre stands in for an unknown address
+    view = ask("commute")
+    assert view["groups"] == [
+        {"workplace": "remote", "jobs": 1, "strong_matches": 1, "minutes": None,
+         "weekly_hours": None, "points": None},
+        {"workplace": "hybrid", "jobs": 1, "strong_matches": 1, "minutes": 20,
+         "weekly_hours": 1.3, "points": 0},
+        {"workplace": "office", "jobs": 3, "strong_matches": 1, "minutes": 40,
+         "weekly_hours": 5.2, "points": 5},
+    ]  # fmt: skip
+    assert view["without_address"] == 1
+    assert [trip["commute"]["minutes"] for trip in view["trips"]] == [20, 30, 50]
+    for group in view["groups"]:
+        found = ask("jobs", open_match=True, workplace=group["workplace"])["total"]
+        assert found == group["jobs"], "the link next to the number leads to these listings"
+
+
+def test_only_listings_that_are_still_open_are_compared(add, ask) -> None:
+    for changes in ({"status": "applied"}, {"status": "skipped"}, {"keep": False}):
+        add(90, **changes, **at_office(CENTRE, 20))
+    assert ask("commute")["trips"] == []
+
+
+def test_offices_next_to_each_other_share_a_number(add, ask) -> None:
+    next_door = (CENTRE[0] + 0.002, CENTRE[1])  # 220 metres
+    outside = (52.08, 21.02)
+    offices = ((FAR, 45), (CENTRE, 20), (next_door, 22), (outside, 60))
+    for number, (point, minutes) in enumerate(offices):
+        add(90 - number, **at_office(point, minutes))
+    view = ask("commute")
+    assert [trip["spot"] for trip in view["trips"]] == [1, 1, 2, None]
+    assert [spot["number"] for spot in view["spots"]] == [1, 2]
+    first, second = view["spots"]
+    assert first["x"] < second["x"] and first["y"] < second["y"], "Wilanów is in the south-east"
+
+
+def test_an_old_decision_finds_its_office_in_the_listing(add, ask) -> None:
+    add(80, lat=CENTRE[0], lon=CENTRE[1], commute_minutes=20, commute_is_exact=True)
+    add(79, commute_minutes=30, commute_is_exact=True)
+    assert [trip["spot"] for trip in ask("commute")["trips"]] == [1, None]
+
+
+def test_points_that_nobody_recorded_are_not_invented(add, ask) -> None:
+    add(80, **at_office(CENTRE, 50, commute_points=None))
+    view = ask("commute")
+    assert view["groups"][2]["points"] is None and view["trips"][0]["commute"]["points"] is None
+    add(80, **at_office(CENTRE, 50, commute_points=10))
+    assert ask("commute")["groups"][2]["points"] == 10
+
+
+def test_a_trip_from_a_university_that_changed(home: Path, add, ask) -> None:
+    path = home / "private" / "profile.yaml"
+    data = yaml.safe_load(path.read_text(encoding="utf-8"))
+    data["weekly_busy"] = {"tue": ["08:00-12:00 algorithms"]}
+    campus = {"lat": 52.21, "lon": 21.01}
+
+    def study_at(campus: dict | None) -> str:
+        path.write_text(yaml.safe_dump(data | {"campus": campus}), encoding="utf-8")
+        return load_profile(path).judging_key()
+
+    trip = at_office(CENTRE, 20, campus_minutes=90) | {"profile_key": study_at(campus)}
+    job = add(80, **trip, weekly_hours=20)
+    view, near_classes = ask("commute"), ask(f"jobs/{job}")["fit"]["free_weekly_hours"]
+    assert (view["outdated"], view["trips"][0]["commute"]["campus_minutes"]) == (0, 90)
+    study_at(campus | {"lat": 52.3})
+    assert ask("commute")["outdated"] == 1
+    study_at(None)
+    view = ask("commute")
+    assert (view["outdated"], view["trips"][0]["commute"]["campus_minutes"]) == (1, None)
+    assert ask(f"jobs/{job}")["fit"]["free_weekly_hours"] > near_classes
+
+
+def test_the_map_shows_the_best_stop_of_every_square(home: Path, agent, profile, ask) -> None:
+    folder = home / "private" / "transit"
+    folder.mkdir()
+    stops = [(*CENTRE, 12), (CENTRE[0], CENTRE[1] + 0.0001, 31), (*FAR, 61), (52.5, 21.0, 5)]
+    write_table(table_path(folder, "home"), profile.home.point, stops)
+    city = ask("commute")["map"]
+    squares = {band["up_to"]: band["squares"] for band in city["bands"]}
+    assert {band: len(found) for band, found in squares.items()} == {
+        20: 1, 30: 0, 45: 0, 60: 0, None: 1,
+    }  # fmt: skip
+    ((x, y),) = squares[20]
+    assert 0 < x < city["width"] and 0 < y < city["height"]
+    assert all(0 <= one["x"] < city["width"] for one in city["districts"])
+    write_table(table_path(folder, "home"), (52.0, 21.0), stops)
+    assert ask("commute")["map"] is None, "these are the times from another home"
+
+
+def test_an_interview_at_the_office_says_when_to_leave(add, agent: Store, ask) -> None:
+    job = add(80, **at_office(CENTRE, 25), office_address="ul. Prosta 20")
+    agent.mark_applied(job, "manual")
+    agent.set_stage(job, "interview", 1)
+    start = datetime(2026, 12, 28, 10, 0, tzinfo=UTC)
+    end = start + timedelta(hours=1)
+    for place, answer in (("Prosta 20", (25, "10:25")), ("Google Meet", (None, None))):
+        agent.plan_interview(job, start, end, place, NOW)
+        planned = ask(f"jobs/{job}")["interview"]
+        assert (planned["travel_minutes"], planned["leave_at"]) == answer

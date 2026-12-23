@@ -23,10 +23,22 @@ export function Unknown() {
   return <span className="font-normal text-muted">{t("common.unknown")}</span>;
 }
 
-/** A trip to the city centre only stands in for a missing address, and must look that way. */
-export function CommuteText({ job }: { job: Pick<JobSummary, "commute" | "is_remote"> }) {
+/** For what an older version of the program did not keep. */
+export function NotRecorded() {
   const { t } = useTranslation();
-  if (job.is_remote) return t("job.remote");
+  return <span className="font-normal text-muted">{t("common.notRecorded")}</span>;
+}
+
+export function WorkText({ job }: { job: Pick<JobSummary, "workplace" | "office_days"> }) {
+  const { t } = useTranslation();
+  if (job.office_days !== null) return t("work.hybridDays", { count: job.office_days });
+  return t(`work.${job.workplace}`);
+}
+
+/** A trip to the city centre only stands in for a missing address, and must look that way. */
+export function CommuteText({ job }: { job: Pick<JobSummary, "commute" | "workplace"> }) {
+  const { t } = useTranslation();
+  if (job.workplace === "remote") return t("work.remote");
   if (!job.commute) return <Unknown />;
   const { minutes, is_exact } = job.commute;
   if (is_exact) return t("common.minutes", { count: minutes });
@@ -35,4 +47,13 @@ export function CommuteText({ job }: { job: Pick<JobSummary, "commute" | "is_rem
       {t("job.commuteCentreShort", { minutes })}
     </span>
   );
+}
+
+type Commute = NonNullable<JobSummary["commute"]>;
+
+export function WeeklyTravel({ commute }: { commute: Commute }) {
+  const { t } = useTranslation();
+  const { weekly_hours: hours, is_at_least: isAtLeast } = commute;
+  if (hours === null) return null;
+  return t(isAtLeast ? "commute.weekAtLeast" : "commute.week", { hours });
 }

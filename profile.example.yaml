@@ -29,6 +29,10 @@ languages:
 home:
   lat: 52.2206
   lon: 21.0110
+# Optional: your university. After classes, the trip to work starts there.
+campus:
+  lat: 52.2560
+  lon: 20.9890
 max_commute_minutes: 60
 accept_remote: true
 

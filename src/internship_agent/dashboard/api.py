@@ -22,11 +22,13 @@ from .. import __version__
 from ..agenda import with_timetable
 from ..budget import AiBudget
 from ..ics import write_calendar
+from ..models import Workplace
 from ..profile import Profile, load_profile
 from ..settings import Settings
 from ..store import JobStatus, StoreError
 from . import schemas, views
 from .calendar import Calendar
+from .commute import commute_view
 from .queries import ApplicationSort, JobSort, Order, Page, ReadOnlyStore
 from .security import error, protect
 
@@ -146,7 +148,7 @@ def _router(settings: Settings, is_demo: bool, now: Callable[[], datetime]) -> A
         data: Data,
         q: Search = "",
         status: Annotated[list[JobStatus], Query()] = [],  # noqa: B006 - FastAPI copies it
-        remote: bool | None = None,
+        workplace: Workplace | None = None,
         location: Annotated[str | None, Query(max_length=200)] = None,
         min_score: Annotated[int | None, Query(ge=0, le=100)] = None,
         open_match: Annotated[
@@ -166,7 +168,7 @@ def _router(settings: Settings, is_demo: bool, now: Callable[[], datetime]) -> A
             Page(page, page_size),
             q,
             status,
-            remote,
+            workplace,
             location,
             min_score,
             sort,
@@ -253,6 +255,16 @@ def _router(settings: Settings, is_demo: bool, now: Callable[[], datetime]) -> A
             media_type="text/calendar",
             headers={"Content-Disposition": 'attachment; filename="interviews.ics"'},
         )
+
+    @router.get("/commute", tags=["commute"], responses=not_found)
+    def commute(data: Data) -> schemas.CommuteView:
+        """The city in travel times, and the trips to the listings that are still open.
+
+        Home and the university are never part of the answer.
+        """
+        profile = data.profile()
+        rows = data.store.open_matches()
+        return commute_view(rows, profile, settings.private / "transit", views.Jobs(profile))
 
     @router.get("/usage", tags=["usage"])
     def usage(data: Data, days: Annotated[int, Query(ge=7, le=90)] = 30) -> schemas.Usage:

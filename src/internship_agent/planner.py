@@ -12,11 +12,13 @@ from .agenda import (
     due_reminder,
     entries,
     free_stretches,
+    leave_home,
     midnight,
     shortest_notice,
 )
 from .ics import google_link
 from .profile import WEEKDAYS, Profile
+from .scoring import minutes_to
 from .store import Store, StoredJob
 from .telegram import LONGEST_MESSAGE, Button, Chat, TelegramError
 from .texts import Texts
@@ -111,6 +113,11 @@ class Planner:
         ]
         if interview.place:
             lines.append(f"{self._text('place')}: {_esc(interview.place)}")
+        stored = self._store.job(interview.job_id)
+        minutes = minutes_to(interview, stored) if stored else None
+        if minutes is not None:
+            leave = f"{leave_home(interview, minutes):%H:%M}"
+            lines.append(self._text("leave_home", minutes=minutes, time=leave))
         first = interview.start.astimezone(WARSAW).date()
         lines += self._clashes(interview, self._entries(first, 2))
         lines += ["", f"<i>{self._text('move_hint')}</i>"]

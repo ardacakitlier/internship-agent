@@ -17,7 +17,7 @@ import time
 import zipfile
 from bisect import bisect_left
 from collections import defaultdict
-from collections.abc import Iterable, Iterator
+from collections.abc import Iterable, Iterator, Sequence
 from dataclasses import dataclass
 from datetime import date
 from itertools import pairwise
@@ -28,6 +28,7 @@ import httpx
 
 FEED_URL = "https://mkuran.pl/gtfs/warsaw.zip"
 CITY_CENTRE = (52.2297, 21.0122)
+WARSAW_BOX = (20.85, 52.37, 21.28, 52.09)  # west, north, east, south
 
 _FEED_MAX_AGE = 14 * 24 * 3600
 _LEAVE_HOME = [h * 3600 + m * 60 for h, m in ((7, 30), (7, 40), (7, 50), (8, 0), (8, 10))]
@@ -39,6 +40,7 @@ _METRES_PER_DEGREE = 111_320
 _NEVER = 10**9
 
 Point = tuple[float, float]
+Reach = tuple[float, float, float]  # a stop, and the minutes to it
 
 
 class Connection(NamedTuple):
@@ -225,9 +227,7 @@ def travel_minutes(network: Network, origin: Point) -> list[float | None]:
     return [round(m / 60, 1) if m < _NEVER // 2 else None for m in medians]
 
 
-def minutes_between(
-    origin: Point, target: Point, reachable: Iterable[tuple[float, float, float]]
-) -> int | None:
+def minutes_between(origin: Point, target: Point, reachable: Iterable[Reach]) -> int | None:
     """Best of walking all the way, or riding to a stop near the target and walking on."""
     direct = distance(origin, target)
     options = [walking_seconds(direct) / 60] if direct <= 2 * _MAX_WALK else []
@@ -238,15 +238,39 @@ def minutes_between(
     return math.ceil(min(options)) if options else None
 
 
-class WarsawTransit:
-    """Travel times from one home, cached on disk until the timetable or the home changes."""
+def table_path(folder: Path, name: str) -> Path:
+    return folder / f"from_{name}.json"
 
-    def __init__(self, folder: Path, home: Point) -> None:
+
+def read_table(path: Path, origin: Point, feed_time: float | None = None) -> list[Reach] | None:
+    """The minutes to every stop. None when they are for another place or timetable."""
+    try:
+        table = json.loads(path.read_text(encoding="utf-8"))
+        if table["origin"] != list(origin) or feed_time not in {None, table["feed"]}:
+            return None
+        stops = [(float(lat), float(lon), float(minutes)) for lat, lon, minutes in table["stops"]]
+        return stops if all(math.isfinite(number) for stop in stops for number in stop) else None
+    except (OSError, ValueError, KeyError, TypeError):
+        return None  # missing, of an older version, or cut off in the middle
+
+
+def write_table(path: Path, origin: Point, stops: Sequence[Reach], feed_time: float = 0) -> None:
+    table = {"origin": origin, "feed": feed_time, "stops": stops}
+    path.write_text(json.dumps(table), encoding="utf-8")
+
+
+class WarsawTransit:
+    """Travel times from home, and from the university when it is known.
+
+    They are kept on disk until the timetable or the place changes. The timetable of the morning
+    stands in for the whole day.
+    """
+
+    def __init__(self, folder: Path, home: Point, campus: Point | None = None) -> None:
         self._folder = folder
-        self._home = home
         self._feed = folder / "warsaw.zip"
-        self._table = folder / "from_home.json"
-        self._reachable: list[tuple[float, float, float]] | None = None
+        self._origins = {"home": home} | ({"campus": campus} if campus else {})
+        self._reachable: dict[str, list[Reach]] = {}
 
     def prepare(self, client: httpx.Client) -> None:
         self._folder.mkdir(parents=True, exist_ok=True)
@@ -258,29 +282,29 @@ class WarsawTransit:
                 if not self._feed.exists():
                     raise
                 # A slightly old timetable still gives good estimates.
-        if self._load() is None:
-            network = read_network(self._feed)
-            minutes = travel_minutes(network, self._home)
-            rows = [
-                [*stop, m] for stop, m in zip(network.stops, minutes, strict=True) if m is not None
-            ]
-            table = {"home": self._home, "feed": self._feed.stat().st_mtime, "stops": rows}
-            self._table.write_text(json.dumps(table), encoding="utf-8")
-        self._reachable = self._load()
+        feed_time = self._feed.stat().st_mtime
+        network = None
+        for name, origin in self._origins.items():
+            path = table_path(self._folder, name)
+            found = read_table(path, origin, feed_time)
+            if found is None:
+                network = network or read_network(self._feed)  # slow, so once for both
+                minutes = travel_minutes(network, origin)
+                found = [
+                    (*stop, m)
+                    for stop, m in zip(network.stops, minutes, strict=True)
+                    if m is not None
+                ]
+                write_table(path, origin, found, feed_time)
+            self._reachable[name] = found
+        if "campus" not in self._origins:
+            table_path(self._folder, "campus").unlink(missing_ok=True)
 
-    def minutes_to(self, target: Point) -> int | None:
-        if self._reachable is None:
+    def minutes_to(self, target: Point, from_campus: bool = False) -> int | None:
+        name = "campus" if from_campus else "home"
+        if name not in self._reachable:
             return None
-        return minutes_between(self._home, target, self._reachable)
-
-    def _load(self) -> list[tuple[float, float, float]] | None:
-        if not self._table.exists():
-            return None
-        table = json.loads(self._table.read_text(encoding="utf-8"))
-        is_current = (
-            table["home"] == list(self._home) and table["feed"] == self._feed.stat().st_mtime
-        )
-        return [(lat, lon, m) for lat, lon, m in table["stops"]] if is_current else None
+        return minutes_between(self._origins[name], target, self._reachable[name])
 
     def _download(self, client: httpx.Client) -> None:
         partial = self._feed.with_suffix(".part")
@@ -295,8 +319,10 @@ class WarsawTransit:
 class RoughCommute:
     """A guess from the distance alone, so a demo does not have to download the timetable."""
 
-    def __init__(self, home: Point) -> None:
+    def __init__(self, home: Point, campus: Point | None = None) -> None:
         self._home = home
+        self._campus = campus or home
 
-    def minutes_to(self, target: Point) -> int | None:
-        return 10 + round(distance(self._home, target) / 250)
+    def minutes_to(self, target: Point, from_campus: bool = False) -> int:
+        origin = self._campus if from_campus else self._home
+        return 10 + round(distance(origin, target) / 250)

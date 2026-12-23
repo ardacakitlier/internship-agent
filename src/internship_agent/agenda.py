@@ -12,6 +12,7 @@ from zoneinfo import ZoneInfo
 
 from .profile import WEEKDAYS, BusyBlock, Profile, Weekday
 
+_EARLY = timedelta(minutes=10)  # nobody wants to arrive at an interview on the minute
 WARSAW = ZoneInfo("Europe/Warsaw")
 # How long before an interview Telegram reminds, in hours.
 REMINDERS = (24, 2)
@@ -63,6 +64,10 @@ class Entry:
 
     def overlaps(self, start: datetime, end: datetime) -> bool:
         return self.is_busy and self.start < end and start < self.end
+
+
+def leave_home(interview: Interview, minutes: int) -> datetime:
+    return (interview.start - timedelta(minutes=minutes) - _EARLY).astimezone(WARSAW)
 
 
 def midnight(day: date) -> datetime:

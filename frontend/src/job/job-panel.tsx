@@ -19,7 +19,7 @@ import { Sheet } from "@/components/ui/sheet";
 import { Skeleton } from "@/components/ui/skeleton";
 import { cn } from "@/lib/cn";
 import { useFormat } from "@/lib/format";
-import { SourceName, Unknown } from "./facts";
+import { NotRecorded, SourceName, Unknown, WeeklyTravel, WorkText } from "./facts";
 import { InterviewFacts } from "./interview";
 import { ScoreMeter } from "./score";
 import { JobStatusIcon, JobStatusLabel } from "./status";
@@ -87,7 +87,7 @@ function useFitRows(job: JobDetail): { name: string; items: Judged[] }[] {
   }
 
   function trip(): Judged {
-    if (job.is_remote) return ["yes", t("job.commuteRemote")];
+    if (job.workplace === "remote") return ["yes", t("job.commuteRemote")];
     if (!commute) return ["unknown", t("job.commuteUnknown")];
     const { minutes } = commute;
     if (!commute.is_exact) return ["unknown", t("job.commuteCentre", { minutes })];
@@ -266,6 +266,26 @@ function Application({ job }: { job: JobDetail }) {
   );
 }
 
+function CommuteFacts({ commute }: { commute: NonNullable<JobDetail["commute"]> }) {
+  const { t } = useTranslation();
+  const { campus_minutes: campus, points } = commute;
+  return (
+    <>
+      {campus !== null && (
+        <Fact name={t("commute.fromCampus")}>{t("common.minutes", { count: campus })}</Fact>
+      )}
+      {commute.weekly_hours !== null && (
+        <Fact name={t("commute.onTheWay")}>
+          <WeeklyTravel commute={commute} />
+        </Fact>
+      )}
+      {points !== null && points > 0 && (
+        <Fact name={t("commute.score")}>{t("commute.pointsOff", { count: points })}</Fact>
+      )}
+    </>
+  );
+}
+
 function Details({ job }: { job: JobDetail }) {
   const { t } = useTranslation();
   const format = useFormat();
@@ -274,7 +294,10 @@ function Details({ job }: { job: JobDetail }) {
       <Facts className="-mx-4 -my-2.5">
         <Fact name={t("job.place")}>{job.location || <Unknown />}</Fact>
         <Fact name={t("job.office")}>{job.office_address ?? <Unknown />}</Fact>
-        <Fact name={t("job.work")}>{t(job.is_remote ? "job.remote" : "job.onSite")}</Fact>
+        <Fact name={t("job.work")}>
+          <WorkText job={job} />
+        </Fact>
+        {job.commute?.is_exact && <CommuteFacts commute={job.commute} />}
         <Fact name={t("job.season")}>{job.season ? t(`job.${job.season}`) : <Unknown />}</Fact>
         <Fact name={t("job.source", { count: job.sources.length })}>
           {job.sources.map((source, index) => (
@@ -288,11 +311,7 @@ function Details({ job }: { job: JobDetail }) {
           {job.posted_at ? format.date(job.posted_at) : <Unknown />}
         </Fact>
         <Fact name={t("job.found")}>
-          {job.found_at ? (
-            format.dateTime(job.found_at)
-          ) : (
-            <span className="font-normal text-muted">{t("common.notRecorded")}</span>
-          )}
+          {job.found_at ? format.dateTime(job.found_at) : <NotRecorded />}
         </Fact>
         <Fact name={t("job.id")}>
           <span className="font-mono">{job.id}</span>

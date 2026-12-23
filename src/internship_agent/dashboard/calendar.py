@@ -11,10 +11,12 @@ from ..agenda import (
     conflicts,
     entries,
     free_stretches,
+    leave_home,
     midnight,
 )
 from ..ics import google_link
 from ..profile import WEEKDAYS, Profile
+from ..scoring import minutes_to
 from ..store import LINKED_CALENDAR
 from . import schemas
 from .queries import ReadOnlyStore
@@ -93,6 +95,8 @@ class Calendar:
     def _planned(self, interview: Interview) -> schemas.PlannedInterview:
         start, end = interview.start.astimezone(WARSAW), interview.end.astimezone(WARSAW)
         others = self._entries(start.date(), 2)
+        stored = self._store.job(interview.job_id)
+        minutes = minutes_to(interview, stored) if stored else None
         return schemas.PlannedInterview(
             job_id=interview.job_id,
             title=interview.title,
@@ -102,6 +106,8 @@ class Calendar:
             end=f"{end:%H:%M}",
             place=interview.place,
             link=_link(interview.place),
+            travel_minutes=minutes,
+            leave_at=None if minutes is None else f"{leave_home(interview, minutes):%H:%M}",
             google_link=google_link(interview),
             clashes=_clashes(interview, others),
         )

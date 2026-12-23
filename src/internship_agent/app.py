@@ -103,9 +103,8 @@ class App:
         self.budget = AiBudget(self._ledger, settings)
         self._assistant = build_assistant(settings, self.budget)
         self._read_conflicts = settings.ai_mode == "quality"
-        self._transit = WarsawTransit(
-            settings.private / "transit", (profile.home.lat, profile.home.lon)
-        )
+        campus = profile.campus.point if profile.campus else None
+        self._transit = WarsawTransit(settings.private / "transit", profile.home.point, campus)
         self._geocoder = Geocoder(client, store)
         self.bot = Bot(
             chat=chat,

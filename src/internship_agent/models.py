@@ -7,6 +7,7 @@ from pydantic import BaseModel, Field
 
 Cefr = Literal["A1", "A2", "B1", "B2", "C1", "C2"]
 CEFR_ORDER: tuple[Cefr, ...] = ("A1", "A2", "B1", "B2", "C1", "C2")
+Workplace = Literal["remote", "hybrid", "office"]
 
 
 class Job(BaseModel):
@@ -19,6 +20,7 @@ class Job(BaseModel):
     location: str = ""
     description: str = ""
     is_remote: bool = False
+    workplace: Workplace | None = None  # when the source says it; see workplace.py
     posted_at: datetime | None = None
     lat: float | None = None
     lon: float | None = None
@@ -79,6 +81,12 @@ class Decision(BaseModel):
     by_rules: bool = False
     commute_minutes: int | None = None
     commute_is_exact: bool = False
+    # Decisions of older versions do not have what follows.
+    campus_minutes: int | None = None  # from the university, to the same place
+    commute_points: int | None = None  # what a long trip took off the score
+    office: tuple[float, float] | None = None
+    workplace: Workplace | None = None
+    office_days: int | None = None
     pros: list[str] = []
     cons: list[str] = []
     # Which state of the profile this was judged with. Decisions of older versions do not say.

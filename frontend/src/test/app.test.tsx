@@ -7,6 +7,7 @@ import { openApp } from "./app";
 import {
   applications,
   calendar,
+  commute,
   emptyCalendar,
   emptyOverview,
   interview,
@@ -204,7 +205,7 @@ describe("discover", () => {
     expect(query?.getAll("status")).toEqual(["new", "offered"]);
     expect(Object.fromEntries(query ?? [])).toMatchObject({
       q: "python",
-      remote: "true",
+      workplace: "remote",
       min_score: "70",
       sort: "company",
       order: "asc",
@@ -550,6 +551,104 @@ describe("AI usage", () => {
     await waitFor(() => {
       expect(app.lastQuery("usage")?.get("days")).toBe("90");
     });
+  });
+});
+
+describe("commute", () => {
+  it("compares work at home, in between and in the office", async () => {
+    const app = openApp("/commute");
+    const page = await main();
+    const compare = within(await page.findByRole("region", { name: /^Remote, hybrid/ }));
+    const [remote, hybrid, office] = compare.getAllByRole("listitem");
+    expect(remote).toHaveTextContent("One wayNo tripOn the wayNo tripMatch scoreNot lowered");
+    expect(hybrid).toHaveTextContent("One way40 minOn the way2.7 h a weekMatch score2 points less");
+    expect(office).toHaveTextContent("0 internshipsStrong match0One wayNot stated");
+    expect(within(office as HTMLElement).queryByRole("link")).not.toBeInTheDocument();
+    await app.user.click(compare.getByRole("link", { name: "1 internship" }));
+    await screen.findByRole("table");
+    expect(app.address()).toBe("/discover?match=open&work=hybrid");
+    expect(app.lastQuery("jobs")?.get("workplace")).toBe("hybrid");
+  });
+
+  it("lists every trip with its number on the map", async () => {
+    openApp("/commute");
+    const page = await main();
+    const trips = within(await page.findByRole("region", { name: "Trips to open listings" }));
+    const [first, second] = trips.getAllByRole("listitem");
+    expect(first).toHaveTextContent("Number on the map: 1Python Intern40 min");
+    for (const fact of ["2 days a week in the office", "18 min from university", "2 points less"]) {
+      expect(first).toHaveTextContent(fact);
+    }
+    expect(within(second as HTMLElement).getByLabelText("Outside the map")).toBeInTheDocument();
+    expect(second).not.toHaveTextContent("points");
+    expect(trips.getByText(/^1 more listing does not say/)).toBeInTheDocument();
+  });
+
+  it("does not claim a timetable in the demo", async () => {
+    const health = { status: "ok", is_demo: true, version: "0.3.0", has_database: true };
+    openApp("/commute", { health });
+    expect(await screen.findByText(/^Only estimated from the distance/)).toBeInTheDocument();
+    expect(screen.queryByText(/^By public transport/)).not.toBeInTheDocument();
+  });
+
+  it("describes the map in words and names every shade", async () => {
+    openApp("/commute");
+    const map = await screen.findByRole("img", { name: /^Map of Warsaw/ });
+    const names = [...map.querySelectorAll("title")].map((title) => title.textContent);
+    expect(names).toEqual(["Up to 20", "20 to 30", "Over 30"]);
+    expect(map.querySelectorAll("path")[2]).toHaveAttribute("d", "M2 1h1v1h-1zM3 2h1v1h-1z");
+  });
+
+  it("says what is missing before the first search and without a university", async () => {
+    const empty = { map: null, trips: [], spots: [], without_address: 0, knows_campus: false };
+    openApp("/commute", { commute: { ...commute, ...empty } });
+    expect(await screen.findByText("No travel times yet")).toBeInTheDocument();
+    expect(screen.getByText("No office address known")).toBeInTheDocument();
+    expect(screen.getByText(/With “campus” in your profile/)).toBeInTheDocument();
+  });
+
+  it("says when trips are out of date, and does not guess old points", async () => {
+    const [remote, hybrid, office] = commute.groups;
+    const [first, second] = commute.trips;
+    if (!hybrid || !first) throw new Error("the sample changed");
+    const old = { ...first, commute: { ...first.commute, points: null } };
+    openApp("/commute", {
+      commute: {
+        ...commute,
+        groups: [remote, { ...hybrid, points: null }, office],
+        trips: [old, second],
+        outdated: 1,
+      },
+    });
+    const page = await main();
+    expect(await page.findByText(/^1 of these listings was judged with an earlier/)).toBeVisible();
+    const [, middle] = within(page.getByRole("region", { name: /^Remote, hybrid/ })).getAllByRole(
+      "listitem",
+    );
+    expect(middle).toHaveTextContent("Match scoreNot recorded");
+    expect(page.queryByText(/points? less/)).not.toBeInTheDocument();
+  });
+
+  it("asks for the setup when there is no profile", async () => {
+    openApp("/commute", { commute: [404, "profile_missing"] });
+    expect(await screen.findByText(/internship-agent setup/)).toBeInTheDocument();
+  });
+
+  it("shows the trip in the listing", async () => {
+    const [trip] = commute.trips;
+    openApp("/discover?job=1", { "jobs/1": { ...jobDetail, ...trip } });
+    const panel = await screen.findByRole("dialog");
+    await within(panel).findByText("From university");
+    expect(panel).toHaveTextContent("WorkHybrid, 2 days a week in the office");
+    expect(panel).toHaveTextContent("On the way2.7 h a week");
+    expect(panel).toHaveTextContent("Match score2 points less");
+  });
+
+  it("says when to leave for an interview", async () => {
+    const [first] = calendar.interviews;
+    const interviews = [{ ...first, travel_minutes: 25, leave_at: "14:55" }];
+    openApp("/calendar", { calendar: { ...calendar, interviews } });
+    expect(await screen.findByText(/^About 25 min from home\. Leave at 14:55/)).toBeInTheDocument();
   });
 });
 

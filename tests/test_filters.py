@@ -59,5 +59,15 @@ def test_reachable_places(make_job, location: str, is_remote: bool, expected: bo
     assert is_reachable(job, accept_remote=True) is expected
 
 
+def test_hybrid_work_elsewhere_is_not_remote(make_job) -> None:
+    """A source can mark it as both, but its office days are in that city."""
+    job = make_job(location="Kraków, Poland", is_remote=True)
+    assert is_reachable(job, accept_remote=True)
+    for place in ("hybrid", "office"):
+        there = job.model_copy(update={"workplace": place})
+        assert not is_reachable(there, accept_remote=True)
+        assert is_reachable(there.model_copy(update={"location": "Warszawa"}), accept_remote=True)
+
+
 def test_remote_can_be_switched_off(make_job) -> None:
     assert not is_reachable(make_job(location="Remote", is_remote=True), accept_remote=False)

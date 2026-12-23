@@ -6,6 +6,7 @@ export const PATHS = [
   "/discover",
   "/applications",
   "/calendar",
+  "/commute",
   "/usage",
   "/profile",
   "/settings",

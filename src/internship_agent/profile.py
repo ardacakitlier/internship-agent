@@ -8,7 +8,7 @@ from pathlib import Path
 from typing import Literal
 
 import yaml
-from pydantic import BaseModel, ConfigDict, Field, field_validator
+from pydantic import BaseModel, ConfigDict, Field, ValidationError, field_validator
 
 from .models import CEFR_ORDER, Cefr
 
@@ -59,9 +59,13 @@ class Project(StrictModel):
     url: str = ""
 
 
-class Home(StrictModel):
+class Place(StrictModel):
     lat: float = Field(ge=-90, le=90)
     lon: float = Field(ge=-180, le=180)
+
+    @property
+    def point(self) -> tuple[float, float]:
+        return self.lat, self.lon
 
 
 class Board(StrictModel):
@@ -83,7 +87,8 @@ class Profile(StrictModel):
     interests: list[str] = []
     projects: list[Project] = []
     languages: dict[str, Cefr]
-    home: Home
+    home: Place
+    campus: Place | None = None  # the university: after classes, the trip starts there
     max_commute_minutes: int = 60
     accept_remote: bool = True
     weekly_busy: dict[Weekday, list[BusyBlock]] = {}
@@ -123,6 +128,8 @@ class Profile(StrictModel):
             },
             exclude={"weekly_busy": {"__all__": {"__all__": {"label"}}}},
         )  # fmt: skip
+        if self.campus:  # Without one, the key stays as it was before there could be one.
+            parts["campus"] = self.campus.model_dump()
         return hashlib.sha256(json.dumps(parts, sort_keys=True).encode()).hexdigest()[:16]
 
     def for_assistant(self) -> str:
@@ -136,3 +143,15 @@ class Profile(StrictModel):
 
 def load_profile(path: Path) -> Profile:
     return Profile.model_validate(yaml.safe_load(path.read_text(encoding="utf-8")))
+
+
+def without_values(error: ValidationError | yaml.YAMLError) -> str:
+    """Where the profile is wrong, but not what it says: it holds the coordinates of home."""
+    if isinstance(error, ValidationError):
+        return "\n".join(
+            f"{'.'.join(str(part) for part in problem['loc'])}: {problem['msg']}"
+            for problem in error.errors(include_input=False, include_url=False)
+        )
+    if isinstance(error, yaml.MarkedYAMLError) and error.problem_mark:
+        return f"line {error.problem_mark.line + 1}: {error.problem}"
+    return "no valid YAML"

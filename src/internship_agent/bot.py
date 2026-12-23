@@ -25,6 +25,7 @@ from .store import Store, StoredJob
 from .telegram import LONGEST_MESSAGE, Button, Chat, Event
 from .text import find_application_email
 from .texts import Texts
+from .workplace import place_of
 
 _POLISH_LETTER_LEVEL = 4  # B2: below that, a Polish letter would promise too much
 _MOST_CHOICES = 20
@@ -90,12 +91,19 @@ class Bot:
 
     def _travel_line(self, stored: StoredJob) -> str:
         decision = stored.decision
-        if stored.job.is_remote:
+        place = place_of(stored.job, decision)
+        if place == "remote":
             return self._text("remote")
-        if decision is None or decision.commute_minutes is None:
-            return self._text("commute_unknown")
-        key = "commute" if decision.commute_is_exact else "commute_centre"
-        return self._text(key, minutes=decision.commute_minutes)
+        parts = [self._text("commute_unknown")]
+        if decision and decision.commute_minutes is not None:
+            key = "commute" if decision.commute_is_exact else "commute_centre"
+            parts = [self._text(key, minutes=decision.commute_minutes)]
+            if decision.commute_is_exact and decision.campus_minutes is not None:
+                parts.append(self._text("commute_campus", minutes=decision.campus_minutes))
+        if place == "hybrid":
+            days = decision.office_days if decision else None
+            parts.append(self._text("hybrid_days", count=days) if days else self._text("hybrid"))
+        return ", ".join(parts)
 
     def handle(self, event: Event) -> None:
         if event.action:

@@ -1,5 +1,6 @@
 import email
 import email.policy
+from dataclasses import replace
 from datetime import UTC, datetime
 from pathlib import Path
 
@@ -614,3 +615,19 @@ def test_the_status_says_how_applications_went(world) -> None:
     world.press("interview:1")
     world.bot.handle(Event(1, text="/status"))
     assert "Applied: 1" in world.chat.last and "Interview: 1" in world.chat.last
+
+
+@pytest.mark.parametrize(
+    ("changes", "words"),
+    [
+        ({}, "Commute: 25 min\n"),
+        ({"campus_minutes": 15}, "Commute: 25 min, 15 min from university\n"),
+        ({"workplace": "hybrid"}, "Commute: 25 min, hybrid\n"),
+        ({"workplace": "hybrid", "office_days": 2}, "hybrid: 2 days a week in the office\n"),
+        ({"workplace": "remote"}, "Remote\n"),
+    ],
+)
+def test_the_card_says_where_the_work_happens(world, store, changes, words: str) -> None:
+    stored = store.job(world.offer())
+    decision = stored.decision.model_copy(update=changes)
+    assert words in world.bot.card(replace(stored, decision=decision))

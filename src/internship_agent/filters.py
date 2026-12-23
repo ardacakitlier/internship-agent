@@ -42,7 +42,8 @@ def is_reachable(job: Job, accept_remote: bool) -> bool:
     """In Warsaw, or remote and open to people in Poland."""
     if in_warsaw(job.location):
         return True
-    if not (accept_remote and job.is_remote):
+    # Some sources mark hybrid work as remote too, but its office has to be in Warsaw.
+    if not (accept_remote and job.is_remote) or job.workplace in {"hybrid", "office"}:
         return False
     region = _REMOTE.sub(" ", normalize(job.location))
     has_region = bool(re.search(r"[a-z]", region))

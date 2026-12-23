@@ -6,7 +6,7 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Literal, get_args
 
-from ..models import EventDetail, MailProblem, ReplyKind
+from ..models import EventDetail, MailProblem, ReplyKind, Workplace
 from ..store import (
     CALENDAR_FAILED_AT,
     HISTORY_SINCE,
@@ -63,6 +63,11 @@ _COLUMNS = f"""jobs.*, {_STATE} AS state, {_FOUND_AT} AS found_at, {_CHANGED_AT}
 _OPEN_MATCH = f"""jobs.status IN ('new', 'offered') 
     AND COALESCE(drafts.status, '') NOT IN ('sending', 'unconfirmed')
     AND json_extract(jobs.decision, '$.keep') = 1 AND {STILL_LISTED}"""
+
+_MOST_OPEN = 500  # on one page, which nobody would read to the end
+# As `place_of` in workplace.py.
+_WORKPLACE = """COALESCE(json_extract(jobs.decision, '$.workplace'),
+    CASE json_extract(jobs.job, '$.is_remote') WHEN 1 THEN 'remote' ELSE 'office' END)"""
 
 _JOB_SORTS: dict[JobSort, str] = {
     "score": _SCORE,
@@ -140,7 +145,7 @@ class ReadOnlyStore(Store):
         page: Page,
         text: str = "",
         statuses: Sequence[JobStatus] = (),
-        is_remote: bool | None = None,
+        workplace: Workplace | None = None,
         location: str | None = None,
         min_score: int | None = None,
         sort: JobSort = "score",
@@ -153,9 +158,9 @@ class ReadOnlyStore(Store):
         if statuses:
             where.append(f"jobs.status IN ({_marks(statuses)})")
             values += statuses
-        if is_remote is not None:
-            where.append("json_extract(jobs.job, '$.is_remote') = ?")
-            values.append(int(is_remote))
+        if workplace is not None:
+            where.append(f"{_WORKPLACE} = ?")
+            values.append(workplace)
         if location is not None:
             where.append("json_extract(jobs.job, '$.location') = ?")
             values.append(location)
@@ -163,6 +168,9 @@ class ReadOnlyStore(Store):
             where.append(f"{_SCORE} >= ?")
             values.append(min_score)
         return self._page(where, values, _JOB_SORTS[sort], order, page)
+
+    def open_matches(self) -> list[JobRow]:
+        return self.find_jobs(Page(1, _MOST_OPEN), only_open_matches=True)[0]
 
     def find_applications(
         self,

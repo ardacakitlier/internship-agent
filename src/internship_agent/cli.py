@@ -23,7 +23,7 @@ from .demo import ConsoleChat, print_not_offered, run_demo
 from .filters import passes
 from .ics import CalendarError, download, read_calendar, write_calendar
 from .inbox import InboxError, open_inbox
-from .profile import Profile, load_profile
+from .profile import Profile, load_profile, without_values
 from .settings import Settings, SettingsError, load_settings
 from .sources import SourceError
 from .sources.adzuna import Adzuna
@@ -44,7 +44,7 @@ def _profile(settings: Settings) -> Profile:
     try:
         return load_profile(path)
     except (ValidationError, yaml.YAMLError) as error:
-        raise SetupProblem(f"{path}:\n{error}") from error
+        raise SetupProblem(f"{path}:\n{without_values(error)}") from None
 
 
 def setup(settings: Settings) -> None:

@@ -153,19 +153,24 @@
             }
           },
           {
-            "name": "remote",
+            "name": "workplace",
             "in": "query",
             "required": false,
             "schema": {
               "anyOf": [
                 {
-                  "type": "boolean"
+                  "enum": [
+                    "remote",
+                    "hybrid",
+                    "office"
+                  ],
+                  "type": "string"
                 },
                 {
                   "type": "null"
                 }
               ],
-              "title": "Remote"
+              "title": "Workplace"
             }
           },
           {
@@ -727,6 +732,68 @@
           },
           "503": {
             "description": "Local data cannot be read",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorAnswer"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/commute": {
+      "get": {
+        "tags": [
+          "commute"
+        ],
+        "summary": "Commute",
+        "description": "The city in travel times, and the trips to the listings that are still open.\n\nHome and the university are never part of the answer.",
+        "operationId": "commute_api_v1_commute_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CommuteView"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Asked by another website",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorAnswer"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "A parameter is not valid",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorAnswer"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Local data cannot be read",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorAnswer"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found",
             "content": {
               "application/json": {
                 "schema": {
@@ -1762,6 +1829,59 @@
         ],
         "title": "CalendarWeek"
       },
+      "CityMap": {
+        "properties": {
+          "width": {
+            "type": "integer",
+            "title": "Width"
+          },
+          "height": {
+            "type": "integer",
+            "title": "Height"
+          },
+          "bands": {
+            "items": {
+              "$ref": "#/components/schemas/MapBand"
+            },
+            "type": "array",
+            "title": "Bands"
+          },
+          "river": {
+            "items": {
+              "prefixItems": [
+                {
+                  "type": "number"
+                },
+                {
+                  "type": "number"
+                }
+              ],
+              "type": "array",
+              "maxItems": 2,
+              "minItems": 2
+            },
+            "type": "array",
+            "title": "River"
+          },
+          "districts": {
+            "items": {
+              "$ref": "#/components/schemas/MapPlace"
+            },
+            "type": "array",
+            "title": "Districts"
+          }
+        },
+        "type": "object",
+        "required": [
+          "width",
+          "height",
+          "bands",
+          "river",
+          "districts"
+        ],
+        "title": "CityMap",
+        "description": "Warsaw in squares of 500 m, each with the time to its best stop."
+      },
       "Clash": {
         "properties": {
           "title": {
@@ -1796,12 +1916,57 @@
             "type": "boolean",
             "title": "Is Exact",
             "description": "False: the trip to the city centre, for lack of an address"
+          },
+          "campus_minutes": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Campus Minutes",
+            "description": "From the university. Null when it is not known"
+          },
+          "points": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Points",
+            "description": "What a long trip took off the score. Null when an older version judged it"
+          },
+          "weekly_hours": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Weekly Hours",
+            "description": "On the way in a week, both ways. Null when the listing does not say enough"
+          },
+          "is_at_least": {
+            "type": "boolean",
+            "title": "Is At Least",
+            "description": "The days are not stated: `weekly_hours` is for the fewest that hold the work"
           }
         },
         "type": "object",
         "required": [
           "minutes",
-          "is_exact"
+          "is_exact",
+          "campus_minutes",
+          "points",
+          "weekly_hours",
+          "is_at_least"
         ],
         "title": "Commute"
       },
@@ -1822,6 +1987,145 @@
           "accepts_remote"
         ],
         "title": "CommutePreferences"
+      },
+      "CommuteTrip": {
+        "properties": {
+          "job_id": {
+            "type": "integer",
+            "title": "Job Id"
+          },
+          "title": {
+            "type": "string",
+            "title": "Title"
+          },
+          "company": {
+            "type": "string",
+            "title": "Company"
+          },
+          "workplace": {
+            "type": "string",
+            "enum": [
+              "remote",
+              "hybrid",
+              "office"
+            ],
+            "title": "Workplace"
+          },
+          "office_days": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Office Days"
+          },
+          "match": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Match"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "commute": {
+            "$ref": "#/components/schemas/Commute"
+          },
+          "spot": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Spot",
+            "description": "Its number on the map. Null when it lies outside"
+          }
+        },
+        "type": "object",
+        "required": [
+          "job_id",
+          "title",
+          "company",
+          "workplace",
+          "office_days",
+          "match",
+          "commute",
+          "spot"
+        ],
+        "title": "CommuteTrip"
+      },
+      "CommuteView": {
+        "properties": {
+          "max_minutes": {
+            "type": "integer",
+            "title": "Max Minutes"
+          },
+          "knows_campus": {
+            "type": "boolean",
+            "title": "Knows Campus"
+          },
+          "map": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/CityMap"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Null until a search has read the timetable"
+          },
+          "groups": {
+            "items": {
+              "$ref": "#/components/schemas/WorkplaceGroup"
+            },
+            "type": "array",
+            "title": "Groups"
+          },
+          "trips": {
+            "items": {
+              "$ref": "#/components/schemas/CommuteTrip"
+            },
+            "type": "array",
+            "title": "Trips",
+            "description": "To known offices, the shortest first"
+          },
+          "spots": {
+            "items": {
+              "$ref": "#/components/schemas/MapSpot"
+            },
+            "type": "array",
+            "title": "Spots"
+          },
+          "without_address": {
+            "type": "integer",
+            "title": "Without Address"
+          },
+          "outdated": {
+            "type": "integer",
+            "title": "Outdated",
+            "description": "Trips that belong to an earlier state of the profile"
+          }
+        },
+        "type": "object",
+        "required": [
+          "max_minutes",
+          "knows_campus",
+          "map",
+          "groups",
+          "trips",
+          "spots",
+          "without_address",
+          "outdated"
+        ],
+        "title": "CommuteView"
       },
       "Cost": {
         "properties": {
@@ -2389,9 +2693,26 @@
             "type": "string",
             "title": "Location"
           },
-          "is_remote": {
-            "type": "boolean",
-            "title": "Is Remote"
+          "workplace": {
+            "type": "string",
+            "enum": [
+              "remote",
+              "hybrid",
+              "office"
+            ],
+            "title": "Workplace"
+          },
+          "office_days": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Office Days",
+            "description": "A week, when hybrid work says so"
           },
           "source": {
             "type": "string",
@@ -2633,7 +2954,8 @@
           "title",
           "company",
           "location",
-          "is_remote",
+          "workplace",
+          "office_days",
           "source",
           "status",
           "application",
@@ -2821,9 +3143,26 @@
             "type": "string",
             "title": "Location"
           },
-          "is_remote": {
-            "type": "boolean",
-            "title": "Is Remote"
+          "workplace": {
+            "type": "string",
+            "enum": [
+              "remote",
+              "hybrid",
+              "office"
+            ],
+            "title": "Workplace"
+          },
+          "office_days": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Office Days",
+            "description": "A week, when hybrid work says so"
           },
           "source": {
             "type": "string",
@@ -2929,7 +3268,8 @@
           "title",
           "company",
           "location",
-          "is_remote",
+          "workplace",
+          "office_days",
           "source",
           "status",
           "application",
@@ -3066,6 +3406,93 @@
           "per_month"
         ],
         "title": "Limits"
+      },
+      "MapBand": {
+        "properties": {
+          "up_to": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Up To",
+            "description": "Minutes from home. Null: longer than all others"
+          },
+          "squares": {
+            "items": {
+              "prefixItems": [
+                {
+                  "type": "integer"
+                },
+                {
+                  "type": "integer"
+                }
+              ],
+              "type": "array",
+              "maxItems": 2,
+              "minItems": 2
+            },
+            "type": "array",
+            "title": "Squares",
+            "description": "Column and row, from the north-west"
+          }
+        },
+        "type": "object",
+        "required": [
+          "up_to",
+          "squares"
+        ],
+        "title": "MapBand"
+      },
+      "MapPlace": {
+        "properties": {
+          "name": {
+            "type": "string",
+            "title": "Name"
+          },
+          "x": {
+            "type": "number",
+            "title": "X"
+          },
+          "y": {
+            "type": "number",
+            "title": "Y"
+          }
+        },
+        "type": "object",
+        "required": [
+          "name",
+          "x",
+          "y"
+        ],
+        "title": "MapPlace"
+      },
+      "MapSpot": {
+        "properties": {
+          "number": {
+            "type": "integer",
+            "title": "Number"
+          },
+          "x": {
+            "type": "number",
+            "title": "X"
+          },
+          "y": {
+            "type": "number",
+            "title": "Y"
+          }
+        },
+        "type": "object",
+        "required": [
+          "number",
+          "x",
+          "y"
+        ],
+        "title": "MapSpot",
+        "description": "An office, or some that are too close to each other to be told apart on the map."
       },
       "Match": {
         "properties": {
@@ -3272,6 +3699,30 @@
             "title": "Link",
             "description": "A web address in the place, for an online interview"
           },
+          "travel_minutes": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Travel Minutes",
+            "description": "From home, when the interview is at the address of the listing"
+          },
+          "leave_at": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Leave At",
+            "description": "To be there ten minutes early"
+          },
           "google_link": {
             "type": "string",
             "title": "Google Link",
@@ -3295,6 +3746,8 @@
           "end",
           "place",
           "link",
+          "travel_minutes",
+          "leave_at",
           "google_link",
           "clashes"
         ],
@@ -3538,6 +3991,71 @@
           "cost"
         ],
         "title": "UsageTotals"
+      },
+      "WorkplaceGroup": {
+        "properties": {
+          "workplace": {
+            "type": "string",
+            "enum": [
+              "remote",
+              "hybrid",
+              "office"
+            ],
+            "title": "Workplace"
+          },
+          "jobs": {
+            "type": "integer",
+            "title": "Jobs"
+          },
+          "strong_matches": {
+            "type": "integer",
+            "title": "Strong Matches"
+          },
+          "minutes": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Minutes"
+          },
+          "weekly_hours": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Weekly Hours"
+          },
+          "points": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Points"
+          }
+        },
+        "type": "object",
+        "required": [
+          "workplace",
+          "jobs",
+          "strong_matches",
+          "minutes",
+          "weekly_hours",
+          "points"
+        ],
+        "title": "WorkplaceGroup",
+        "description": "Open listings of one kind. The values are medians, and null when no listing has one."
       }
     }
   }

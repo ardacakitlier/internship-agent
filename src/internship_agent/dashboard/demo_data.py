@@ -27,6 +27,7 @@ DEMO_PROFILE: dict[str, object] = {
     "interests": ["backend", "data engineering", "developer tools"],
     "languages": {"en": "C1", "pl": "B1", "de": "A2"},
     "home": {"lat": 52.2206, "lon": 21.0110},
+    "campus": {"lat": 52.2560, "lon": 20.9890},
     "max_commute_minutes": 45,
     "weekly_busy": {
         "mon": ["08:00-12:00 lectures"],
@@ -61,6 +62,15 @@ PLACES: dict[str, tuple[float, float]] = {
     "Bielany": (52.2910, 20.9350),
     "Piaseczno": (52.0810, 21.0240),
 }
+
+
+# Roughly the city limits, for the stops of the map.
+CITY_LIMITS: tuple[tuple[float, float], ...] = (
+    (52.366, 20.960), (52.360, 21.060), (52.325, 21.100), (52.300, 21.115), (52.285, 21.215),
+    (52.245, 21.270), (52.195, 21.255), (52.150, 21.245), (52.105, 21.200), (52.115, 21.140),
+    (52.098, 21.060), (52.120, 20.980), (52.155, 20.940), (52.175, 20.860), (52.225, 20.862),
+    (52.262, 20.870), (52.300, 20.855), (52.335, 20.890),
+)  # fmt: skip
 
 
 @dataclass(frozen=True)
@@ -230,6 +240,7 @@ class Listing:
     # What the company wrote, and how many days after the listing was found.
     answers: tuple[tuple[ReplyKind, int], ...] = ()
     is_judged: bool = True  # The student has said what the last answer means.
+    office_days: int | None = None  # Hybrid work. 0: the listing does not say how many.
     interview: Meeting | None = None
 
 
@@ -241,7 +252,7 @@ _BOTH: tuple[tuple[str, Cefr], ...] = (("en", "B2"), ("pl", "B1"))
 LISTINGS: tuple[Listing, ...] = (
     # Found by the newest search
     Listing("Backend Engineering Intern (Python)", "Tramline Labs", "Śródmieście", "backend",
-            "greenhouse", 0, 94, 20, "offered", also_on="linkedin.com alert"),
+            "greenhouse", 0, 94, 20, "offered", also_on="linkedin.com alert", office_days=2),
     Listing("Data Platform Intern", "Lumenleaf", "Wola", "data", "ashby", 0, 89, 20, "offered"),
     Listing("Developer Tools Intern", "Quillstack", "remote", "tools", "lever", 0, 91, 16, "new"),
     Listing("Stażysta / Stażystka ds. testów", "Oakthread", "Ochota", "qa", "adzuna", 0, 58, None,
@@ -252,7 +263,7 @@ LISTINGS: tuple[Listing, ...] = (
             None, "rejected", _PL),
     # This week
     Listing("Software Engineering Intern, Payments", "Amberline Payments", "Wola", "backend",
-            "greenhouse", 1, 87, 20, "offered", also_on="adzuna"),
+            "greenhouse", 1, 87, 20, "offered", also_on="adzuna", office_days=3),
     Listing("Full-stack Intern", "Paperkite Software", "Mokotów", "fullstack", "ashby", 1, 85, 20,
             "draft"),
     Listing("Site Reliability Intern", "Northlight Grid", "Wola", "devops", "smartrecruiters", 1,
@@ -260,7 +271,7 @@ LISTINGS: tuple[Listing, ...] = (
     Listing("Junior Data Analyst Internship", "Blue Samovar Analytics", "Śródmieście", "analytics",
             "linkedin.com alert", 1, 69, 16, "offered", has_address=False),
     Listing("Machine Learning Intern", "Nimbrook Health", "Mokotów", "ml", "greenhouse", 2, 78, 20,
-            "offered"),
+            "offered", office_days=0),
     Listing("Platform Tools Intern", "Mazurka Cloud", "Śródmieście", "tools", "lever", 2, 88, 20,
             "failed"),
     Listing("Praktyki: administracja systemami", "Tindergrove", "Praga-Północ", "devops",
@@ -276,7 +287,7 @@ LISTINGS: tuple[Listing, ...] = (
     Listing("Warehouse Systems Intern", "Oakthread", "Piaseczno", "backend", "adzuna", 3, 77, 20,
             "rejected"),
     Listing("Python Automation Intern", "Zapiekanka Studio", "Praga-Północ", "devops",
-            "justjoin.it alert", 4, 80, None, "offered", has_address=False),
+            "justjoin.it alert", 4, 80, None, "offered", has_address=False, office_days=2),
     Listing("Business Intelligence Trainee", "Amberline Payments", "Wola", "analytics",
             "greenhouse", 4, 64, 20, "cancelled"),
     Listing("Firmware Intern", "Northlight Grid", "Bielany", "embedded", "smartrecruiters", 4, 38,
@@ -285,7 +296,7 @@ LISTINGS: tuple[Listing, ...] = (
             "manual"),
     Listing("Backend Intern, Search", "Paperkite Software", "Mokotów", "backend", "ashby", 5, 90,
             20, "sent", also_on="linkedin.com alert", answers=(("interview", 4),),
-            is_judged=False),
+            is_judged=False, office_days=2),
     Listing("Stażysta w dziale analiz", "Blue Samovar Analytics", "Śródmieście", "analytics",
             "pracuj.pl alert", 5, 61, 40, "rejected", _PL),
     # Last week
@@ -317,8 +328,8 @@ LISTINGS: tuple[Listing, ...] = (
             89, 20, "sent", answers=(("rejection", 9),)),
     Listing("Analytics Engineering Intern", "Lumenleaf", "Wola", "data", "ashby", 17, 83, 20,
             "skipped"),
-    Listing("Test Engineering Trainee", "Northlight Grid", "Wola", "qa", "smartrecruiters", 19, 62,
-            20, "cancelled"),
+    Listing("Test Engineering Trainee", "Northlight Grid", "Wilanów", "qa", "smartrecruiters", 19,
+            74, 20, "cancelled"),
     Listing("Full-stack Trainee", "Tindergrove", "Wilanów", "fullstack", "adzuna", 21, 79, 20,
             "skipped"),
     Listing("Computer Vision Intern", "Bursztyn Robotics", "Włochy", "ml", "adzuna", 24, 57, 40,
