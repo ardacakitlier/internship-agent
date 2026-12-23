@@ -80,6 +80,7 @@ class Settings:
     send_emails: bool
     read_alerts: bool
     read_replies: bool
+    calendar_url: str  # whoever knows it can read the calendar
     run_at: str
 
     @property
@@ -125,6 +126,13 @@ def _timezone(name: str) -> ZoneInfo:
         return ZoneInfo(name)
     except (KeyError, ValueError, OSError) as error:
         raise SettingsError(f"AI_BUDGET_TIMEZONE={name}: this time zone is not known") from error
+
+
+def _calendar_url(value: str) -> str:
+    if value and not value.startswith(("https://", "webcal://")):
+        # Without the value: it is a secret.
+        raise SettingsError("CALENDAR_ICS_URL: use an address that begins with https://")
+    return value
 
 
 def _prices(value: str) -> dict[str, Price]:
@@ -193,5 +201,6 @@ def _settings(home: Path, values: Mapping[str, str | None]) -> Settings:
         send_emails=_is_on(get("SEND_EMAILS")),
         read_alerts=_is_on(get("READ_JOB_ALERTS")),
         read_replies=_is_on(get("READ_REPLIES")),
+        calendar_url=_calendar_url(get("CALENDAR_ICS_URL")),
         run_at=get("RUN_AT", "08:00"),
     )

@@ -8,7 +8,9 @@ from typing import Literal, get_args
 
 from ..models import EventDetail, MailProblem, ReplyKind
 from ..store import (
+    CALENDAR_FAILED_AT,
     HISTORY_SINCE,
+    LINKED_CALENDAR,
     REPLIES_FAILED_AT,
     REPLIES_READ_AT,
     SCHEMA_VERSION,
@@ -294,6 +296,13 @@ class ReadOnlyStore(Store):
             return False, failed_at
         read_at = self.get_meta(REPLIES_READ_AT)
         return (True, read_at) if read_at else None
+
+    def last_calendar_result(self) -> tuple[bool, str] | None:
+        """The same for the calendar link."""
+        if failed_at := self.get_meta(CALENDAR_FAILED_AT):
+            return False, failed_at
+        saved = (one.saved_at for one in self.calendars() if one.name == LINKED_CALENDAR)
+        return next(((True, f"{at}+00:00") for at in saved), None)
 
     def last_ai_result(self) -> tuple[bool, str] | None:
         """Whether the newest finished request worked, and when it was made."""

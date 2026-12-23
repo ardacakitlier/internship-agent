@@ -11,6 +11,7 @@
     "overview": "Overview",
     "discover": "Discover",
     "applications": "Applications",
+    "calendar": "Calendar",
     "usage": "AI usage",
     "profile": "Profile",
     "settings": "Settings",
@@ -167,7 +168,8 @@
     "assessedByAi": "The AI reads the best listings",
     "assessedByRules": "Free rules read every listing",
     "nothingWaits": "Nothing waits for your answer.",
-    "aiUsed": "{{used, number}} / {{limit, number}}"
+    "aiUsed": "{{used, number}} / {{limit, number}}",
+    "nextInterview": "Next interview: {{when}}, {{title}}"
   },
   "attention": {
     "title": "Needs your attention",
@@ -186,7 +188,10 @@
     "offeredHint": "Apply or skip",
     "replies_one": "{{count, number}} answer to read",
     "replies_other": "{{count, number}} answers to read",
-    "repliesHint": "Read it in Gmail, then say what it means"
+    "repliesHint": "Read it in Gmail, then say what it means",
+    "without_time_one": "{{count, number}} interview without a time",
+    "without_time_other": "{{count, number}} interviews without a time",
+    "without_timeHint": "Enter it in Telegram with /calendar"
   },
   "activity": {
     "search": "Search finished: {{found, number}} found, {{offered, number}} suggested",
@@ -205,7 +210,9 @@
     "interview": "You recorded an interview",
     "job_offer": "You recorded a job offer",
     "rejection": "You recorded a rejection",
-    "waiting": "You set it back to waiting"
+    "waiting": "You set it back to waiting",
+    "planned": "You put an interview in the calendar",
+    "unplanned": "The interview was taken out of the calendar"
   },
   "detail": {
     "login": "Gmail refused the sign-in",
@@ -379,6 +386,42 @@
       "open_replyRemove": "With an answer to read: remove this filter"
     }
   },
+  "calendar": {
+    "interviews": "Interviews",
+    "interviewsHint": "Enter or change the time in Telegram. It reminds you a day and two hours before.",
+    "noInterviews": "No interviews yet. When you mark an application as an interview in Telegram, it asks for the time.",
+    "download": "Download (.ics)",
+    "join": "Open the meeting",
+    "google": "Add to Google Calendar",
+    "noTime": "The time is missing",
+    "noTimeHint": "Send /calendar in Telegram to enter it",
+    "clash": "At the same time: {{what}}",
+    "week": "Your week",
+    "weekHint": "Classes from your profile, imported events and interviews. All times are in Warsaw.",
+    "weeks": "Weeks",
+    "previousWeek": "Previous week",
+    "nextWeek": "Next week",
+    "thisWeek": "This week",
+    "today": "today",
+    "freeLeft": "{{hours, number}} h still free this week",
+    "freeWeek": "{{hours, number}} h free in this week",
+    "freeHours": "{{hours, number}} h free",
+    "freeTime": "Free {{start}}–{{end}}",
+    "allDay": "All day",
+    "nothing": "Nothing planned",
+    "kind": {
+      "class": "Class",
+      "event": "Event",
+      "interview": "Interview",
+      "free": "Free"
+    },
+    "imported": "Imported calendars",
+    "importedHint": "Copies on this computer. The AI never sees them.",
+    "noneImported": "None yet. Save your timetable as an .ics file and run “internship-agent calendar import timetable.ics”, or set CALENDAR_ICS_URL in .env.",
+    "linked": "Linked calendar",
+    "events_one": "{{count, number}} event",
+    "events_other": "{{count, number}} events"
+  },
   "usage": {
     "mode": "Mode",
     "modes": {
@@ -453,7 +496,8 @@
     "cvNo": "CV file not found",
     "cvHint": "InternOS checks only that the file exists. It does not open it.",
     "nothing": "Nothing added",
-    "countedHours": "{{hours, number}} h counted"
+    "countedHours": "{{hours, number}} h counted",
+    "imported": "With the regular classes of your imported calendars."
   },
   "settings": {
     "appearance": "Appearance",
@@ -478,7 +522,8 @@
       "gmail": "Gmail",
       "job_alerts": "Job alert emails",
       "adzuna": "Adzuna",
-      "replies": "Answers in Gmail"
+      "replies": "Answers in Gmail",
+      "calendar": "Calendar link"
     },
     "state": {
       "configured": "Filled in, not checked",

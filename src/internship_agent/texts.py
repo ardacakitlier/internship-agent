@@ -1,5 +1,6 @@
 """Everything the student reads, in Turkish and English."""
 
+from datetime import date
 from typing import Literal
 
 Language = Literal["tr", "en"]
@@ -110,10 +111,11 @@ _TEXTS: dict[str, tuple[str, str]] = {
     ),
     "help": (
         "Merhaba! Her gün {run_at} gibi staj ararım.\n/ara: şimdi ara\n/durum: sayılar\n"
-        "/basvurular: başvurularının sonucu\n/kullanim: yapay zekâ kullanımı",
+        "/basvurular: başvurularının sonucu\n/takvim: görüşmelerin ve boş saatlerin\n"
+        "/kullanim: yapay zekâ kullanımı",
         "Hi! I look for internships every day around {run_at}.\n"
         "/search: search now\n/status: numbers\n/applications: how your applications went\n"
-        "/usage: AI usage",
+        "/calendar: your interviews and free hours\n/usage: AI usage",
     ),
     "status": (
         "Bekleyen: {offered}\nBaşvurulan: {applied}\n  Görüşme: {interviews}\n"
@@ -189,6 +191,61 @@ _TEXTS: dict[str, tuple[str, str]] = {
     "stage_saved": ("Kaydettim. <b>{title}</b>: {stage}", "Saved. <b>{title}</b>: {stage}"),
     "stage_change": ("Değiştir", "Change"),
     "nothing_new": ("Bir şey değişmedi", "Nothing changed"),
+    # The calendar
+    "ask_time": (
+        "🗓 <b>{title}</b>, {company}\nGörüşme ne zaman? Bu mesajı yanıtlayıp yaz, örneğin:\n"
+        "<code>14.01 15:30-16:30 Google Meet</code>\n"
+        "<code>yarın 10:00 Prosta 20, Varşova</code>",
+        "🗓 <b>{title}</b>, {company}\nWhen is the interview? Reply to this message, for example:\n"
+        "<code>14.01 15:30-16:30 Google Meet</code>\n"
+        "<code>tomorrow 10:00 Prosta 20, Warsaw</code>",
+    ),
+    "time_unclear": (
+        "Bu zamanı anlayamadım. Bu mesajı yanıtla: önce gün, sonra saat. Örneğin:\n"
+        "<code>14.01 15:30</code>",
+        "I could not read this time. Reply to this message with the day, then the time. "
+        "For example:\n<code>14.01 15:30</code>",
+    ),
+    "time_past": (
+        "Bu zaman geçmişte kalmış. Doğrusunu bu mesaja yanıt olarak yaz.",
+        "This time is in the past. Reply to this message with the right one.",
+    ),
+    "planned": ("🗓 Takvimde", "🗓 In your calendar"),
+    "time_left": ("⏰ Görüşmene {left} kaldı", "⏰ Your interview is in {left}"),
+    "place": ("Yer", "Place"),
+    "class": ("ders", "class"),
+    "clash": ("⚠️ Aynı saatte: {hours} {title}", "⚠️ At the same time: {hours} {title}"),
+    "move_hint": (
+        "Zaman değişirse bu mesajı yanıtlayıp yenisini yaz.",
+        "If the time changes, reply to this message with the new one.",
+    ),
+    "to_google": ("Google Takvim'e ekle", "Add to Google Calendar"),
+    "unplan": ("Görüşme olmayacak", "It does not take place"),
+    "unplanned": (
+        "Görüşmeyi takvimden çıkardım. Başvurunun durumu değişmedi.",
+        "I took the interview out of the calendar. The application keeps its status.",
+    ),
+    "days_heading": ("<b>Sonraki {count} gün</b>", "<b>The next {count} days</b>"),
+    "free_hours": ("Boş: {hours}", "Free: {hours}"),
+    "set_time": ("🕒 Zamanını yaz: {title}", "🕒 Set the time: {title}"),
+    "hours": ("{count} saat", "{count} h"),
+    "minutes": ("{count} dakika", "{count} min"),
+    "calendar_failed": (
+        "⚠️ Takvim bağlantını okuyamadım: {error}\nSon okuduğum hali kullanıyorum.",
+        "⚠️ I could not read your calendar link: {error}\nI am using the last copy.",
+    ),
+    "calendar_address": ("adres geçersiz", "the address is not valid"),
+    "calendar_connection": ("bağlantı kurulamadı", "no connection"),
+    "calendar_file": ("bu bir takvim dosyası değil", "this is not a calendar file"),
+    "calendar_size": ("takvim çok büyük", "the calendar is too large"),
+    "weekdays": (
+        "Pazartesi Salı Çarşamba Perşembe Cuma Cumartesi Pazar",
+        "Monday Tuesday Wednesday Thursday Friday Saturday Sunday",
+    ),
+    "months": (
+        "Ocak Şubat Mart Nisan Mayıs Haziran Temmuz Ağustos Eylül Ekim Kasım Aralık",
+        "January February March April May June July August September October November December",
+    ),
     "noted": ("Tamam, durum aynı kaldı.", "All right, nothing was changed."),
     # AI usage
     "budget_day": (
@@ -294,3 +351,10 @@ class Texts:
 
     def __call__(self, key: str, **values: object) -> str:
         return _TEXTS[key][self._index].format(**values)
+
+    def day(self, day: date, with_year: bool = False) -> str:
+        """'Thursday, 14 January', also on a computer that speaks another language."""
+        weekday = self("weekdays").split()[day.weekday()]
+        month = self("months").split()[day.month - 1]
+        number = f"{day.day} {month} {day.year}" if with_year else f"{day.day} {month}"
+        return f"{number} {weekday}" if self._index == 0 else f"{weekday}, {number}"

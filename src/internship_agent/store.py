@@ -5,16 +5,19 @@ have an id from the company's own page and another from a search engine. `ai_cal
 request, and `ai_answers` keeps what the AI said about a listing, so it is not asked twice.
 `events` and `searches` remember when something happened. Only the dashboard reads those two.
 `replies` remembers which emails were already recognized as answers, never what they say.
+`interviews` are the times that the student entered, and `calendar_events` is a copy of the
+calendars that they imported.
 """
 
 import sqlite3
 from collections import Counter
-from collections.abc import Iterable
+from collections.abc import Iterable, Sequence
 from dataclasses import dataclass
 from datetime import UTC, datetime
 from pathlib import Path
 from typing import Literal
 
+from .agenda import CalendarEvent, Interview
 from .identity import FIRST_PARTY, contradict, has_changed, listing_keys, title_key
 from .models import (
     Assessment,
@@ -39,9 +42,11 @@ CallStatus = Literal["started", "ok", "failed", "unsent", "cached"]
 # 'sent' is an email that left, and 'manual' an application the student made on the site.
 # 'tested' is an email that test mode saved as a file instead of sending it.
 # 'answered' is an email from the company, and what follows is what the student said about it.
+# 'planned' is an interview that got a time, and 'unplanned' one that does not take place.
 EventKind = Literal[
     "found", "offered", "skipped", "drafted", "cancelled", "sending", "tested", "failed",
     "unconfirmed", "sent", "manual", "answered", "interview", "job_offer", "rejection", "waiting",
+    "planned", "unplanned",
 ]  # fmt: skip
 
 # Version 0 is the first release, which did not number its databases.
@@ -49,7 +54,8 @@ EventKind = Literal[
 # Version 3 records when things happen. Nothing is made up for what happened before it.
 # Version 4 also records why an email did not leave.
 # Version 5 follows an application after it was sent.
-SCHEMA_VERSION = 5
+# Version 6 adds the calendar.
+SCHEMA_VERSION = 6
 
 _JOBS = """CREATE TABLE {name} (
     id INTEGER PRIMARY KEY,
@@ -125,6 +131,47 @@ _REPLIES = """CREATE TABLE replies (
     message_id INTEGER
 )"""
 _REPLIES_INDEX = "CREATE INDEX replies_by_job ON replies(job_id, status)"
+# Times are UTC, as everywhere here. `reminded` is the shortest notice that was given, in hours.
+# An id is never used again, because other calendars recognize the interview by it.
+_INTERVIEWS = """CREATE TABLE interviews (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    job_id INTEGER NOT NULL REFERENCES jobs(id),
+    starts_at TEXT NOT NULL,
+    ends_at TEXT NOT NULL,
+    place TEXT NOT NULL,
+    reminded INTEGER
+)"""
+# The messages that asked for the time of an interview, or showed the one with `interview_id`. An
+# answer to one of them gives the time.
+_TIME_QUESTIONS = """CREATE TABLE time_questions (
+    message_id INTEGER PRIMARY KEY,
+    job_id INTEGER NOT NULL REFERENCES jobs(id),
+    interview_id INTEGER
+)"""
+_CALENDARS = """CREATE TABLE calendars (
+    name TEXT PRIMARY KEY,
+    saved_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+)"""
+_CALENDAR_EVENTS = """CREATE TABLE calendar_events (
+    calendar TEXT NOT NULL REFERENCES calendars(name),
+    title TEXT NOT NULL,
+    place TEXT NOT NULL,
+    starts_at TEXT NOT NULL,
+    ends_at TEXT NOT NULL,
+    is_all_day INTEGER NOT NULL,
+    is_busy INTEGER NOT NULL
+)"""
+# What happened last to the interviews of a job. After 'planned' the time is known.
+_LAST_PLAN = """SELECT kind FROM events
+    WHERE job_id = jobs.id AND kind IN ('interview', 'planned', 'unplanned')
+    ORDER BY id DESC LIMIT 1"""
+_VERSION_6 = (
+    _INTERVIEWS,
+    _TIME_QUESTIONS,
+    _CALENDARS,
+    _CALENDAR_EVENTS,
+    "CREATE INDEX calendar_events_by_time ON calendar_events(ends_at)",
+)
 _VERSION_5 = (
     "ALTER TABLE jobs ADD COLUMN stage TEXT",
     "ALTER TABLE drafts ADD COLUMN mail_id TEXT",
@@ -134,6 +181,10 @@ _VERSION_5 = (
 # In `meta`: when the inbox was last read, and since when that fails.
 REPLIES_READ_AT = "replies_read_at"
 REPLIES_FAILED_AT = "replies_failed_at"
+# In `meta`: since when the calendar link does not work.
+CALENDAR_FAILED_AT = "calendar_failed_at"
+# The calendar behind that link. The other calendars are files, and have the names of these.
+LINKED_CALENDAR = "link"
 # In `meta`, only when the database is older than its events: since when they are recorded.
 HISTORY_SINCE = "history_since"
 
@@ -195,6 +246,13 @@ class Draft:
     def may_be_out(self) -> bool:
         """The bot does one thing at a time, so a draft it finds in 'sending' was interrupted."""
         return self.status in {"sending", "unconfirmed"}
+
+
+@dataclass(frozen=True)
+class SavedCalendar:
+    name: str
+    saved_at: str
+    events: int
 
 
 @dataclass(frozen=True)
@@ -270,9 +328,12 @@ class Store:
                 self._db.execute(statement)
             if version == 3:
                 self._db.execute("ALTER TABLE events ADD COLUMN detail TEXT")
-            for statement in _VERSION_5:
+            if version < 5:
+                for statement in _VERSION_5:
+                    self._db.execute(statement)
+            for statement in _VERSION_6:
                 self._db.execute(statement)
-            if has_data:
+            if has_data and version < 3:
                 self._db.execute(
                     "INSERT OR IGNORE INTO meta VALUES (?, CURRENT_TIMESTAMP)", (HISTORY_SINCE,)
                 )
@@ -619,8 +680,8 @@ class Store:
                 title=row["title"],
                 recipient=row["recipient"],
                 mail_id=row["mail_id"],
-                applied_at=datetime.fromisoformat(row["applied_at"]).replace(tzinfo=UTC),
-                open_since=datetime.fromisoformat(row["open_since"]).replace(tzinfo=UTC),
+                applied_at=_moment(row["applied_at"]),
+                open_since=_moment(row["open_since"]),
             )
             for row in rows
         ]
@@ -652,7 +713,7 @@ class Store:
         `question` is the message that asks the student what the answer means. Without one,
         nothing is open. This never changes the stage of the application.
         """
-        at = received_at.astimezone(UTC).strftime("%Y-%m-%d %H:%M:%S")
+        at = _utc(received_at)
         with self._db:
             cursor = self._db.execute(
                 "INSERT OR IGNORE INTO replies VALUES (?, ?, ?, ?, ?, ?)",
@@ -687,7 +748,188 @@ class Store:
             if row["stage"] != stage:
                 self._db.execute("UPDATE jobs SET stage = ? WHERE id = ?", (stage, job_id))
                 self._note(job_id, stage or "waiting")
+            if stage != "interview":
+                self._drop_interview(job_id, datetime.now(UTC))
         return True
+
+    # --- The calendar ---
+
+    def ask_time(self, job_id: int, message_id: int, interview_id: int | None = None) -> None:
+        with self._db:
+            self._db.execute(
+                "INSERT OR REPLACE INTO time_questions VALUES (?, ?, ?)",
+                (message_id, job_id, interview_id),
+            )
+
+    def asked_about(self, message_id: int) -> tuple[int, int | None] | None:
+        """The application whose interview this message asked about, and which one it showed."""
+        row = self._db.execute(
+            "SELECT job_id, interview_id FROM time_questions WHERE message_id = ?", (message_id,)
+        ).fetchone()
+        return (row["job_id"], row["interview_id"]) if row else None
+
+    def expect_interview(self, job_id: int) -> None:
+        """Another round was announced, after one whose time was known."""
+        with self._db:
+            last = self._db.execute(f"SELECT ({_LAST_PLAN}) FROM jobs WHERE id = ?", (job_id,))
+            if last.fetchone()[0] == "planned":
+                self._note(job_id, "interview")
+
+    def plan_interview(
+        self,
+        job_id: int,
+        start: datetime,
+        end: datetime,
+        place: str,
+        now: datetime,
+        shown: int | None = None,
+    ) -> Interview | None:
+        """Set or move the next interview.
+
+        None when the application has no interview to come, or when the student answered a message
+        that showed another round (`shown`).
+        """
+        with self._db:
+            row = self._db.execute("SELECT stage FROM jobs WHERE id = ?", (job_id,)).fetchone()
+            if row is None or row["stage"] != "interview":
+                return None
+            # An interview that is over stays, and this is the next round. One that is moved keeps
+            # its number, by which another calendar recognizes it.
+            planned = self._db.execute(
+                "SELECT id FROM interviews WHERE job_id = ? AND ends_at > ?", (job_id, _utc(now))
+            ).fetchone()
+            if planned and shown not in {None, planned["id"]}:
+                return None
+            cursor = self._db.execute(
+                "INSERT OR REPLACE INTO interviews (id, job_id, starts_at, ends_at, place) "
+                "VALUES (?, ?, ?, ?, ?)",
+                (planned["id"] if planned else None, job_id, _utc(start), _utc(end), place),
+            )
+            self._db.execute(
+                "UPDATE time_questions SET interview_id = ? "
+                "WHERE job_id = ? AND interview_id IS NULL",
+                (cursor.lastrowid, job_id),
+            )
+            self._note(job_id, "planned")
+        return next(one for one in self.interviews() if one.id == cursor.lastrowid)
+
+    def drop_interview(self, message_id: int, now: datetime) -> bool:
+        """The interview that this message showed does not take place. False when it is over.
+
+        By the message, because a button of the first round must not cancel the second one.
+        """
+        with self._db:
+            row = self._db.execute(
+                """SELECT interviews.job_id FROM time_questions
+                   JOIN interviews ON interviews.id = interview_id
+                   WHERE message_id = ? AND ends_at > ?""",
+                (message_id, _utc(now)),
+            ).fetchone()
+            if row:
+                self._drop_interview(row["job_id"], now)
+        return row is not None
+
+    def _drop_interview(self, job_id: int, now: datetime) -> None:
+        cursor = self._db.execute(
+            "DELETE FROM interviews WHERE job_id = ? AND ends_at > ?", (job_id, _utc(now))
+        )
+        if cursor.rowcount:
+            self._note(job_id, "unplanned")
+
+    def interviews(self, after: datetime | None = None) -> list[Interview]:
+        """By time. With `after`, only those that are not over then."""
+        rows = self._db.execute(
+            """SELECT interviews.*, json_extract(jobs.job, '$.title') AS title,
+                      json_extract(jobs.job, '$.company') AS company
+               FROM interviews JOIN jobs ON jobs.id = interviews.job_id
+               WHERE ends_at > ? ORDER BY starts_at, interviews.id""",
+            (_utc(after) if after else "",),
+        )
+        return [
+            Interview(
+                id=row["id"],
+                job_id=row["job_id"],
+                title=row["title"],
+                company=row["company"],
+                start=_moment(row["starts_at"]),
+                end=_moment(row["ends_at"]),
+                place=row["place"],
+                reminded=row["reminded"],
+            )
+            for row in rows
+        ]
+
+    def interviews_without_time(self) -> list[StoredJob]:
+        """Applications that led to an interview whose time the student has not entered."""
+        rows = self._db.execute(
+            f"""SELECT * FROM jobs WHERE stage = 'interview'
+                AND ({_LAST_PLAN}) IS NOT 'planned' ORDER BY id DESC"""
+        )
+        return [to_job(row) for row in rows]
+
+    def set_reminded(self, interview_id: int, hours: int) -> None:
+        with self._db:
+            self._db.execute(
+                "UPDATE interviews SET reminded = ? WHERE id = ?", (hours, interview_id)
+            )
+
+    def save_calendar(self, name: str, events: Sequence[CalendarEvent]) -> None:
+        """Replace what was imported under this name before."""
+        with self._db:
+            self._delete_calendar(name)
+            self._db.execute("INSERT INTO calendars (name) VALUES (?)", (name,))
+            self._db.executemany(
+                "INSERT INTO calendar_events VALUES (?, ?, ?, ?, ?, ?, ?)",
+                [
+                    (
+                        name,
+                        event.title,
+                        event.place,
+                        _utc(event.start),
+                        _utc(event.end),
+                        event.is_all_day,
+                        event.is_busy,
+                    )
+                    for event in events
+                ],
+            )
+
+    def delete_calendar(self, name: str) -> bool:
+        with self._db:
+            return self._delete_calendar(name)
+
+    def _delete_calendar(self, name: str) -> bool:
+        self._db.execute("DELETE FROM calendar_events WHERE calendar = ?", (name,))
+        return self._db.execute("DELETE FROM calendars WHERE name = ?", (name,)).rowcount > 0
+
+    def calendars(self) -> list[SavedCalendar]:
+        rows = self._db.execute(
+            """SELECT name, saved_at, COUNT(starts_at) AS events
+               FROM calendars LEFT JOIN calendar_events ON calendar = name
+               GROUP BY name ORDER BY name"""
+        )
+        return [SavedCalendar(row["name"], row["saved_at"], row["events"]) for row in rows]
+
+    def calendar_events(
+        self, start: datetime | None = None, end: datetime | None = None
+    ) -> list[CalendarEvent]:
+        """By time: all of them, or those that touch the time between `start` and `end`."""
+        rows = self._db.execute(
+            """SELECT * FROM calendar_events WHERE ends_at >= ? AND starts_at < ?
+               ORDER BY starts_at, ends_at, title""",
+            (_utc(start) if start else "", _utc(end) if end else "9999"),
+        )
+        return [
+            CalendarEvent(
+                title=row["title"],
+                start=_moment(row["starts_at"]),
+                end=_moment(row["ends_at"]),
+                place=row["place"],
+                is_all_day=bool(row["is_all_day"]),
+                is_busy=bool(row["is_busy"]),
+            )
+            for row in rows
+        ]
 
     def count_stages(self) -> dict[str, int]:
         rows = self._db.execute("SELECT stage, COUNT(*) AS n FROM jobs GROUP BY stage")
@@ -812,6 +1054,15 @@ class Store:
                 "INSERT INTO meta VALUES (?, ?) ON CONFLICT(key) DO UPDATE SET value = ?",
                 (key, value, value),
             )
+
+
+def _utc(moment: datetime) -> str:
+    """As SQLite's CURRENT_TIMESTAMP writes it, so that both can be compared."""
+    return moment.astimezone(UTC).strftime("%Y-%m-%d %H:%M:%S")
+
+
+def _moment(stored: str) -> datetime:
+    return datetime.fromisoformat(stored).replace(tzinfo=UTC)
 
 
 def _back_up(path: Path | str, copy_path: Path) -> None:

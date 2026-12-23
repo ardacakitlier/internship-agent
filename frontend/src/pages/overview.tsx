@@ -2,7 +2,7 @@ import { Compass, Search } from "lucide-react";
 import type { ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import { Link } from "react-router";
-import type { Activity, JobSummary, Overview as Data } from "@/api/client";
+import type { Activity, JobSummary, Overview as Data, PlannedInterview } from "@/api/client";
 import { useOverview } from "@/api/queries";
 import { ChartPanel, DailyBars } from "@/components/chart";
 import { FallbackStatus } from "@/components/fallback-status";
@@ -11,6 +11,7 @@ import { Fact, Facts, Panel } from "@/components/panel";
 import { RelativeTime } from "@/components/relative-time";
 import { EmptyState, ErrorState, Loading } from "@/components/states";
 import { Skeleton, SkeletonRows } from "@/components/ui/skeleton";
+import { Clashes } from "@/job/interview";
 import { JobLink } from "@/job/job-link";
 import { Score } from "@/job/score";
 import { type AnyStatus, JobStatusIcon } from "@/job/status";
@@ -35,10 +36,34 @@ const ACTIVITY_ICONS: Record<Exclude<Activity["kind"], "search">, AnyStatus | "a
   job_offer: "job_offer",
   rejection: "rejection",
   waiting: "applied",
+  planned: "interview",
+  unplanned: "cancelled",
 };
 
 /** The API decides what is an open match, here and on the page behind this address. */
 const OPEN_MATCHES = "/discover?match=open";
+
+function NextInterview({ interview }: { interview: PlannedInterview }) {
+  const { t } = useTranslation();
+  const format = useFormat();
+  return (
+    <div className="mt-1.5 space-y-1 text-sm">
+      <Link
+        to={`/calendar?week=${interview.day}`}
+        className="inline-flex gap-1.5 underline-offset-4 hover:underline"
+      >
+        <JobStatusIcon status="interview" className="mt-0.5 size-4" />
+        <span className="wrap-anywhere">
+          {t("overview.nextInterview", {
+            when: `${format.weekDay(interview.day)}, ${interview.start}`,
+            title: interview.title,
+          })}
+        </span>
+      </Link>
+      <Clashes clashes={interview.clashes} />
+    </div>
+  );
+}
 
 function Greeting({ data }: { data: Data }) {
   const { t } = useTranslation();
@@ -54,6 +79,7 @@ function Greeting({ data }: { data: Data }) {
       {Object.values(data.attention).every((count) => count === 0) && (
         <p className="mt-1 text-muted">{t("overview.nothingWaits")}</p>
       )}
+      {data.next_interview && <NextInterview interview={data.next_interview} />}
     </div>
   );
 }

@@ -2,13 +2,14 @@
 
 import sqlite3
 import threading
-from datetime import UTC, datetime, timedelta
+from datetime import UTC, date, datetime, timedelta
 from pathlib import Path
 
 import pytest
 import yaml
 from fastapi.testclient import TestClient
 
+from internship_agent.agenda import WARSAW, CalendarEvent
 from internship_agent.budget import AiBudget, Attempt
 from internship_agent.dashboard.api import create_app
 from internship_agent.dashboard.queries import ReadOnlyStore
@@ -17,7 +18,9 @@ from internship_agent.models import Decision, Letter
 from internship_agent.profile import load_profile
 from internship_agent.settings import CallLimits
 from internship_agent.store import (
+    CALENDAR_FAILED_AT,
     HISTORY_SINCE,
+    LINKED_CALENDAR,
     REPLIES_FAILED_AT,
     REPLIES_READ_AT,
     Store,
@@ -26,8 +29,8 @@ from internship_agent.store import (
 
 NOW = datetime(2026, 12, 23, 11, 0, tzinfo=UTC)
 READS = (
-    "overview", "jobs", "jobs/filters", "jobs/1", "applications", "usage", "profile", "settings",
-    "health",
+    "overview", "jobs", "jobs/filters", "jobs/1", "applications", "calendar", "usage", "profile",
+    "settings", "health",
 )  # fmt: skip
 LETTER = Letter(subject="SECRET-SUBJECT", body="SECRET-BODY")
 
@@ -339,6 +342,7 @@ def test_an_email_that_is_sent_for_too_long_is_unconfirmed(add, agent: Store, as
     assert titles(ask("applications", state="unconfirmed")) == ["Old"]
     assert ask("overview")["attention"] == {
         "offered": 0, "draft": 0, "failed": 0, "unconfirmed": 1, "replies": 0,
+        "without_time": 0,
     }  # fmt: skip
     assert ask("jobs", open_match=True)["total"] == 0, "neither may be recommended again"
     assert agent.draft(2).status == "sending", "looking changed nothing"
@@ -397,16 +401,19 @@ def test_every_number_that_asks_for_attention_is_the_length_of_its_list(
             agent.set_draft_status(job, state)
         elif state in {"sent", "manual"}:
             agent.mark_applied(job, state)
+    agent.set_stage(job - 1, "interview", 0)
     agent.add_reply("one", "interview", NOW, job, 1)
     agent.add_reply("two", "rejection", NOW, job, 2)
     agent.add_reply("three", "received", NOW, job - 1)
     attention = ask("overview")["attention"]
     assert attention.pop("replies") == 1, "applications, not emails, and nothing to say about 3"
+    assert attention.pop("without_time") == len(ask("calendar")["without_time"]) == 1
     assert ask("applications", group="open_reply")["total"] == 1
     assert attention == {"offered": 4, "draft": 3, "failed": 2, "unconfirmed": 1}
     for state, count in attention.items():
         assert ask("applications", state=state)["total"] == count
-    assert ask("overview")["applied"] == ask("applications", state="applied")["total"] == 2
+    assert ask("applications", state="applied")["total"] == 1
+    assert ask("overview")["applied"] == ask("applications", group="submitted")["total"] == 2
     assert ask("applications")["total"] == len(states), "tracked, not sent"
 
 
@@ -717,6 +724,7 @@ SECRETS = {
     "GMAIL_ADDRESS": "SECRET-ADDRESS@example.com", "GMAIL_APP_PASSWORD": "SECRET-PASSWORD",
     "ADZUNA_APP_ID": "SECRET-ID", "ADZUNA_APP_KEY": "SECRET-KEY",
     "ANTHROPIC_API_KEY": "SECRET-CLAUDE", "AI_MODE": "economy",
+    "CALENDAR_ICS_URL": "https://example.com/SECRET-FEED.ics",
 }  # fmt: skip
 
 
@@ -741,6 +749,7 @@ def test_no_answer_contains_private_data(home: Path, add, agent: Store, profile,
     assert {item["name"]: item["state"] for item in view["integrations"]} == {
         "claude": "configured", "telegram": "configured", "gmail": "configured",
         "replies": "off", "job_alerts": "off", "adzuna": "configured",
+        "calendar": "configured",
     }  # fmt: skip
     assert ask("profile")["has_cv"] is True
 
@@ -754,7 +763,7 @@ def test_integrations_that_are_half_ready(ask) -> None:
     assert states == {
         "claude": "unverified", "telegram": "incomplete",
         "gmail": "not_configured", "replies": "incomplete", "job_alerts": "incomplete",
-        "adzuna": "not_configured",
+        "adzuna": "not_configured", "calendar": "not_configured",
     }  # fmt: skip
 
 
@@ -787,6 +796,174 @@ def test_a_changed_profile_marks_what_was_judged_before(home: Path, add, profile
     assert job["fit"]["weekly_hours_before_commute"] == 32, "but the comparison is of today"
 
 
+# --- Calendar ---
+
+
+def at(day: int, clock: str, month: int = 12) -> datetime:
+    """In Warsaw. The clock of these tests shows Wednesday, 23 December 2026, 12:00 there."""
+    hour, minute = map(int, clock.split(":"))
+    year = 2026 if month > 6 else 2027
+    return datetime(year, month, day, hour, minute, tzinfo=WARSAW).astimezone(UTC)
+
+
+def event(title: str, day: int, start: str, end: str, **more) -> CalendarEvent:
+    return CalendarEvent(title, at(day, start), at(day, end), **more)
+
+
+@pytest.fixture
+def invite(add, agent: Store):
+    """An application with an interview, planned when a time is given."""
+
+    def build(start: datetime | None = None, end: datetime | None = None, place: str = "") -> int:
+        job = add(status="offered")
+        agent.mark_applied(job, "manual")
+        assert agent.set_stage(job, "interview", 0)
+        if start and end:
+            assert agent.plan_interview(job, start, end, place, NOW)
+        return job
+
+    return build
+
+
+def test_the_week_shows_classes_events_and_interviews(agent: Store, invite, ask) -> None:
+    agent.save_calendar("private", [
+        event("Dentist", 28, "09:00", "10:00", place="ul. Biała 1"),
+        event("Parade", 28, "00:00", "00:00", is_all_day=True, is_busy=False),
+    ])  # fmt: skip
+    job = invite(at(28, "13:00"), at(28, "14:30"), "https://meet.example.com/abc, room 2")
+    week = ask("calendar", week="2026-12-31")
+    assert (week["first_day"], week["last_day"], week["is_current"]) == (
+        "2026-12-28", "2027-01-03", False,
+    )  # fmt: skip
+    assert (week["previous_week"], week["next_week"]) == ("2026-12-21", "2027-01-04")
+    monday = week["days"][0]
+    assert [
+        (one["kind"], one["start"], one["end"], one["lane"], one["lanes"])
+        for one in monday["entries"]
+    ] == [
+        ("class", "08:00", "14:00", 0, 2),
+        ("event", "09:00", "10:00", 1, 2),
+        ("interview", "13:00", "14:30", 1, 2),
+    ]
+    assert [(one["start"], one["end"]) for one in monday["free"]] == [("14:30", "18:00")]
+    assert (monday["free_hours"], monday["is_past"], monday["is_today"]) == (3.5, False, False)
+    planned = monday["entries"][2]
+    assert (planned["job_id"], planned["link"]) == (job, "https://meet.example.com/abc")
+    assert [one["start"] for one in planned["clashes"]] == ["08:00"]
+    assert week["days"][5]["free"] == week["days"][6]["free"] == [], "nobody works at the weekend"
+    assert week["free_hours"] == 3.5 + 4 * 10
+
+
+def test_an_all_day_event_has_its_own_place(agent: Store, ask) -> None:
+    holiday = CalendarEvent("Holiday", at(29, "00:00"), at(31, "00:00"), is_all_day=True)
+    agent.save_calendar("private", [holiday])
+    days = ask("calendar", week="2026-12-28")["days"]
+    assert [one["all_day"] for one in days] == [[], ["Holiday"], ["Holiday"], [], [], [], []]
+    assert all(one["entries"] == [] for one in days[1:])
+
+
+def test_today_counts_only_what_is_left_of_it(ask) -> None:
+    week = ask("calendar")
+    assert (week["is_current"], week["now"]) == (True, 12 * 60)
+    past, today = week["days"][1:3]
+    assert (past["is_past"], past["free"], past["free_hours"]) == (True, [], 0)
+    assert today["is_today"] is True
+    assert [(one["start"], one["end"]) for one in today["free"]] == [("12:00", "18:00")]
+
+
+def test_a_night_event_belongs_to_both_days(agent: Store, ask) -> None:
+    party = CalendarEvent("Party", at(29, "22:00"), at(30, "02:00"))
+    agent.save_calendar("private", [party, event("Alarm", 30, "23:55", "23:59")])
+    week = ask("calendar", week="2026-12-28")
+    evening, night, alarm = [*week["days"][1]["entries"], *week["days"][2]["entries"]]
+    assert (evening["start"], evening["end"], evening["bottom"]) == ("22:00", "24:00", 24 * 60)
+    assert (night["start"], night["end"], night["top"]) == ("00:00", "02:00", 0)
+    assert alarm["bottom"] - alarm["top"] == 30, "still large enough to read"
+    assert (week["from_hour"], week["to_hour"]) == (0, 24)
+
+
+def test_an_event_until_midnight_ends_there(agent: Store, ask) -> None:
+    agent.save_calendar("private", [CalendarEvent("Film", at(29, "21:00"), at(30, "00:00"))])
+    week = ask("calendar", week="2026-12-28")
+    assert week["days"][1]["entries"][0]["end"] == "24:00"
+    assert week["days"][2]["entries"] == []
+
+
+@pytest.mark.parametrize(
+    ("day", "weekday"), [(date(2027, 3, 28), 6), (date(2026, 10, 25), 6)]
+)  # the days with 23 and 25 hours
+def test_the_clock_change_moves_nothing(agent: Store, ask, day: date, weekday: int) -> None:
+    start = datetime(day.year, day.month, day.day, 10, tzinfo=WARSAW).astimezone(UTC)
+    agent.save_calendar("private", [CalendarEvent("Run", start, start + timedelta(hours=1))])
+    found = ask("calendar", week=str(day))["days"][weekday]["entries"][0]
+    assert (found["start"], found["end"], found["top"]) == ("10:00", "11:00", 600)
+
+
+def test_interviews_are_listed_until_they_are_over(agent: Store, invite, ask) -> None:
+    later = invite(at(4, "09:00", month=1), at(4, "10:00", month=1), "ul. Prosta 5")
+    now = invite(at(23, "11:30"), at(23, "12:30"))
+    invite(at(23, "10:00"), at(23, "11:59"))
+    open_one = invite()
+    week = ask("calendar")
+    assert [one["job_id"] for one in week["interviews"]] == [now, later]
+    assert [one["job_id"] for one in week["without_time"]] == [open_one]
+    assert ask("overview")["next_interview"]["job_id"] == now
+    listed = ask(f"jobs/{later}")["interview"]
+    assert (listed["day"], listed["start"], listed["place"], listed["link"]) == (
+        "2027-01-04", "09:00", "ul. Prosta 5", None,
+    )  # fmt: skip
+    assert [one["title"] for one in listed["clashes"]] == [""], "the profile names no class"
+    assert listed["google_link"].startswith("https://calendar.google.com/calendar/render?")
+    assert ask(f"jobs/{open_one}")["interview"] is None
+
+
+@pytest.mark.parametrize("place", ["javascript:alert(1)", "ftp://example.com/x", "Room 2"])
+def test_a_place_becomes_a_link_only_when_it_is_a_web_address(invite, ask, place: str) -> None:
+    invite(at(28, "15:00"), at(28, "16:00"), place)
+    assert ask("calendar")["interviews"][0]["link"] is None
+
+
+@pytest.mark.parametrize("week", ["2019-12-31", "2100-01-01", "monday", "2027-02-30"])
+def test_a_week_that_does_not_exist(ask, week: str) -> None:
+    assert ask("calendar", expect=422, week=week)["error"]["code"] == "invalid_request"
+
+
+def test_the_calendar_needs_a_profile(home: Path, invite, ask) -> None:
+    invite(at(28, "15:00"), at(28, "16:00"))
+    (home / "private" / "profile.yaml").unlink()
+    assert ask("calendar", expect=404)["error"]["code"] == "profile_missing"
+    assert ask("overview")["next_interview"]["start"] == "15:00", "an interview is not lost"
+
+
+def test_the_interviews_can_be_downloaded(agent: Store, invite, make_settings, tmp_path) -> None:
+    invite(at(28, "15:00"), at(28, "16:00"), "ul. Prosta 5")
+    invite(at(23, "09:00"), at(23, "10:00"))
+    agent.save_calendar("private", [event("Dentist", 28, "09:00", "10:00")])
+    app = create_app(make_settings(), static=tmp_path / "none", now=lambda: NOW)
+    with TestClient(app, base_url="http://127.0.0.1") as client:
+        answer = client.get("/api/v1/calendar/interviews.ics")
+    assert answer.headers["content-type"].startswith("text/calendar")
+    assert "attachment" in answer.headers["content-disposition"]
+    assert answer.text.count("BEGIN:VEVENT") == 1, "neither the past nor other calendars"
+    assert "DTSTART:20261228T140000Z" in answer.text and "Dentist" not in answer.text
+
+
+def test_imported_classes_count_in_the_usual_week(agent: Store, ask) -> None:
+    classes = [
+        CalendarEvent("Physics", start, start + timedelta(hours=6))
+        for start in (at(22, "08:00") + timedelta(weeks=week) for week in range(4))
+    ]
+    before = ask("profile")["availability"]
+    agent.save_calendar("timetable", classes)
+    after = ask("profile")["availability"]
+    assert (before["has_imported_classes"], after["has_imported_classes"]) == (False, True)
+    assert after["days"][1]["busy"] == [{"start": "08:00", "end": "14:00", "label": "Physics"}]
+    assert after["weekly_hours"] == before["weekly_hours"] - 4
+    week = ask("calendar", week="2026-12-29")
+    assert [one["kind"] for one in week["days"][1]["entries"]] == ["event"], "and only once"
+    assert [(one["name"], one["events"]) for one in week["calendars"]] == [("timetable", 4)]
+
+
 # --- What the agent's records say about a connection ---
 
 
@@ -798,7 +975,7 @@ READY = {
     "TELEGRAM_BOT_TOKEN": "x", "TELEGRAM_CHAT_ID": "1", "GMAIL_ADDRESS": "x",
     "GMAIL_APP_PASSWORD": "x", "ADZUNA_APP_ID": "x", "ADZUNA_APP_KEY": "x",
     "READ_JOB_ALERTS": "true", "READ_REPLIES": "true", "AI_MODE": "economy",
-    "ANTHROPIC_API_KEY": "x",
+    "ANTHROPIC_API_KEY": "x", "CALENDAR_ICS_URL": "https://example.com/feed.ics",
 }  # fmt: skip
 
 
@@ -829,6 +1006,16 @@ def test_the_settings_say_whether_the_inbox_could_be_read(agent: Store, ask) -> 
     assert uses(ask)["replies"] == {"worked": True, "at": "2026-12-22T10:00:00Z"}
     agent.set_meta(REPLIES_FAILED_AT, "2026-12-23T10:00:00+00:00")
     assert uses(ask)["replies"] == {"worked": False, "at": "2026-12-23T10:00:00Z"}
+
+
+def test_the_settings_say_whether_the_linked_calendar_could_be_read(agent: Store, ask) -> None:
+    ask.env = READY
+    agent.save_calendar("timetable", [])
+    assert uses(ask)["calendar"] is None, "a file is not the link"
+    agent.save_calendar(LINKED_CALENDAR, [])
+    assert uses(ask)["calendar"]["worked"] is True
+    agent.set_meta(CALENDAR_FAILED_AT, "2099-01-01T10:00:00+00:00")
+    assert uses(ask)["calendar"] == {"worked": False, "at": "2099-01-01T10:00:00Z"}
 
 
 @pytest.mark.parametrize(

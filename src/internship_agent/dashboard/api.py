@@ -4,7 +4,7 @@ import logging
 import mimetypes
 import sqlite3
 from collections.abc import Callable, Iterator
-from datetime import UTC, datetime
+from datetime import UTC, date, datetime
 from math import ceil
 from pathlib import Path
 from typing import Annotated, Any
@@ -19,17 +19,22 @@ from starlette.exceptions import HTTPException
 from starlette.types import Scope
 
 from .. import __version__
+from ..agenda import with_timetable
 from ..budget import AiBudget
+from ..ics import write_calendar
 from ..profile import Profile, load_profile
 from ..settings import Settings
 from ..store import JobStatus, StoreError
 from . import schemas, views
+from .calendar import Calendar
 from .queries import ApplicationSort, JobSort, Order, Page, ReadOnlyStore
 from .security import error, protect
 
 log = logging.getLogger(__name__)
 
 STATIC = Path(__file__).with_name("static")
+# Far enough for every calendar, and no arithmetic with dates can fail in between.
+_FIRST_DAY, _LAST_DAY = date(2020, 1, 1), date(2099, 12, 31)
 BUILD_COMMANDS = "npm --prefix frontend ci\nnpm --prefix frontend run build"
 # Some Windows programs register .js as plain text, and browsers then refuse to run it.
 for _type, _ending in (
@@ -62,7 +67,8 @@ class _Data:
         self.store = ReadOnlyStore(settings.database if exists else ":memory:")
         self.budget = AiBudget(self.store, settings, now)
 
-    def profile(self) -> Profile:
+    def written_profile(self) -> Profile:
+        """The profile as it stands in the file."""
         path = self.settings.private / "profile.yaml"
         if not path.exists():
             raise DashboardError(404, "profile_missing", "Run `internship-agent setup` first.")
@@ -71,6 +77,17 @@ class _Data:
         except (ValueError, OSError, yaml.YAMLError) as problem:
             message = "private/profile.yaml has a mistake. `internship-agent check` shows it."
             raise DashboardError(503, "profile_invalid", message) from problem
+
+    def profile(self) -> Profile:
+        """With the classes of imported calendars, as the agent uses it to judge listings."""
+        return with_timetable(self.written_profile(), self.store.calendar_events(), self.now())
+
+    def interviews(self, job_id: int | None = None) -> list[schemas.PlannedInterview]:
+        try:
+            profile = self.written_profile()
+        except DashboardError:
+            profile = None
+        return Calendar(self.store, profile, self.now()).upcoming(job_id)
 
     def profile_or_none(self) -> Profile | None:
         """For pages that are useful without a profile too."""
@@ -115,7 +132,14 @@ def _router(settings: Settings, is_demo: bool, now: Callable[[], datetime]) -> A
     @router.get("/overview", tags=["overview"])
     def overview(data: Data) -> schemas.Overview:
         """Numbers and short lists for the first page."""
-        return views.overview(data.store, data.profile_or_none(), settings, data.budget, data.now())
+        return views.overview(
+            data.store,
+            data.profile_or_none(),
+            settings,
+            data.budget,
+            data.now(),
+            data.interviews(),
+        )
 
     @router.get("/jobs", tags=["jobs"])
     def jobs(
@@ -176,7 +200,7 @@ def _router(settings: Settings, is_demo: bool, now: Callable[[], datetime]) -> A
         row = data.store.job_row(job_id)
         if row is None:
             raise DashboardError(404, "job_not_found", "There is no listing with this number.")
-        return views.Jobs(data.profile_or_none()).detail(row, data.store)
+        return views.Jobs(data.profile_or_none()).detail(row, data.store, data.interviews(job_id))
 
     @router.get("/applications", tags=["applications"])
     def applications(
@@ -203,6 +227,33 @@ def _router(settings: Settings, is_demo: bool, now: Callable[[], datetime]) -> A
             states=data.store.count_by_state(),
         )
 
+    @router.get("/calendar", tags=["calendar"], responses=not_found)
+    def calendar(
+        data: Data,
+        week: Annotated[
+            date | None,
+            Query(ge=_FIRST_DAY, le=_LAST_DAY, description="A day of the week. Empty for this one"),
+        ] = None,
+    ) -> schemas.CalendarWeek:
+        """Classes, imported events and interviews of one week, and the free time between them."""
+        profile = data.written_profile()
+        return Calendar(data.store, profile, data.now()).week(profile, week)
+
+    @router.get(
+        "/calendar/interviews.ics",
+        tags=["calendar"],
+        response_class=Response,
+        responses={200: {"content": {"text/calendar": {}}, "description": "A calendar file"}},
+    )
+    def interviews_file(data: Data) -> Response:
+        """The interviews to come, for any other calendar."""
+        content = write_calendar(data.store.interviews(data.now()), data.now(), "InternOS")
+        return Response(
+            content,
+            media_type="text/calendar",
+            headers={"Content-Disposition": 'attachment; filename="interviews.ics"'},
+        )
+
     @router.get("/usage", tags=["usage"])
     def usage(data: Data, days: Annotated[int, Query(ge=7, le=90)] = 30) -> schemas.Usage:
         """The AI ledger. Days and months start at midnight in the timezone of the answer."""
@@ -211,7 +262,9 @@ def _router(settings: Settings, is_demo: bool, now: Callable[[], datetime]) -> A
     @router.get("/profile", tags=["profile"], responses=not_found)
     def profile(data: Data) -> schemas.ProfileView:
         """The student's profile, without contact details, home or the CV itself."""
-        return views.profile_view(data.profile(), settings)
+        merged = data.profile()
+        has_imported = merged.weekly_busy != data.written_profile().weekly_busy
+        return views.profile_view(merged, settings, has_imported)
 
     @router.get("/settings", tags=["settings"])
     def read_settings(data: Data) -> schemas.SettingsView:

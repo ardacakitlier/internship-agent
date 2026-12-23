@@ -2,6 +2,7 @@
 here: they come from the same code that the agent itself uses."""
 
 from collections import Counter
+from collections.abc import Sequence
 from datetime import UTC, date, datetime, timedelta
 from urllib.parse import urlsplit
 from zoneinfo import ZoneInfo
@@ -93,7 +94,9 @@ class Jobs:
             posted_at=_with_timezone(job),
         )
 
-    def detail(self, row: JobRow, store: ReadOnlyStore) -> schemas.JobDetail:
+    def detail(
+        self, row: JobRow, store: ReadOnlyStore, interviews: Sequence[schemas.PlannedInterview]
+    ) -> schemas.JobDetail:
         stored = row.stored
         assessment, decision = stored.assessment, stored.decision
         season: dict[bool | None, schemas.Season] = {True: "term", False: "summer"}
@@ -111,6 +114,7 @@ class Jobs:
             reasons_against=decision.cons if decision else [],
             profile_changed=self._has_changed_since(row),
             application_detail=self._application(row),
+            interview=interviews[0] if interviews else None,
             history=[
                 schemas.JobEvent(kind=event.kind, at=as_time(event.at), detail=event.detail)
                 for event in events
@@ -202,6 +206,7 @@ def overview(
     settings: Settings,
     budget: AiBudget,
     now: datetime,
+    interviews: Sequence[schemas.PlannedInterview],
 ) -> schemas.Overview:
     jobs = Jobs(profile)
     states = store.count_by_state()
@@ -224,7 +229,9 @@ def overview(
             failed=states["failed"],
             unconfirmed=states["unconfirmed"],
             replies=open_replies,
+            without_time=len(store.interviews_without_time()),
         ),
+        next_interview=interviews[0] if interviews else None,
         applied=submitted,
         applied_last_7_days=store.count_applied_since(week_ago),
         applications=states,
@@ -373,7 +380,9 @@ def usage(settings: Settings, budget: AiBudget, days: int) -> schemas.Usage:
     )
 
 
-def profile_view(profile: Profile, settings: Settings) -> schemas.ProfileView:
+def profile_view(
+    profile: Profile, settings: Settings, has_imported_classes: bool
+) -> schemas.ProfileView:
     free = [longest_free_slot(profile, index) for index in range(len(WEEKDAYS))]
     return schemas.ProfileView(
         name=profile.name,
@@ -394,6 +403,7 @@ def profile_view(profile: Profile, settings: Settings) -> schemas.ProfileView:
             weekly_hours=available_weekly_hours(profile),
             shortest_shift_hours=SHORTEST_SHIFT_HOURS,
             longest_shift_hours=LONGEST_SHIFT_HOURS,
+            has_imported_classes=has_imported_classes,
             days=[
                 schemas.DayPlan(
                     day=day,
@@ -443,6 +453,10 @@ def _last_uses(store: ReadOnlyStore) -> dict[schemas.Integration, schemas.Integr
         uses["replies"] = schemas.IntegrationUse(
             worked=inbox[0], at=datetime.fromisoformat(inbox[1])
         )
+    if link := store.last_calendar_result():
+        uses["calendar"] = schemas.IntegrationUse(
+            worked=link[0], at=datetime.fromisoformat(link[1])
+        )
     return uses
 
 
@@ -463,6 +477,7 @@ def settings_view(
         "gmail": gmail,
         "replies": inbox if settings.read_replies else "off",
         "job_alerts": inbox if settings.read_alerts else "off",
+        "calendar": _state_of(settings.calendar_url),
         "adzuna": _state_of(settings.adzuna_app_id, settings.adzuna_app_key),
     }
 

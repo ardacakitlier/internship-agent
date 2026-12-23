@@ -6,7 +6,8 @@ InternOS looks for internships in Warsaw every morning, drops the ones that do n
 timetable or commute, and sends you the rest on Telegram. If you press **Apply**, it writes the
 email, shows you exactly what will be sent, and sends it only after you press **Send**. A dashboard
 on your own computer shows what was found, why it fits, and what happened to every application. If
-you want, it also notices when a company answers.
+you want, it also notices when a company answers. Interviews go into a calendar with your classes, so
+you see at once when the two collide.
 
 It is made for students, who have to fit an internship around classes: hours per week, required
 Polish and the trip from the university matter as much as the job itself.
@@ -75,6 +76,7 @@ the address.
 | Overview | what waits for your answer, what was found, the best matches, opportunities by state, the last search and the schedule |
 | Discover | every listing, with search, filters, sorting and pages |
 | Applications | every listing that was suggested to you, from the draft to the interview, job offer or rejection, each with its history |
+| Calendar | one week with classes, imported events, interviews, what collides and what stays free |
 | AI usage | what is left today and this month, tokens, cached answers, estimated cost, daily charts |
 | Profile | your week with its free and counted hours, skills, languages and commute limit |
 | Settings | theme and language, a read-only view of the configuration, and when each service last worked |
@@ -94,7 +96,8 @@ is neither answered nor being sent. "Strong matches" counts those that reach the
 exactly that list. Everything else stays in Discover and Applications.
 
 **Needs your attention** counts what only you can settle: emails whose delivery is unconfirmed,
-answers of companies to read, emails that failed, letters to approve and suggestions to decide on.
+answers of companies to read, interviews without a time, emails that failed, letters to approve and
+suggestions to decide on.
 Every number opens its list. The answer itself is given in Telegram.
 
 **It only looks.** The dashboard has no button that searches, sends, or asks the AI. Applying stays
@@ -145,6 +148,7 @@ as OpenAPI at `/api/v1/openapi.json`. The documentation is served from your comp
 | `/api/v1/overview` | the numbers and lists of the first page |
 | `/api/v1/jobs`, `/api/v1/jobs/{id}`, `/api/v1/jobs/filters` | listings, one listing, what can be filtered |
 | `/api/v1/applications` | states of applications, without letters or recipients |
+| `/api/v1/calendar`, `/api/v1/calendar/interviews.ics` | one week, and the interviews to come as a calendar file |
 | `/api/v1/usage` | limits, tokens and estimated cost |
 | `/api/v1/profile`, `/api/v1/settings` | what is safe to show of both |
 
@@ -154,8 +158,8 @@ as OpenAPI at `/api/v1/openapi.json`. The documentation is served from your comp
   put it behind a proxy or a tunnel.
 - Requests from other websites and for other host names are refused.
 - Every answer is built from a list of allowed fields. Keys, passwords, tokens, your email address,
-  phone number, home location, CV, letters and recipients are on none of them. A test fills all of
-  them in and searches every answer for them.
+  phone number, home location, CV, letters, recipients and the address of a linked calendar are on
+  none of them. A test fills all of them in and searches every answer for them.
 - Listings are text from strangers. They are shown as plain text, only `http` and `https` links can
   be opened, and the page runs no script but its own.
 - Fonts, icons and documentation are part of the build. The pages load nothing from the internet,
@@ -229,6 +233,49 @@ email looks like, and asks you to read it in Gmail and press what is true.
   fingerprint of the email's id. Errors are described in fixed words, never in the server's.
 - **It rather tells you twice than never.** An answer counts as reported only when Telegram has
   accepted the message, and a scan that Gmail refused is repeated from the same day.
+
+## Your calendar
+
+![One week with classes, imported events, two interviews, a clash, and the free hours](docs/screenshots/calendar.png)
+
+When you record an interview on Telegram, the bot asks when it is. Reply in your own words, such as
+`14.01 15:30-16:30 Google Meet` or `tomorrow 10:00 Prosta 20`, in English or Turkish. It repeats what
+it understood with the weekday, says what else takes place at that time, and offers a link that adds
+the interview to Google Calendar. Another reply moves the interview. While `start` runs, it reminds you
+a day and two hours before.
+
+`/calendar` lists the next seven days on Telegram. The dashboard shows any week, and has all interviews
+to come as an `.ics` file.
+
+**Your timetable** can come from an `.ics` file, which USOS and most calendars can save:
+
+```
+internship-agent calendar import timetable.ics   # again later: replaces the first copy
+internship-agent calendar list
+internship-agent calendar remove timetable
+internship-agent calendar export interviews.ics  # your interviews, for another calendar
+```
+
+Or set `CALENDAR_ICS_URL` in `.env` to the secret iCal address of a calendar, for example of Google
+Calendar. `start` then reads it every three hours. If that fails, it says so once and keeps the last
+copy.
+
+- **A class is what repeats.** An event on the same weekday at the same time, at least three times
+  around today, counts as a class of your usual week, like those in your profile. From then on it takes
+  hours away from listings too, and the dashboard shows it in your profile. Everything else blocks
+  only its own day.
+- **Free time** is what stays of your working hours from Monday to Friday, in pieces of half an hour or
+  more. All-day events and events marked as free block nothing, and cancelled ones are left out.
+- **A calendar can contain anything,** also invitations from strangers. Events that make no sense are
+  left out. A file with nothing but such events, more than 5,000 events or a redirect to an address
+  without encryption is refused, and the last copy stays.
+- **All times are in Warsaw.** Files with other time zones are converted, and the days when the clock
+  changes are tested.
+- **It stays on your computer.** Imported events are copied into `private/agent.db`. The AI never
+  gets them, and they are not in the exported file. Without the link, no calendar service is contacted.
+  "Add to Google Calendar" sends only that interview, and only when you press it.
+- **It writes to no calendar by itself.** There is no Google sign-in, on purpose: reading an iCal address
+  needs no permission to change anything.
 
 ## Safety
 
@@ -365,7 +412,7 @@ runaway answer can cost. If an answer is cut off, the program says so and names 
 - `USE_CLAUDE=true` without `AI_MODE` now means `economy`. `USE_CLAUDE=false`, or nothing, means
   `free`. A key alone never starts paid requests. When both are set, `AI_MODE` counts.
 - `agent.db` is brought up to date when a command first opens it. The old file is kept next to it,
-  for example as `agent.db.v4.bak`, with the number of the version it came from. Offers, drafts and
+  for example as `agent.db.v5.bak`, with the number of the version it came from. Offers, drafts and
   applications stay as they are.
 - Listings that rules rejected in the past stay rejected, unless the company edits them.
 - Good listings that were still waiting to be offered are read once more, within your limits, because
@@ -394,6 +441,10 @@ These are synthetic requests, not measured savings: no real API usage was measur
   in Spam, a call, or a message on a company's site is not. Record those with `/applications`.
 - The rules can misread an answer or miss one, and an answer in a language other than English and
   Polish is only reported, not understood. They were tested on made-up emails, not on real ones.
+- The program guesses no time of an interview from an email. You enter it, because the email's text is
+  not kept, and a wrong time would cost more than one message.
+- Reminders need `start` to run. A linked calendar can be hours old, because Google itself refreshes
+  the iCal address only now and then.
 - The reasons for and against a listing are shown as they were written during the search, in the
   language of your Telegram messages. Listings stay in their own language.
 - The pages are built once after the installation, and again after an update.
@@ -444,10 +495,13 @@ After a change to the API, run `python -m internship_agent.dashboard.contract` a
 | `transit.py` | timetable and travel times |
 | `pipeline.py` | one search, from sources to offers |
 | `bot.py`, `telegram.py` | the conversation |
+| `agenda.py` | clashes, free time, usual week and reminders |
+| `ics.py`, `when.py`, `planner.py` | calendar files, times written by hand, and the calendar on Telegram |
 | `inbox.py`, `replies.py` | reading the inbox, and what an answer seems to mean |
 | `store.py` | SQLite: what was seen, offered, sent and answered, and every AI request |
 | `dashboard/api.py`, `security.py`, `server.py` | addresses, protection and the local server |
 | `dashboard/queries.py`, `views.py`, `schemas.py` | reading SQLite, choosing what may be shown, and its shape |
+| `dashboard/calendar.py` | one week as the calendar page draws it |
 | `dashboard/demo.py` | the made-up student and a month of history |
 | `frontend/src/pages`, `job`, `layout`, `components` | the pages and their parts |
 

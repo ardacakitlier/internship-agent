@@ -15,6 +15,13 @@ export function createFormat(locale: string) {
   const compact = new Intl.NumberFormat(locale, { notation: "compact", maximumFractionDigits: 1 });
   const day = new Intl.DateTimeFormat(locale, { day: "numeric", month: "short", timeZone: "UTC" });
   const longDay = new Intl.DateTimeFormat(locale, { dateStyle: "full", timeZone: "UTC" });
+  const weekDay = new Intl.DateTimeFormat(locale, {
+    weekday: "short",
+    day: "numeric",
+    month: "short",
+    timeZone: "UTC",
+  });
+  const range = new Intl.DateTimeFormat(locale, { dateStyle: "medium", timeZone: "UTC" });
   const weekday = new Intl.DateTimeFormat(locale, { weekday: "short", timeZone: "UTC" });
   const date = new Intl.DateTimeFormat(locale, { dateStyle: "medium" });
   const dateTime = new Intl.DateTimeFormat(locale, { dateStyle: "medium", timeStyle: "short" });
@@ -34,6 +41,10 @@ export function createFormat(locale: string) {
     /** For '2026-12-23' without a time. Read as UTC, so that no time zone can move the day. */
     day: (iso: string) => day.format(new Date(`${iso}T00:00:00Z`)),
     longDay: (iso: string) => longDay.format(new Date(`${iso}T00:00:00Z`)),
+    /** 'Thu, 24 Dec' */
+    weekDay: (iso: string) => weekDay.format(new Date(`${iso}T00:00:00Z`)),
+    dayRange: (from: string, to: string) =>
+      range.formatRange(new Date(`${from}T00:00:00Z`), new Date(`${to}T00:00:00Z`)),
     // 5 January 2026 is a Monday.
     weekday: (day: Weekday) => weekday.format(Date.UTC(2026, 0, 5 + WEEKDAYS.indexOf(day))),
     date: (iso: string) => date.format(new Date(iso)),

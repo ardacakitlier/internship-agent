@@ -1,9 +1,11 @@
 import type {
   ApplicationPage,
+  CalendarWeek,
   JobDetail,
   JobPage,
   JobSummary,
   Overview,
+  PlannedInterview,
   ProfileView,
   SettingsView,
   Usage,
@@ -61,6 +63,7 @@ export const jobDetail: JobDetail = {
   reasons_for: ["Python is used daily"],
   reasons_against: ["Needs German"],
   profile_changed: false,
+  interview: null,
   application_detail: {
     state: "draft",
     channel: "email",
@@ -90,6 +93,7 @@ export const unknownDetail: JobDetail = {
   reasons_against: [],
   profile_changed: null,
   application_detail: null,
+  interview: null,
   history: [],
   is_history_complete: false,
 };
@@ -103,6 +107,96 @@ export const filterOptions = {
   statuses: { new: 4, offered: 1, applied: 0, skipped: 2, rejected: 5 },
 };
 
+export const interview: PlannedInterview = {
+  job_id: 1,
+  title: "Python Intern",
+  company: "Quillstack",
+  day: "2026-12-24",
+  start: "11:00",
+  end: "12:00",
+  place: "https://meet.example.com/abc",
+  link: "https://meet.example.com/abc",
+  google_link: "https://calendar.google.com/calendar/render?action=TEMPLATE",
+  clashes: [{ title: "", start: "08:00", end: "12:00" }],
+};
+
+const DAYS = ["21", "22", "23", "24", "25", "26", "27"].map(
+  (day): CalendarWeek["days"][number] => ({
+    day: `2026-12-${day}`,
+    is_today: day === "23",
+    is_past: day < "23",
+    all_day: day === "25" ? ["Databases report due"] : [],
+    entries: [],
+    free: day === "25" ? [{ start: "08:00", end: "18:00", top: 480, bottom: 1080 }] : [],
+    free_hours: day === "25" ? 10 : 0,
+  }),
+);
+
+const entry: CalendarWeek["days"][number]["entries"][number] = {
+  kind: "class",
+  title: "",
+  start: "08:00",
+  end: "12:00",
+  place: "",
+  link: null,
+  is_busy: true,
+  job_id: null,
+  clashes: [],
+  top: 480,
+  bottom: 720,
+  lane: 0,
+  lanes: 2,
+};
+
+/** On Thursday an interview clashes with a class that has no name in the profile. */
+export const calendar: CalendarWeek = {
+  timezone: "Europe/Warsaw",
+  first_day: "2026-12-21",
+  last_day: "2026-12-27",
+  previous_week: "2026-12-14",
+  next_week: "2026-12-28",
+  is_current: true,
+  now: 720,
+  from_hour: 8,
+  to_hour: 18,
+  days: DAYS.map((day) =>
+    day.day === interview.day
+      ? {
+          ...day,
+          entries: [
+            entry,
+            {
+              ...entry,
+              kind: "interview",
+              title: interview.title,
+              start: "11:00",
+              job_id: 1,
+              clashes: interview.clashes,
+              top: 660,
+              lane: 1,
+            },
+          ],
+        }
+      : day,
+  ),
+  free_hours: 10,
+  interviews: [interview],
+  without_time: [{ job_id: 2, title: "Mystery Trainee", company: "" }],
+  calendars: [
+    { name: "timetable", events: 40, saved_at: "2026-12-20T08:00:00Z" },
+    { name: null, events: 1, saved_at: "2026-12-23T08:00:00Z" },
+  ],
+};
+
+export const emptyCalendar: CalendarWeek = {
+  ...calendar,
+  days: DAYS.map((day) => ({ ...day, all_day: [], free: [], free_hours: 0 })),
+  free_hours: 0,
+  interviews: [],
+  without_time: [],
+  calendars: [],
+};
+
 const quota = { used: 6, limit: 10, remaining: 4 };
 
 export const overview: Overview = {
@@ -110,7 +204,8 @@ export const overview: Overview = {
   discovered: { total: 1234, last_7_days: 24, per_day: [{ day: "2026-12-20", count: 3 }] },
   strong_matches: 8,
   strong_match_score: 80,
-  attention: { offered: 2, draft: 0, failed: 1, unconfirmed: 0, replies: 1 },
+  attention: { offered: 2, draft: 0, failed: 1, unconfirmed: 0, replies: 1, without_time: 0 },
+  next_interview: null,
   applied: 9,
   applied_last_7_days: 1,
   applications: {
@@ -147,7 +242,7 @@ export const emptyOverview: Overview = {
   first_name: null,
   discovered: { total: 0, last_7_days: null, per_day: [] },
   strong_matches: 0,
-  attention: { offered: 0, draft: 0, failed: 0, unconfirmed: 0, replies: 0 },
+  attention: { offered: 0, draft: 0, failed: 0, unconfirmed: 0, replies: 0, without_time: 0 },
   applied: 0,
   applied_last_7_days: 0,
   applications: {
@@ -253,6 +348,7 @@ export const profile: ProfileView = {
     weekly_hours: 8,
     shortest_shift_hours: 4,
     longest_shift_hours: 8,
+    has_imported_classes: false,
     days: [
       { day: "mon", busy: [], free_hours: 10, counted_hours: 8 },
       {

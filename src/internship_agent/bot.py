@@ -18,6 +18,7 @@ from .mailer import (
     sign,
 )
 from .models import Letter, ReplyKind, Stage
+from .planner import Planner
 from .profile import Profile
 from .replies import is_news
 from .store import Store, StoredJob
@@ -63,6 +64,7 @@ class Bot:
         self._run_at = run_at
         self._usage = usage
         self._text = Texts(profile.message_language)
+        self.planner = Planner(chat, store, profile, self._text)
 
     def offer(self, stored: StoredJob) -> None:
         buttons = [
@@ -102,7 +104,8 @@ class Bot:
             if stored:
                 self._press(name, stored, event.message_id)
         elif event.reply_to is not None:
-            self._revise(event.reply_to, event.text)
+            if not self.planner.answer(event.reply_to, event.text):
+                self._revise(event.reply_to, event.text)
         else:
             self._command(event.text.strip().lower())
 
@@ -131,6 +134,8 @@ class Bot:
         elif text in {"/basvurular", "/başvurular", "/applications"}:
             applied = self._store.applied_jobs(_MOST_CHOICES)
             self._choose(applied, self._text("track_list" if applied else "track_none"))
+        elif text in {"/takvim", "/calendar"}:
+            self.planner.show_days()
         elif text in {"/kullanim", "/kullanım", "/usage"} and self._usage:
             self._chat.send(_esc(self._usage()))
         else:
@@ -141,6 +146,10 @@ class Bot:
         may_be_out = draft is not None and draft.may_be_out
         if name in _STAGES or name in {"track", "noted"}:
             self._track(name, stored, message_id)
+        elif name == "plan":
+            self.planner.show(stored)
+        elif name == "unplan":
+            self.planner.cancel(message_id)
         elif name in {"insent", "notsent"}:
             self._settle(stored, is_sent=name == "insent", message_id=message_id)
         elif may_be_out and name in {"send", "apply", "skip"}:
@@ -384,6 +393,8 @@ class Bot:
                 "stage_saved", title=title, stage=self._text(f"stage_{stage or 'waiting'}")
             )
             self._chat.send(text, [[change]])
+            if stage == "interview":
+                self.planner.show(stored)
 
     def ask_about_unconfirmed(self) -> None:
         """At every start, until the student has answered."""

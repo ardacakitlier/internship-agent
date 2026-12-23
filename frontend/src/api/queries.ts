@@ -64,6 +64,14 @@ export const useApplications = (query: ApplicationFilters) =>
     refetchInterval: REFRESH,
   });
 
+export const useCalendar = (week: string | undefined) =>
+  useQuery({
+    queryKey: ["calendar", week],
+    queryFn: ({ signal }) => get("/api/v1/calendar", { query: week ? { week } : {}, signal }),
+    placeholderData: keepPreviousData,
+    refetchInterval: REFRESH,
+  });
+
 export const useUsage = (days: number) =>
   useQuery({
     queryKey: ["usage", days],

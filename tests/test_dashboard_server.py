@@ -91,6 +91,8 @@ def test_the_api_describes_itself(client: TestClient) -> None:
     schema = client.get("/api/v1/openapi.json").json()
     assert schema["info"]["title"] == "InternOS API"
     assert {"/api/v1/jobs", "/api/v1/jobs/{job_id}", "/api/v1/usage"} <= set(schema["paths"])
+    file = schema["paths"].pop("/api/v1/calendar/interviews.ics")["get"]["responses"]["200"]
+    assert set(file["content"]) == {"text/calendar"}
     for path, methods in schema["paths"].items():
         answer = methods["get"]["responses"]["200"]["content"]["application/json"]["schema"]
         assert answer.get("$ref"), f"{path} has no typed answer"
@@ -186,6 +188,18 @@ def test_the_demo_shows_every_state() -> None:
     assert not folder.exists()
 
 
+@pytest.mark.parametrize("day", range(21, 28))
+def test_the_demo_has_the_same_interviews_on_every_day_of_the_week(day: int) -> None:
+    now = datetime(2026, 12, day, 23, 20, tzinfo=UTC)
+    with demo_home(now) as settings:
+        app = create_app(settings, is_demo=True, now=lambda: now)
+        week = TestClient(app, base_url="http://127.0.0.1").get("/api/v1/calendar").json()
+    first, second = week["interviews"]
+    assert first["clashes"] and not second["clashes"]
+    assert second["link"] and not first["link"]
+    assert len(week["without_time"]) == 1
+
+
 def test_the_demo_never_opens_real_data(tmp_path: Path, monkeypatch) -> None:
     """With real files in the usual place, a real key, and no way to reach the network."""
     private = tmp_path / "private"
@@ -208,7 +222,10 @@ def test_the_demo_never_opens_real_data(tmp_path: Path, monkeypatch) -> None:
 
         monkeypatch.setattr(socket.socket, "connect", only_here)
         client = TestClient(app, base_url="http://127.0.0.1")
-        paths = ("overview", "jobs", "applications", "usage", "profile", "settings", "health")
+        paths = (
+            "overview", "jobs", "applications", "calendar", "calendar/interviews.ics", "usage",
+            "profile", "settings", "health",
+        )  # fmt: skip
         answers = [client.get(f"/api/v1/{path}") for path in paths]
         monkeypatch.undo()
         assert all(answer.status_code == 200 for answer in answers)

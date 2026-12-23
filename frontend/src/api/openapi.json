@@ -607,6 +607,137 @@
         }
       }
     },
+    "/api/v1/calendar": {
+      "get": {
+        "tags": [
+          "calendar"
+        ],
+        "summary": "Calendar",
+        "description": "Classes, imported events and interviews of one week, and the free time between them.",
+        "operationId": "calendar_api_v1_calendar_get",
+        "parameters": [
+          {
+            "name": "week",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "format": "date"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "A day of the week. Empty for this one",
+              "title": "Week"
+            },
+            "description": "A day of the week. Empty for this one"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CalendarWeek"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Asked by another website",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorAnswer"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "A parameter is not valid",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorAnswer"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Local data cannot be read",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorAnswer"
+                }
+              }
+            }
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorAnswer"
+                }
+              }
+            },
+            "description": "Not Found"
+          }
+        }
+      }
+    },
+    "/api/v1/calendar/interviews.ics": {
+      "get": {
+        "tags": [
+          "calendar"
+        ],
+        "summary": "Interviews File",
+        "description": "The interviews to come, for any other calendar.",
+        "operationId": "interviews_file_api_v1_calendar_interviews_ics_get",
+        "responses": {
+          "200": {
+            "description": "A calendar file",
+            "content": {
+              "text/calendar": {}
+            }
+          },
+          "403": {
+            "description": "Asked by another website",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorAnswer"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "A parameter is not valid",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorAnswer"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Local data cannot be read",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorAnswer"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/usage": {
       "get": {
         "tags": [
@@ -816,7 +947,9 @@
                   "interview",
                   "job_offer",
                   "rejection",
-                  "waiting"
+                  "waiting",
+                  "planned",
+                  "unplanned"
                 ]
               }
             ],
@@ -1288,6 +1421,11 @@
             "type": "integer",
             "title": "Replies",
             "description": "Applications with an answer the student has not judged yet"
+          },
+          "without_time": {
+            "type": "integer",
+            "title": "Without Time",
+            "description": "Interviews whose time is not in the calendar"
           }
         },
         "type": "object",
@@ -1296,7 +1434,8 @@
           "draft",
           "failed",
           "unconfirmed",
-          "replies"
+          "replies",
+          "without_time"
         ],
         "title": "Attention",
         "description": "What only the student can move on. Each number is the length of that list of applications."
@@ -1329,6 +1468,11 @@
             },
             "type": "array",
             "title": "Days"
+          },
+          "has_imported_classes": {
+            "type": "boolean",
+            "title": "Has Imported Classes",
+            "description": "Whether classes of an imported calendar are among the busy hours"
           }
         },
         "type": "object",
@@ -1338,7 +1482,8 @@
           "weekly_hours",
           "shortest_shift_hours",
           "longest_shift_hours",
-          "days"
+          "days",
+          "has_imported_classes"
         ],
         "title": "Availability"
       },
@@ -1364,6 +1509,282 @@
           "label"
         ],
         "title": "BusyTime"
+      },
+      "CalendarDay": {
+        "properties": {
+          "day": {
+            "type": "string",
+            "format": "date",
+            "title": "Day"
+          },
+          "is_today": {
+            "type": "boolean",
+            "title": "Is Today"
+          },
+          "is_past": {
+            "type": "boolean",
+            "title": "Is Past"
+          },
+          "all_day": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "All Day"
+          },
+          "entries": {
+            "items": {
+              "$ref": "#/components/schemas/CalendarEntry"
+            },
+            "type": "array",
+            "title": "Entries"
+          },
+          "free": {
+            "items": {
+              "$ref": "#/components/schemas/FreeTime"
+            },
+            "type": "array",
+            "title": "Free",
+            "description": "Between the work hours of the profile, from half an hour on. Empty for the past and the weekend"
+          },
+          "free_hours": {
+            "type": "number",
+            "title": "Free Hours"
+          }
+        },
+        "type": "object",
+        "required": [
+          "day",
+          "is_today",
+          "is_past",
+          "all_day",
+          "entries",
+          "free",
+          "free_hours"
+        ],
+        "title": "CalendarDay"
+      },
+      "CalendarEntry": {
+        "properties": {
+          "kind": {
+            "type": "string",
+            "enum": [
+              "class",
+              "event",
+              "interview"
+            ],
+            "title": "Kind"
+          },
+          "title": {
+            "type": "string",
+            "title": "Title"
+          },
+          "start": {
+            "type": "string",
+            "title": "Start"
+          },
+          "end": {
+            "type": "string",
+            "title": "End"
+          },
+          "place": {
+            "type": "string",
+            "title": "Place"
+          },
+          "link": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Link"
+          },
+          "is_busy": {
+            "type": "boolean",
+            "title": "Is Busy",
+            "description": "False for what the calendar marks as free time"
+          },
+          "job_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Job Id",
+            "description": "Only for interviews"
+          },
+          "clashes": {
+            "items": {
+              "$ref": "#/components/schemas/Clash"
+            },
+            "type": "array",
+            "title": "Clashes",
+            "description": "Only for interviews"
+          },
+          "top": {
+            "type": "integer",
+            "title": "Top",
+            "description": "Where to draw it, in minutes after midnight"
+          },
+          "bottom": {
+            "type": "integer",
+            "title": "Bottom"
+          },
+          "lane": {
+            "type": "integer",
+            "title": "Lane",
+            "description": "Things at the same time stand side by side, from 0"
+          },
+          "lanes": {
+            "type": "integer",
+            "title": "Lanes"
+          }
+        },
+        "type": "object",
+        "required": [
+          "kind",
+          "title",
+          "start",
+          "end",
+          "place",
+          "link",
+          "is_busy",
+          "job_id",
+          "clashes",
+          "top",
+          "bottom",
+          "lane",
+          "lanes"
+        ],
+        "title": "CalendarEntry"
+      },
+      "CalendarWeek": {
+        "properties": {
+          "timezone": {
+            "type": "string",
+            "title": "Timezone"
+          },
+          "first_day": {
+            "type": "string",
+            "format": "date",
+            "title": "First Day"
+          },
+          "last_day": {
+            "type": "string",
+            "format": "date",
+            "title": "Last Day"
+          },
+          "previous_week": {
+            "type": "string",
+            "format": "date",
+            "title": "Previous Week"
+          },
+          "next_week": {
+            "type": "string",
+            "format": "date",
+            "title": "Next Week"
+          },
+          "is_current": {
+            "type": "boolean",
+            "title": "Is Current"
+          },
+          "now": {
+            "type": "integer",
+            "title": "Now",
+            "description": "Minutes after midnight in this time zone"
+          },
+          "from_hour": {
+            "type": "integer",
+            "title": "From Hour",
+            "description": "The hours to draw: work hours, and more when needed"
+          },
+          "to_hour": {
+            "type": "integer",
+            "title": "To Hour"
+          },
+          "days": {
+            "items": {
+              "$ref": "#/components/schemas/CalendarDay"
+            },
+            "type": "array",
+            "title": "Days"
+          },
+          "free_hours": {
+            "type": "number",
+            "title": "Free Hours",
+            "description": "What is left of this week from now on"
+          },
+          "interviews": {
+            "items": {
+              "$ref": "#/components/schemas/PlannedInterview"
+            },
+            "type": "array",
+            "title": "Interviews",
+            "description": "All to come, in every week"
+          },
+          "without_time": {
+            "items": {
+              "$ref": "#/components/schemas/InterviewWithoutTime"
+            },
+            "type": "array",
+            "title": "Without Time"
+          },
+          "calendars": {
+            "items": {
+              "$ref": "#/components/schemas/ImportedCalendar"
+            },
+            "type": "array",
+            "title": "Calendars"
+          }
+        },
+        "type": "object",
+        "required": [
+          "timezone",
+          "first_day",
+          "last_day",
+          "previous_week",
+          "next_week",
+          "is_current",
+          "now",
+          "from_hour",
+          "to_hour",
+          "days",
+          "free_hours",
+          "interviews",
+          "without_time",
+          "calendars"
+        ],
+        "title": "CalendarWeek"
+      },
+      "Clash": {
+        "properties": {
+          "title": {
+            "type": "string",
+            "title": "Title"
+          },
+          "start": {
+            "type": "string",
+            "title": "Start"
+          },
+          "end": {
+            "type": "string",
+            "title": "End"
+          }
+        },
+        "type": "object",
+        "required": [
+          "title",
+          "start",
+          "end"
+        ],
+        "title": "Clash",
+        "description": "Something else at the time of an interview."
       },
       "Commute": {
         "properties": {
@@ -1772,6 +2193,34 @@
         "title": "Fit",
         "description": "What the student has, next to what the listing needs. Judged by the agent's own rules."
       },
+      "FreeTime": {
+        "properties": {
+          "start": {
+            "type": "string",
+            "title": "Start"
+          },
+          "end": {
+            "type": "string",
+            "title": "End"
+          },
+          "top": {
+            "type": "integer",
+            "title": "Top"
+          },
+          "bottom": {
+            "type": "integer",
+            "title": "Bottom"
+          }
+        },
+        "type": "object",
+        "required": [
+          "start",
+          "end",
+          "top",
+          "bottom"
+        ],
+        "title": "FreeTime"
+      },
       "Health": {
         "properties": {
           "status": {
@@ -1802,6 +2251,38 @@
         ],
         "title": "Health"
       },
+      "ImportedCalendar": {
+        "properties": {
+          "name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Name",
+            "description": "Null for the calendar behind CALENDAR_ICS_URL"
+          },
+          "events": {
+            "type": "integer",
+            "title": "Events"
+          },
+          "saved_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Saved At"
+          }
+        },
+        "type": "object",
+        "required": [
+          "name",
+          "events",
+          "saved_at"
+        ],
+        "title": "ImportedCalendar"
+      },
       "IntegrationUse": {
         "properties": {
           "worked": {
@@ -1831,6 +2312,7 @@
               "gmail",
               "replies",
               "job_alerts",
+              "calendar",
               "adzuna"
             ],
             "title": "Name"
@@ -1865,6 +2347,29 @@
           "last_use"
         ],
         "title": "IntegrationView"
+      },
+      "InterviewWithoutTime": {
+        "properties": {
+          "job_id": {
+            "type": "integer",
+            "title": "Job Id"
+          },
+          "title": {
+            "type": "string",
+            "title": "Title"
+          },
+          "company": {
+            "type": "string",
+            "title": "Company"
+          }
+        },
+        "type": "object",
+        "required": [
+          "job_id",
+          "title",
+          "company"
+        ],
+        "title": "InterviewWithoutTime"
       },
       "JobDetail": {
         "properties": {
@@ -2098,6 +2603,17 @@
               }
             ]
           },
+          "interview": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/PlannedInterview"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The next one, if it has a time"
+          },
           "history": {
             "items": {
               "$ref": "#/components/schemas/JobEvent"
@@ -2137,6 +2653,7 @@
           "reasons_against",
           "profile_changed",
           "application_detail",
+          "interview",
           "history",
           "is_history_complete"
         ],
@@ -2162,7 +2679,9 @@
               "interview",
               "job_offer",
               "rejection",
-              "waiting"
+              "waiting",
+              "planned",
+              "unplanned"
             ],
             "title": "Kind"
           },
@@ -2610,6 +3129,16 @@
           "attention": {
             "$ref": "#/components/schemas/Attention"
           },
+          "next_interview": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/PlannedInterview"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "applied": {
             "type": "integer",
             "title": "Applied",
@@ -2687,6 +3216,7 @@
           "strong_matches",
           "strong_match_score",
           "attention",
+          "next_interview",
           "applied",
           "applied_last_7_days",
           "applications",
@@ -2698,6 +3228,78 @@
           "ai"
         ],
         "title": "Overview"
+      },
+      "PlannedInterview": {
+        "properties": {
+          "job_id": {
+            "type": "integer",
+            "title": "Job Id"
+          },
+          "title": {
+            "type": "string",
+            "title": "Title"
+          },
+          "company": {
+            "type": "string",
+            "title": "Company"
+          },
+          "day": {
+            "type": "string",
+            "format": "date",
+            "title": "Day"
+          },
+          "start": {
+            "type": "string",
+            "title": "Start"
+          },
+          "end": {
+            "type": "string",
+            "title": "End"
+          },
+          "place": {
+            "type": "string",
+            "title": "Place"
+          },
+          "link": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Link",
+            "description": "A web address in the place, for an online interview"
+          },
+          "google_link": {
+            "type": "string",
+            "title": "Google Link",
+            "description": "Opens Google Calendar with this interview filled in"
+          },
+          "clashes": {
+            "items": {
+              "$ref": "#/components/schemas/Clash"
+            },
+            "type": "array",
+            "title": "Clashes"
+          }
+        },
+        "type": "object",
+        "required": [
+          "job_id",
+          "title",
+          "company",
+          "day",
+          "start",
+          "end",
+          "place",
+          "link",
+          "google_link",
+          "clashes"
+        ],
+        "title": "PlannedInterview",
+        "description": "Times are those of the clock in Warsaw, wherever the page is opened."
       },
       "ProfileView": {
         "properties": {
