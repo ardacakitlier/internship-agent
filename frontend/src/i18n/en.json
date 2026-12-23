@@ -88,26 +88,32 @@
   "status": {
     "new": "Undecided",
     "rejected": "Filtered out",
-    "offered": "Offered",
+    "offered": "Suggested",
     "skipped": "Skipped",
     "applied": "Applied",
     "draft": "Draft",
     "sending": "Sending",
     "failed": "Failed",
     "cancelled": "Cancelled",
-    "unconfirmed": "Delivery unconfirmed"
+    "unconfirmed": "Delivery unconfirmed",
+    "interview": "Interview",
+    "job_offer": "Job offer",
+    "rejection": "Rejection"
   },
   "statusHint": {
-    "new": "Found, but not offered: it waits for a free place, or the rules cannot tell.",
+    "new": "Found, but not suggested: it waits for a free place, or the rules cannot tell.",
     "rejected": "Something in the listing does not fit your profile.",
     "offered": "Sent to you on Telegram. It waits for your answer.",
     "skipped": "You pressed Skip.",
-    "applied": "The email was sent, or you applied on the site yourself.",
+    "applied": "The email was sent, or you applied on the site yourself. You have not recorded a result yet.",
     "draft": "A letter is ready. Nothing is sent until you press Send in Telegram.",
     "sending": "The email is on its way to Gmail. This takes a few seconds.",
     "failed": "The email did not leave.",
-    "cancelled": "You cancelled the letter. The offer is still open.",
-    "unconfirmed": "The email may have left, but Gmail did not confirm it. It is never sent again by itself."
+    "cancelled": "You cancelled the letter. You can still apply.",
+    "unconfirmed": "The email may have left, but Gmail did not confirm it. It is never sent again by itself.",
+    "interview": "You recorded an invitation to an interview or a test.",
+    "job_offer": "You recorded a job offer. Congratulations!",
+    "rejection": "You recorded a rejection."
   },
   "match": {
     "label": "Match",
@@ -146,13 +152,13 @@
     "perDayEmpty": "Discovery times are recorded from now on. The chart starts with the first full day.",
     "listings": "Listings",
     "breakdown": "Opportunities by state",
-    "breakdownEmpty": "Nothing was offered to you yet.",
+    "breakdownEmpty": "Nothing was suggested to you yet.",
     "activity": "Recent activity",
-    "activityEmpty": "Offers, letters and answers will appear here.",
+    "activityEmpty": "Suggestions, letters and answers will appear here.",
     "automation": "Automation",
     "lastSearch": "Last successful search",
     "lastSearchNone": "None recorded yet",
-    "lastSearchResult": "{{found, number}} found, {{offered, number}} offered",
+    "lastSearchResult": "{{found, number}} found, {{offered, number}} suggested",
     "failedSources_one": "{{count, number}} source could not be read completely",
     "failedSources_other": "{{count, number}} sources could not be read completely",
     "schedule": "Schedule",
@@ -175,14 +181,17 @@
     "draft_one": "{{count, number}} letter to approve",
     "draft_other": "{{count, number}} letters to approve",
     "draftHint": "Send it or cancel it",
-    "offered_one": "{{count, number}} offer to decide on",
-    "offered_other": "{{count, number}} offers to decide on",
-    "offeredHint": "Apply or skip"
+    "offered_one": "{{count, number}} suggestion to decide on",
+    "offered_other": "{{count, number}} suggestions to decide on",
+    "offeredHint": "Apply or skip",
+    "replies_one": "{{count, number}} answer to read",
+    "replies_other": "{{count, number}} answers to read",
+    "repliesHint": "Read it in Gmail, then say what it means"
   },
   "activity": {
-    "search": "Search finished: {{found, number}} found, {{offered, number}} offered",
+    "search": "Search finished: {{found, number}} found, {{offered, number}} suggested",
     "found": "Found",
-    "offered": "Offered to you",
+    "offered": "Suggested to you",
     "skipped": "Skipped",
     "drafted": "Letter prepared",
     "cancelled": "Letter cancelled",
@@ -191,7 +200,12 @@
     "manual": "Marked as applied on the site",
     "sending": "Sending started",
     "tested": "Saved as a file in test mode, not sent",
-    "unconfirmed": "Delivery not confirmed"
+    "unconfirmed": "Delivery not confirmed",
+    "answered": "An answer arrived",
+    "interview": "You recorded an interview",
+    "job_offer": "You recorded a job offer",
+    "rejection": "You recorded a rejection",
+    "waiting": "You set it back to waiting"
   },
   "detail": {
     "login": "Gmail refused the sign-in",
@@ -200,7 +214,13 @@
     "connection": "Gmail could not be reached",
     "file": "A file on this computer could not be read or saved",
     "not_in_sent": "You did not find it in Sent in Gmail",
-    "in_sent": "You found it in Sent in Gmail"
+    "in_sent": "You found it in Sent in Gmail",
+    "received": "Seems to confirm that your application arrived",
+    "interview": "Seems to be an invitation to an interview or a test",
+    "job_offer": "Seems to be a job offer",
+    "rejection": "Seems to be a rejection",
+    "unclear": "The rules could not tell what it says",
+    "undelivered": "A mail server says that it did not arrive, or not yet"
   },
   "nextStep": {
     "login": "Check GMAIL_ADDRESS and GMAIL_APP_PASSWORD in your .env file and restart the agent. Then press Send again in Telegram.",
@@ -324,7 +344,8 @@
     "retrySafe": "Safe, because the email did not leave",
     "retryUnsafe": "Not safe yet, because the email may have left",
     "nextStep": "What to do",
-    "historyPartial": "Earlier steps are missing, because they were not recorded yet."
+    "historyPartial": "Earlier steps are missing, because they were not recorded yet.",
+    "trackNote": "Record how it went in Telegram with /applications. InternOS only reads, so it cannot change anything."
   },
   "channel": {
     "email": "Email",
@@ -343,13 +364,20 @@
     "position": "Position",
     "channel": "Channel",
     "changed": "Last change",
-    "note": "Every listing that was offered to you is tracked here. Only “Applied” was submitted. Letters, recipients and the Send button stay in Telegram.",
+    "note": "Every listing that was suggested to you is tracked here. Submitted are “Applied”, “Interview”, “Job offer” and “Rejection”. Letters, recipients and the Send button stay in Telegram.",
     "empty": "No applications yet",
-    "emptyHint": "Listings appear here once the agent offers them to you.",
+    "emptyHint": "Listings appear here once the agent suggests them to you.",
     "noMatch": "No application matches these filters",
     "noMatchHint": "Choose another state, or clear the search.",
     "submitted_one": "{{count, number}} submitted application",
-    "submitted_other": "{{count, number}} submitted applications"
+    "submitted_other": "{{count, number}} submitted applications",
+    "openReply": "Answer to read",
+    "group": {
+      "submitted": "Submitted",
+      "submittedRemove": "Submitted: remove this filter",
+      "open_reply": "With an answer to read",
+      "open_replyRemove": "With an answer to read: remove this filter"
+    }
   },
   "usage": {
     "mode": "Mode",
@@ -419,7 +447,7 @@
     "no": "No",
     "search": "Search preferences",
     "minScore": "Minimum match score",
-    "maxOffers": "Offers per day",
+    "maxOffers": "Suggestions per day",
     "cv": "CV",
     "cvYes": "CV file found",
     "cvNo": "CV file not found",
@@ -449,7 +477,8 @@
       "telegram": "Telegram bot",
       "gmail": "Gmail",
       "job_alerts": "Job alert emails",
-      "adzuna": "Adzuna"
+      "adzuna": "Adzuna",
+      "replies": "Answers in Gmail"
     },
     "state": {
       "configured": "Filled in, not checked",
@@ -475,5 +504,15 @@
     "title": "Page not found",
     "hint": "There is nothing at this address.",
     "back": "Go to overview"
+  },
+  "reply": {
+    "received": "The company answered. It seems to confirm that your application arrived.",
+    "interview": "The company answered. It seems to be an invitation to an interview or a test.",
+    "job_offer": "The company answered. It seems to be a job offer.",
+    "rejection": "The company answered. It seems to be a rejection.",
+    "unclear": "The company answered. The rules could not tell what it says.",
+    "hint": "Rules on your computer guessed this. Read the email in Gmail, then choose in Telegram what it means.",
+    "undelivered": "A mail server says that your email did not arrive, or not yet.",
+    "undeliveredHint": "Read why in Gmail. If the address is wrong, apply on the original listing."
   }
 }

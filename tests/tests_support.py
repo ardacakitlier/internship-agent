@@ -1,9 +1,38 @@
 """Shared by several tests: the wizard's answers, and a pretend Claude API."""
 
 import json
+import sqlite3
 
 import anthropic
 import httpx2
+
+# Turns a new database into one from before version 5.
+WITHOUT_VERSION_5 = """DROP TABLE replies;
+ALTER TABLE jobs DROP COLUMN stage;
+ALTER TABLE drafts DROP COLUMN mail_id;"""
+
+
+def content(db: sqlite3.Connection) -> dict[str, list[dict]]:
+    """Every row of every table, by column name."""
+    tables = [name for (name,) in db.execute("SELECT name FROM sqlite_master WHERE type = 'table'")]
+    found = {}
+    for table in tables:
+        rows = db.execute(f"SELECT * FROM {table} ORDER BY rowid")
+        names = [column[0] for column in rows.description]
+        found[table] = [dict(zip(names, row, strict=True)) for row in rows]
+    return found
+
+
+def lost(before: dict[str, list[dict]], after: dict[str, list[dict]]) -> list[tuple]:
+    """Rows and values that an update of the database dropped or changed."""
+    return [
+        (table, number, name)
+        for table, rows in before.items()
+        for number, row in enumerate(rows)
+        for name, value in row.items()
+        if (after[table][number : number + 1] or [{}])[0].get(name, "missing") != value
+    ]
+
 
 # Answers to every question of the setup wizard, with a few mistakes in between.
 ANSWERS = [

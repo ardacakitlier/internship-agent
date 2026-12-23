@@ -16,7 +16,7 @@ test("finds an internship, reads it, and comes back to the same list", async ({ 
   await page.getByRole("searchbox").fill("DATA");
   await expect(page).toHaveURL(/q=DATA/);
   await page.getByRole("button", { name: /^Status/ }).click();
-  await page.getByRole("menuitemcheckbox", { name: /Offered/ }).click();
+  await page.getByRole("menuitemcheckbox", { name: /Suggested/ }).click();
   await page.keyboard.press("Escape");
   await expect(page).toHaveURL(/status=offered/);
   await page.getByRole("combobox", { name: /^Sort by/ }).click();
@@ -107,7 +107,7 @@ test("counts what waits for the student, and opens exactly those lists", async (
   await visit(page, "/");
   const panel = page.getByRole("region", { name: "Needs your attention" });
   const parts = await panel.getByRole("link").allInnerTexts();
-  expect(parts).toHaveLength(4);
+  expect(parts).toHaveLength(5);
   for (const part of parts) {
     const count = /^\d+/.exec(part)?.[0] ?? "none";
     await panel.getByRole("link", { name: part.split("\n")[0] ?? "" }).click();
@@ -124,10 +124,37 @@ test("explains an email that may have left, without a way to send it again", asy
   await expect(panel.getByText(/^Not safe yet/)).toBeVisible();
   await expect(panel.getByRole("button")).toHaveText([""]); // only the cross that closes it
   const steps = await panel.getByRole("listitem").allInnerTexts();
-  const order = ["Found", "Offered to you", "Letter prepared", "Sending started"];
+  const order = ["Found", "Suggested to you", "Letter prepared", "Sending started"];
   expect(
     steps.filter((step) => /\n.*2\d{3}/.test(step)).map((step) => step.split("\n")[0]),
   ).toEqual([...order, "Delivery not confirmed"]);
+});
+
+test("says what an answer seems to mean, and leaves the decision to the student", async ({
+  page,
+}) => {
+  await visit(page, "/");
+  await page.getByRole("link", { name: /^1 answer to read/ }).click();
+  const row = page.getByRole("row", { name: /Answer to read/ });
+  await expect(row).toHaveCount(1);
+  await expect(row).toContainText("Applied");
+  await row.getByRole("link").click();
+  const panel = page.getByRole("dialog");
+  await expect(panel.getByText(/It seems to be an invitation to an interview/)).toBeVisible();
+  await expect(panel.getByText(/choose in Telegram what it means/)).toBeVisible();
+  await expect(panel.getByRole("button")).toHaveText([""]);
+});
+
+test("shows the way of an application to a job offer", async ({ page }) => {
+  await visit(page, `/applications?job=${await jobIn(page, "job_offer")}`);
+  const steps = await page.getByRole("dialog").getByRole("listitem").allInnerTexts();
+  expect(steps.map((step) => step.split("\n")[0]).slice(-5)).toEqual([
+    "Application sent",
+    "An answer arrived",
+    "You recorded an interview",
+    "An answer arrived",
+    "You recorded a job offer",
+  ]);
 });
 
 test("shows the same free hours on the profile and in a listing", async ({ page }) => {
@@ -193,9 +220,11 @@ test.describe("on a touch screen", () => {
 
 test("filters applications by state", async ({ page }) => {
   await visit(page, "/applications");
-  await page.getByRole("button", { name: /^Applied/ }).click();
-  await expect(page.getByText("9 submitted applications")).toBeVisible();
-  await expect(page.getByRole("row", { name: /Applied/ })).toHaveCount(9);
+  await page.getByRole("button", { name: /^Interview/ }).click();
+  await expect(page.getByText(/^\d tracked opportunit/)).toBeVisible();
+  const rows = page.getByRole("row", { name: /Interview/ });
+  expect(await rows.count()).toBeGreaterThan(0);
+  await expect(page.getByRole("row")).toHaveCount((await rows.count()) + 1);
 });
 
 test("remembers theme and language, without a flash of the wrong theme", async ({

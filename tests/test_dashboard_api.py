@@ -16,7 +16,13 @@ from internship_agent.dashboard.views import web_link
 from internship_agent.models import Decision, Letter
 from internship_agent.profile import load_profile
 from internship_agent.settings import CallLimits
-from internship_agent.store import HISTORY_SINCE, Store, Tokens
+from internship_agent.store import (
+    HISTORY_SINCE,
+    REPLIES_FAILED_AT,
+    REPLIES_READ_AT,
+    Store,
+    Tokens,
+)
 
 NOW = datetime(2026, 12, 23, 11, 0, tzinfo=UTC)
 READS = (
@@ -206,7 +212,9 @@ def test_invalid_parameters_are_refused(ask, params) -> None:
     assert next(iter(params)) in error["message"]
 
 
-@pytest.mark.parametrize("path", ["usage?days=6", "usage?days=91", "applications?state=interview"])
+@pytest.mark.parametrize(
+    "path", ["usage?days=6", "usage?days=91", "applications?state=hired", "applications?group=x"]
+)
 def test_other_invalid_parameters(ask, path) -> None:
     ask(path, expect=422)
 
@@ -298,6 +306,7 @@ def test_a_normal_link_is_kept() -> None:
         ("offered", "unconfirmed", "unconfirmed"), ("skipped", "unconfirmed", "unconfirmed"),
         ("skipped", "cancelled", "skipped"), ("skipped", None, "skipped"),
         ("applied", "sent", "applied"), ("applied", "manual", "applied"),
+        ("applied", None, "applied"),
         ("new", None, None), ("rejected", None, None),
     ],
 )  # fmt: skip
@@ -329,7 +338,7 @@ def test_an_email_that_is_sent_for_too_long_is_unconfirmed(add, agent: Store, as
     assert [ask(f"jobs/{job}")["application"] for job in (1, 2)] == ["sending", "unconfirmed"]
     assert titles(ask("applications", state="unconfirmed")) == ["Old"]
     assert ask("overview")["attention"] == {
-        "offered": 0, "draft": 0, "failed": 0, "unconfirmed": 1,
+        "offered": 0, "draft": 0, "failed": 0, "unconfirmed": 1, "replies": 0,
     }  # fmt: skip
     assert ask("jobs", open_match=True)["total"] == 0, "neither may be recommended again"
     assert agent.draft(2).status == "sending", "looking changed nothing"
@@ -371,6 +380,7 @@ def test_an_old_failure_has_a_time_but_no_reason(add, agent: Store, ask) -> None
     assert job["application_detail"] == {
         "state": "failed", "channel": "email", "changed_at": "2026-12-01T10:00:00Z",
         "attempted_at": "2026-12-01T10:00:00Z", "problem": None, "is_retry_safe": True,
+        "open_reply": None,
     }  # fmt: skip
     assert (job["history"], job["is_history_complete"]) == ([], False)
 
@@ -387,7 +397,12 @@ def test_every_number_that_asks_for_attention_is_the_length_of_its_list(
             agent.set_draft_status(job, state)
         elif state in {"sent", "manual"}:
             agent.mark_applied(job, state)
+    agent.add_reply("one", "interview", NOW, job, 1)
+    agent.add_reply("two", "rejection", NOW, job, 2)
+    agent.add_reply("three", "received", NOW, job - 1)
     attention = ask("overview")["attention"]
+    assert attention.pop("replies") == 1, "applications, not emails, and nothing to say about 3"
+    assert ask("applications", group="open_reply")["total"] == 1
     assert attention == {"offered": 4, "draft": 3, "failed": 2, "unconfirmed": 1}
     for state, count in attention.items():
         assert ask("applications", state=state)["total"] == count
@@ -405,6 +420,42 @@ def test_applications_are_filtered_and_counted(add, agent: Store, ask) -> None:
     assert page["total"] == 1 and page["states"]["offered"] == 1, "counts ignore the filter"
     assert titles(ask("applications", q="acme")) == ["A"]
     assert titles(ask("applications", sort="company", order="asc")) == ["A", "B"]
+
+
+def test_an_application_moves_on_only_when_the_student_says_so(add, agent: Store, ask) -> None:
+    add(status="offered")
+    agent.save_draft(1, "jobs@example.com", LETTER, "hash")
+    agent.mark_applied(1, "sent")
+    agent.add_reply("one", "received", NOW - timedelta(days=3), 1)
+    agent.add_reply("two", "interview", NOW - timedelta(days=2), 1, 7)
+
+    detail = ask("jobs/1")["application_detail"]
+    assert (detail["state"], detail["open_reply"]) == ("applied", "interview"), "only a guess"
+    assert ask("applications")["items"][0]["open_reply"] == "interview"
+
+    agent.set_stage(1, "interview", 7)
+    detail = ask("jobs/1")["application_detail"]
+    assert (detail["state"], detail["open_reply"]) == ("interview", None)
+    assert detail["channel"] == "email"
+    assert ask("overview")["attention"]["replies"] == 0
+    history = [(event["kind"], event["detail"]) for event in ask("jobs/1")["history"]]
+    assert history[:2] == [("answered", "received"), ("answered", "interview")], "by time"
+    assert history[-1] == ("interview", None)
+
+
+def test_an_answered_application_still_counts_as_submitted(add, agent: Store, ask) -> None:
+    for stage in (None, "interview", "job_offer", "rejection"):
+        job = add(status="offered")
+        agent.save_draft(job, "jobs@example.com", LETTER, "hash")
+        agent.mark_applied(job, "sent")
+        agent.set_stage(job, stage, 1)
+    overview = ask("overview")
+    assert overview["applied"] == 4
+    states = ["applied", "interview", "job_offer", "rejection"]
+    assert {state: overview["applications"][state] for state in states} == dict.fromkeys(states, 1)
+    assert ask("applications", state=states)["total"] == 4
+    assert ask("applications", group="submitted")["total"] == 4, "the list behind the number"
+    assert ask("applications", state="rejection")["total"] == 1
 
 
 def test_an_application_without_a_recorded_time_says_so(add, agent: Store, ask) -> None:
@@ -689,17 +740,21 @@ def test_no_answer_contains_private_data(home: Path, add, agent: Store, profile,
     view = ask("settings")
     assert {item["name"]: item["state"] for item in view["integrations"]} == {
         "claude": "configured", "telegram": "configured", "gmail": "configured",
-        "job_alerts": "off", "adzuna": "configured",
+        "replies": "off", "job_alerts": "off", "adzuna": "configured",
     }  # fmt: skip
     assert ask("profile")["has_cv"] is True
 
 
 def test_integrations_that_are_half_ready(ask) -> None:
-    ask.env = {"TELEGRAM_BOT_TOKEN": "x", "READ_JOB_ALERTS": "true", "AI_MODE": "quality"}
+    ask.env = {
+        "TELEGRAM_BOT_TOKEN": "x", "READ_JOB_ALERTS": "true", "READ_REPLIES": "true",
+        "AI_MODE": "quality",
+    }  # fmt: skip
     states = {item["name"]: item["state"] for item in ask("settings")["integrations"]}
     assert states == {
         "claude": "unverified", "telegram": "incomplete",
-        "gmail": "not_configured", "job_alerts": "incomplete", "adzuna": "not_configured",
+        "gmail": "not_configured", "replies": "incomplete", "job_alerts": "incomplete",
+        "adzuna": "not_configured",
     }  # fmt: skip
 
 
@@ -742,7 +797,8 @@ def uses(ask) -> dict[str, dict | None]:
 READY = {
     "TELEGRAM_BOT_TOKEN": "x", "TELEGRAM_CHAT_ID": "1", "GMAIL_ADDRESS": "x",
     "GMAIL_APP_PASSWORD": "x", "ADZUNA_APP_ID": "x", "ADZUNA_APP_KEY": "x",
-    "READ_JOB_ALERTS": "true", "AI_MODE": "economy", "ANTHROPIC_API_KEY": "x",
+    "READ_JOB_ALERTS": "true", "READ_REPLIES": "true", "AI_MODE": "economy",
+    "ANTHROPIC_API_KEY": "x",
 }  # fmt: skip
 
 
@@ -765,6 +821,14 @@ def test_recorded_work_shows_that_a_connection_worked(add, agent: Store, ask) ->
     assert uses(ask)["claude"]["worked"] is True, "a request without an answer yet says nothing"
     agent.finish_ai_call(call, "failed")
     assert uses(ask)["claude"]["worked"] is False
+
+
+def test_the_settings_say_whether_the_inbox_could_be_read(agent: Store, ask) -> None:
+    ask.env = READY
+    agent.set_meta(REPLIES_READ_AT, "2026-12-22T10:00:00+00:00")
+    assert uses(ask)["replies"] == {"worked": True, "at": "2026-12-22T10:00:00Z"}
+    agent.set_meta(REPLIES_FAILED_AT, "2026-12-23T10:00:00+00:00")
+    assert uses(ask)["replies"] == {"worked": False, "at": "2026-12-23T10:00:00Z"}
 
 
 @pytest.mark.parametrize(

@@ -167,6 +167,7 @@ class Jobs:
             attempted_at=as_time(row.attempted_at) if was_tried and row.attempted_at else None,
             problem=row.problem if state == "failed" else None,
             is_retry_safe=state == "failed" if was_tried else None,
+            open_reply=row.open_reply,
         )
 
     def application(self, row: JobRow) -> schemas.ApplicationSummary:
@@ -180,6 +181,7 @@ class Jobs:
             channel=_channel(row),
             match=self.match(row),
             changed_at=as_time(row.changed_at) if row.changed_at else None,
+            open_reply=row.open_reply,
         )
 
 
@@ -209,6 +211,8 @@ def overview(
     # The list on Discover comes from the same query, so its length is this number.
     best, _ = store.find_jobs(Page(1, _LIST_LENGTH), only_open_matches=True)
     _, strong = store.find_jobs(Page(1, 1), min_score=jobs.strong, only_open_matches=True)
+    _, submitted = store.find_applications(Page(1, 1), group="submitted")
+    _, open_replies = store.find_applications(Page(1, 1), group="open_reply")
     return schemas.Overview(
         first_name=profile.name.split()[0] if profile and profile.name.strip() else None,
         discovered=_discovered(store, settings.budget_timezone, now),
@@ -219,8 +223,9 @@ def overview(
             draft=states["draft"],
             failed=states["failed"],
             unconfirmed=states["unconfirmed"],
+            replies=open_replies,
         ),
-        applied=states["applied"],
+        applied=submitted,
         applied_last_7_days=store.count_applied_since(week_ago),
         applications=states,
         top_matches=[jobs.summary(row) for row in best],
@@ -434,6 +439,10 @@ def _last_uses(store: ReadOnlyStore) -> dict[schemas.Integration, schemas.Integr
         # A refused recipient still means that Gmail accepted the sign-in.
         worked = mail.detail not in {"login", "connection"}
         uses["gmail"] = schemas.IntegrationUse(worked=worked, at=as_time(mail.at))
+    if inbox := store.last_inbox_result():
+        uses["replies"] = schemas.IntegrationUse(
+            worked=inbox[0], at=datetime.fromisoformat(inbox[1])
+        )
     return uses
 
 
@@ -447,14 +456,13 @@ def settings_view(
     if settings.use_claude:
         # Without a key, the student may still be signed in through the `ant` program.
         claude = "configured" if settings.has_claude_key else "unverified"
-    alerts: schemas.IntegrationState = "off"
-    if settings.read_alerts:
-        alerts = "configured" if gmail == "configured" else "incomplete"
+    inbox: schemas.IntegrationState = "configured" if gmail == "configured" else "incomplete"
     states: dict[schemas.Integration, schemas.IntegrationState] = {
         "claude": claude,
         "telegram": _state_of(settings.telegram_token, settings.telegram_chat_id),
         "gmail": gmail,
-        "job_alerts": alerts,
+        "replies": inbox if settings.read_replies else "off",
+        "job_alerts": inbox if settings.read_alerts else "off",
         "adzuna": _state_of(settings.adzuna_app_id, settings.adzuna_app_key),
     }
 

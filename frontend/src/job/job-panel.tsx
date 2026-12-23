@@ -21,7 +21,7 @@ import { cn } from "@/lib/cn";
 import { useFormat } from "@/lib/format";
 import { SourceName, Unknown } from "./facts";
 import { ScoreMeter } from "./score";
-import { JobStatusLabel } from "./status";
+import { JobStatusIcon, JobStatusLabel } from "./status";
 import { useJobPanel } from "./use-job-panel";
 
 type Verdict = "yes" | "maybe" | "no" | "unknown";
@@ -210,6 +210,17 @@ function Application({ job }: { job: JobDetail }) {
     <Section title={t("job.application")}>
       <JobStatusLabel status={status} className="font-medium" />
       <p className="mt-1 max-w-prose text-sm text-muted">{t(`statusHint.${status}`)}</p>
+      {application?.open_reply && (
+        <p className="mt-3 flex gap-2 rounded-md border px-3 py-2 text-sm">
+          <JobStatusIcon status="answered" className="mt-0.5 size-4" />
+          <span>
+            <span className="block font-medium">{t(`reply.${application.open_reply}`)}</span>
+            <span className="text-muted">
+              {t(application.open_reply === "undelivered" ? "reply.undeliveredHint" : "reply.hint")}
+            </span>
+          </span>
+        </p>
+      )}
       {application && <Attempt application={application} />}
       {application?.channel && (
         <p className="mt-3 text-sm">
@@ -242,7 +253,9 @@ function Application({ job }: { job: JobDetail }) {
       {job.history.length > 0 && !job.is_history_complete && (
         <p className="mt-3 text-sm text-muted">{t("job.historyPartial")}</p>
       )}
-      <p className="mt-4 text-sm text-muted">{t("job.telegramNote")}</p>
+      <p className="mt-4 text-sm text-muted">
+        {t(job.status === "applied" ? "job.trackNote" : "job.telegramNote")}
+      </p>
     </Section>
   );
 }

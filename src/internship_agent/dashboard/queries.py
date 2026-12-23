@@ -6,9 +6,11 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Literal, get_args
 
-from ..models import EventDetail, MailProblem
+from ..models import EventDetail, MailProblem, ReplyKind
 from ..store import (
     HISTORY_SINCE,
+    REPLIES_FAILED_AT,
+    REPLIES_READ_AT,
     SCHEMA_VERSION,
     STILL_LISTED,
     UNCONFIRMED,
@@ -20,7 +22,7 @@ from ..store import (
     to_job,
 )
 from ..text import normalize
-from .schemas import ApplicationState
+from .schemas import ApplicationGroup, ApplicationState
 
 JobSort = Literal["score", "found", "posted", "company"]
 ApplicationSort = Literal["changed", "score", "company"]
@@ -30,7 +32,8 @@ Order = Literal["asc", "desc"]
 _STATE = f"""CASE
     WHEN {UNCONFIRMED} THEN 'unconfirmed'
     WHEN drafts.status = 'sending' THEN 'sending'
-    WHEN jobs.status IN ('applied', 'skipped') THEN jobs.status
+    WHEN jobs.status = 'applied' THEN COALESCE(jobs.stage, 'applied')
+    WHEN jobs.status = 'skipped' THEN 'skipped'
     WHEN jobs.status != 'offered' THEN NULL
     ELSE COALESCE(drafts.status, 'offered') END"""
 _SCORE = "json_extract(jobs.decision, '$.score')"
@@ -45,11 +48,14 @@ _ATTEMPTED_AT = """COALESCE(
     CASE WHEN drafts.status IN ('sending', 'unconfirmed', 'failed') THEN drafts.updated_at END)"""
 _PROBLEM = """(SELECT detail FROM events WHERE job_id = jobs.id AND kind = 'failed'
     ORDER BY id DESC LIMIT 1)"""
+# What the newest answer seems to say, as long as the student has not said what it means.
+_OPEN_REPLY = """(SELECT kind FROM replies WHERE job_id = jobs.id AND status = 'open'
+    ORDER BY received_at DESC LIMIT 1)"""
 _TITLE_AND_COMPANY = """normalize(
     json_extract(jobs.job, '$.title') || ' ' || json_extract(jobs.job, '$.company'))"""
 _FROM = "FROM jobs LEFT JOIN drafts ON drafts.job_id = jobs.id"
 _COLUMNS = f"""jobs.*, {_STATE} AS state, {_FOUND_AT} AS found_at, {_CHANGED_AT} AS changed_at,
-    {_ATTEMPTED_AT} AS attempted_at, {_PROBLEM} AS problem,
+    {_ATTEMPTED_AT} AS attempted_at, {_PROBLEM} AS problem, {_OPEN_REPLY} AS open_reply,
     drafts.job_id IS NOT NULL AS has_draft, drafts.recipient IS NOT NULL AS has_recipient"""
 # Still possible, and recommended: listed, and neither answered nor ruled out.
 _OPEN_MATCH = f"""jobs.status IN ('new', 'offered') 
@@ -77,6 +83,7 @@ class JobRow:
     changed_at: str | None
     attempted_at: str | None
     problem: MailProblem | None
+    open_reply: ReplyKind | None
     has_draft: bool
     has_recipient: bool
 
@@ -162,9 +169,14 @@ class ReadOnlyStore(Store):
         states: Sequence[ApplicationState] = (),
         sort: ApplicationSort = "changed",
         order: Order = "desc",
+        group: ApplicationGroup | None = None,
     ) -> tuple[list[JobRow], int]:
         where, values = _text_filter(text)
         where.append("state IS NOT NULL")
+        if group == "submitted":
+            where.append("jobs.status = 'applied'")
+        elif group == "open_reply":
+            where.append(f"{_OPEN_REPLY} IS NOT NULL")
         if states:
             where.append(f"state IN ({_marks(states)})")
             values += states
@@ -198,7 +210,7 @@ class ReadOnlyStore(Store):
         return [row["source"] for row in rows]
 
     def events_of(self, job_id: int) -> list[EventRow]:
-        return self._events("WHERE events.job_id = ? ORDER BY events.id", (job_id,))
+        return self._events("WHERE events.job_id = ? ORDER BY events.at, events.id", (job_id,))
 
     def recent_events(self, limit: int) -> list[EventRow]:
         """Without 'found', which a search reports once for all its listings."""
@@ -276,6 +288,13 @@ class ReadOnlyStore(Store):
         )
         return events[0] if events else None
 
+    def last_inbox_result(self) -> tuple[bool, str] | None:
+        """Whether the inbox could be read when the agent last looked for answers, and when."""
+        if failed_at := self.get_meta(REPLIES_FAILED_AT):
+            return False, failed_at
+        read_at = self.get_meta(REPLIES_READ_AT)
+        return (True, read_at) if read_at else None
+
     def last_ai_result(self) -> tuple[bool, str] | None:
         """Whether the newest finished request worked, and when it was made."""
         row = self._db.execute(
@@ -306,6 +325,7 @@ def _to_row(row: sqlite3.Row) -> JobRow:
         changed_at=row["changed_at"] or None,
         attempted_at=row["attempted_at"],
         problem=row["problem"],
+        open_reply=row["open_reply"],
         has_draft=bool(row["has_draft"]),
         has_recipient=bool(row["has_recipient"]),
     )

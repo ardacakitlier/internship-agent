@@ -1,5 +1,6 @@
 import email
 import email.policy
+from datetime import UTC, datetime
 from pathlib import Path
 
 import pytest
@@ -508,3 +509,108 @@ def test_status_counts_undecided_listings(world, store, make_job, make_assessmen
     store.save_evaluation(1, make_assessment(), Decision(keep=False, score=40, by_rules=True))
     world.bot.handle(Event(message_id=5, text="/status"))
     assert "Undecided: 1" in world.chat.last
+
+
+# --- After an application ---
+
+
+def applied(world, **changes) -> int:
+    job_id = world.offer(**changes)
+    world.press(f"apply:{job_id}")
+    world.press(f"send:{job_id}")
+    return job_id
+
+
+def test_an_answer_can_be_recognized_by_the_id_of_the_email(world) -> None:
+    applied(world)
+    (message,) = world.mailer.sent
+    (application,) = world.store.sent_applications()
+    assert application.mail_id == message["Message-ID"]
+    assert message["Message-ID"].endswith("@example.com>"), "not the name of this computer"
+
+
+@pytest.mark.parametrize("kind", ["interview", "job_offer", "rejection", "unclear"])
+def test_an_answer_only_asks_the_student(world, kind) -> None:
+    job_id = applied(world, title="Intern <b>", company="A&B")
+    world.bot.report_reply(kind, [world.store.job(job_id)])
+    assert "Intern &lt;b&gt;" in world.chat.last and "A&amp;B" in world.chat.last
+    assert "can be wrong" in world.chat.last
+    assert world.chat.actions() == [
+        f"interview:{job_id}", f"joboffer:{job_id}", f"rejection:{job_id}", f"noted:{job_id}",
+    ]  # fmt: skip
+    assert world.store.job(job_id).stage is None, "a guess changes nothing"
+
+
+@pytest.mark.parametrize(
+    ("button", "stage", "words"),
+    [("interview", "interview", "Interview"), ("joboffer", "job_offer", "Job offer"),
+     ("rejection", "rejection", "Rejection"), ("noted", None, "nothing was changed")],
+)  # fmt: skip
+def test_the_student_says_what_an_answer_means(world, button, stage, words) -> None:
+    job_id = applied(world)
+    world.store.add_reply("key", "interview", datetime.now(UTC), job_id, 1)
+    world.press(f"{button}:{job_id}")
+    assert world.store.job(job_id).stage == stage
+    assert words in world.chat.last
+    states = world.store._db.execute("SELECT status FROM replies").fetchall()
+    assert [row["status"] for row in states] == ["settled"]
+
+
+def test_a_stage_can_be_corrected(world) -> None:
+    job_id = applied(world)
+    world.press(f"rejection:{job_id}")
+    assert world.chat.actions() == [f"track:{job_id}"]
+    world.press(f"track:{job_id}")
+    assert "Rejection" in world.chat.last
+    assert f"waiting:{job_id}" in world.chat.actions()
+    world.press(f"waiting:{job_id}")
+    assert world.store.job(job_id).stage is None
+    assert "Waiting for an answer" in world.chat.last
+
+
+def test_a_confirmation_asks_nothing(world) -> None:
+    job_id = applied(world)
+    world.bot.report_reply("received", [world.store.job(job_id)])
+    assert world.chat.actions() == [f"track:{job_id}"]
+
+
+def test_an_email_that_did_not_arrive_is_no_answer(world) -> None:
+    job_id = applied(world)
+    world.bot.report_reply("undelivered", [world.store.job(job_id)])
+    assert "did not arrive" in world.chat.last and "answer" not in world.chat.last
+    assert world.chat.actions() == [f"noted:{job_id}"]
+
+
+def test_an_answer_that_fits_two_applications_lets_the_student_choose(world) -> None:
+    jobs = [
+        applied(world, title=title, url=f"https://example.com/{title}")
+        for title in ("Backend Intern", "Data Intern")
+    ]
+    world.bot.report_reply("interview", [world.store.job(job) for job in jobs])
+    assert world.chat.actions() == [f"track:{job}" for job in jobs]
+
+
+@pytest.mark.parametrize("command", ["/applications", "/basvurular", "/başvurular"])
+def test_applications_can_be_updated_at_any_time(world, command) -> None:
+    world.bot.handle(Event(1, text=command))
+    assert "no applications yet" in world.chat.last
+    done = applied(world, title="A Intern", url="https://example.com/a")
+    waiting = applied(world, title="B Intern", url="https://example.com/b")
+    world.press(f"rejection:{done}")
+    world.bot.handle(Event(1, text=command))
+    assert world.chat.actions() == [f"track:{waiting}", f"track:{done}"], "open ones first"
+
+
+@pytest.mark.parametrize("button", ["track", "interview", "noted", "waiting"])
+def test_only_an_application_has_a_stage(world, button) -> None:
+    job_id = world.offer()
+    world.press(f"{button}:{job_id}")
+    assert "already handled" in world.chat.last
+    assert world.store.job(job_id).stage is None
+
+
+def test_the_status_says_how_applications_went(world) -> None:
+    applied(world, title="A Intern", url="https://example.com/a")
+    world.press("interview:1")
+    world.bot.handle(Event(1, text="/status"))
+    assert "Applied: 1" in world.chat.last and "Interview: 1" in world.chat.last

@@ -10,21 +10,25 @@ from typing import Literal
 from pydantic import BaseModel, Field
 
 from ..errors import AiProblem
-from ..models import Cefr, EventDetail, MailProblem
+from ..models import Cefr, EventDetail, MailProblem, ReplyKind
 from ..profile import Weekday
 from ..settings import AiMode
 from ..store import EventKind, JobStatus
 
 ApplicationState = Literal[
-    "offered", "draft", "sending", "unconfirmed", "failed", "cancelled", "applied", "skipped"
-]
+    "offered", "draft", "sending", "unconfirmed", "failed", "cancelled", "skipped",
+    # Submitted. 'applied' waits for an answer, and the student recorded the others.
+    "applied", "interview", "job_offer", "rejection",
+]  # fmt: skip
 MatchLevel = Literal["strong", "good", "weak"]
 Assessor = Literal["ai", "rules"]
 Channel = Literal["email", "form"]
 Season = Literal["summer", "term"]
 Period = Literal["day", "month"]
 ActivityKind = Literal["search"] | EventKind
-Integration = Literal["claude", "telegram", "gmail", "job_alerts", "adzuna"]
+# 'open_reply': the company answered, and the student has not said what it means.
+ApplicationGroup = Literal["submitted", "open_reply"]
+Integration = Literal["claude", "telegram", "gmail", "replies", "job_alerts", "adzuna"]
 IntegrationState = Literal["configured", "incomplete", "unverified", "not_configured", "off"]
 
 
@@ -115,7 +119,8 @@ class JobEvent(BaseModel):
     kind: EventKind
     at: datetime
     detail: EventDetail | None = Field(
-        description="Why an email did not leave, or how it is known that it did"
+        description="Why an email did not leave, how it is known that it did, or what an answer "
+        "of the company seems to say"
     )
 
 
@@ -132,6 +137,10 @@ class ApplicationDetail(BaseModel):
     is_retry_safe: bool | None = Field(
         description="True when the email certainly did not leave, false when it may have. "
         "Null when nothing was tried"
+    )
+    open_reply: ReplyKind | None = Field(
+        description="What the company's answer seems to say, by local rules. "
+        "Null once the student has said what it means"
     )
 
 
@@ -163,6 +172,7 @@ class ApplicationSummary(BaseModel):
     channel: Channel | None
     match: Match | None
     changed_at: datetime | None = Field(description="Null when it was not recorded")
+    open_reply: ReplyKind | None = Field(description="An answer the student has not judged yet")
 
 
 class ApplicationPage(BaseModel):
@@ -229,6 +239,7 @@ class Attention(BaseModel):
     draft: int = Field(description="Letters that wait for Send or Cancel")
     failed: int = Field(description="Emails that certainly did not leave")
     unconfirmed: int = Field(description="Emails that may have left")
+    replies: int = Field(description="Applications with an answer the student has not judged yet")
 
 
 class Overview(BaseModel):
@@ -237,7 +248,7 @@ class Overview(BaseModel):
     strong_matches: int
     strong_match_score: int
     attention: Attention
-    applied: int
+    applied: int = Field(description="All submitted applications, whatever the company answered")
     applied_last_7_days: int
     applications: dict[ApplicationState, int]
     top_matches: list[JobSummary]

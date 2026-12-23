@@ -10,6 +10,7 @@ import pytest
 from internship_agent.models import Letter
 from internship_agent.store import SCHEMA_VERSION, Store, StoreError
 from internship_agent.text import normalize
+from tests_support import WITHOUT_VERSION_5, content, lost
 
 # Copied from the first release (commit 5135174). Do not update it.
 VERSION_0 = """
@@ -169,15 +170,17 @@ def test_an_old_preview_needs_a_new_one(old_database: Path) -> None:
     assert store.claim_draft(10, 77, "any") == "changed"
 
 
-def test_a_phase_1_database_only_gains_the_ai_tables(tmp_path: Path, make_job) -> None:
+def test_a_phase_1_database_only_gains_tables_and_columns(tmp_path: Path, make_job) -> None:
     path = tmp_path / "agent.db"
     store = Store(path)
     store.add_job(make_job())
     store.set_status(1, "offered")
     store.close()
     db = sqlite3.connect(path)
+    db.executescript(WITHOUT_VERSION_5)
     db.executescript("DROP TABLE ai_calls; DROP TABLE ai_answers; PRAGMA user_version = 1")
     before = list(db.iterdump())
+    rows = content(db)
     db.close()
 
     store = Store(path)
@@ -186,11 +189,32 @@ def test_a_phase_1_database_only_gains_the_ai_tables(tmp_path: Path, make_job) -
     store.close()
     db = sqlite3.connect(path)
     assert db.execute("PRAGMA user_version").fetchone() == (SCHEMA_VERSION,)
-    assert set(before) <= set(db.iterdump())
+    assert lost(rows, content(db)) == []
     db.close()
     backup = sqlite3.connect(tmp_path / "agent.db.v1.bak")
     assert list(backup.iterdump()) == before
     backup.close()
+
+
+def test_a_version_4_database_keeps_its_applications(tmp_path: Path, make_job) -> None:
+    path = tmp_path / "agent.db"
+    store = Store(path)
+    store.add_job(make_job())
+    store.set_status(1, "offered")
+    store.save_draft(1, "jobs@example.com", Letter(subject="S", body="B"), "hash")
+    store.mark_applied(1, "sent")
+    store.close()
+    db = sqlite3.connect(path)
+    db.executescript(f"{WITHOUT_VERSION_5} PRAGMA user_version = 4")
+    db.close()
+
+    store = Store(path)
+    assert (store.job(1).status, store.job(1).stage) == ("applied", None)
+    (sent,) = store.sent_applications()
+    assert (sent.job_id, sent.recipient, sent.mail_id) == (1, "jobs@example.com", None)
+    assert store.set_stage(1, "interview", 1)
+    store.close()
+    assert (tmp_path / "agent.db.v4.bak").exists()
 
 
 def test_two_commands_can_update_the_database_at_once(old_database: Path) -> None:

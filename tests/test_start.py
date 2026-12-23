@@ -51,7 +51,8 @@ class PretendTelegram:
     def _press(self, body: dict, message_id: int) -> None:
         rows = body.get("reply_markup", {}).get("inline_keyboard", [])
         actions = [b["callback_data"] for row in rows for b in row if "callback_data" in b]
-        if actions:
+        # "Change" leads back to the question before it, for ever.
+        if actions and not actions[0].startswith("track:"):
             self.updates += 1
             self.pressed.append(actions[0])
             message = {"message_id": message_id, "chat": {"id": 42}}

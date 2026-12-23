@@ -95,19 +95,25 @@
     "sending": "Gönderiliyor",
     "failed": "Gönderilemedi",
     "cancelled": "Vazgeçildi",
-    "unconfirmed": "Gönderim belirsiz"
+    "unconfirmed": "Gönderim belirsiz",
+    "interview": "Görüşme",
+    "job_offer": "İş teklifi",
+    "rejection": "Ret"
   },
   "statusHint": {
     "new": "Bulundu ama önerilmedi: boş yer bekliyor ya da kurallar karar veremiyor.",
     "rejected": "İlandaki bir şey profiline uymuyor.",
     "offered": "Telegram'dan sana gönderildi. Yanıtını bekliyor.",
     "skipped": "Geç düğmesine bastın.",
-    "applied": "Mail gönderildi ya da siteden kendin başvurdun.",
+    "applied": "Mail gönderildi ya da siteden kendin başvurdun. Henüz bir sonuç kaydetmedin.",
     "draft": "Mektup hazır. Telegram'da Gönder'e basana kadar hiçbir şey gitmez.",
     "sending": "Mail Gmail'e iletiliyor. Bu birkaç saniye sürer.",
     "failed": "Mail gitmedi.",
     "cancelled": "Mektuptan vazgeçtin. Öneri hâlâ açık.",
-    "unconfirmed": "Mail gitmiş olabilir ama Gmail bunu doğrulamadı. Kendiliğinden asla yeniden gönderilmez."
+    "unconfirmed": "Mail gitmiş olabilir ama Gmail bunu doğrulamadı. Kendiliğinden asla yeniden gönderilmez.",
+    "interview": "Görüşme ya da test daveti aldığını kaydettin.",
+    "job_offer": "İş teklifi aldığını kaydettin. Tebrikler!",
+    "rejection": "Ret cevabı aldığını kaydettin."
   },
   "match": {
     "label": "Uygunluk",
@@ -177,7 +183,10 @@
     "draftHint": "Gönder ya da vazgeç",
     "offered_one": "{{count, number}} karar bekleyen öneri",
     "offered_other": "{{count, number}} karar bekleyen öneri",
-    "offeredHint": "Başvur ya da geç"
+    "offeredHint": "Başvur ya da geç",
+    "replies_one": "{{count, number}} okunacak cevap",
+    "replies_other": "{{count, number}} okunacak cevap",
+    "repliesHint": "Gmail'de oku, sonra ne dediğini işaretle"
   },
   "activity": {
     "search": "Arama bitti: {{found, number}} bulundu, {{offered, number}} önerildi",
@@ -191,7 +200,12 @@
     "manual": "Siteden başvuruldu olarak işaretlendi",
     "sending": "Gönderim başladı",
     "tested": "Deneme modunda dosyaya kaydedildi, gönderilmedi",
-    "unconfirmed": "Gönderim doğrulanamadı"
+    "unconfirmed": "Gönderim doğrulanamadı",
+    "answered": "Cevap geldi",
+    "interview": "Görüşme kaydettin",
+    "job_offer": "İş teklifi kaydettin",
+    "rejection": "Ret kaydettin",
+    "waiting": "Yeniden cevap bekleniyor olarak işaretledin"
   },
   "detail": {
     "login": "Gmail girişi reddetti",
@@ -200,7 +214,13 @@
     "connection": "Gmail'e ulaşılamadı",
     "file": "Bu bilgisayardaki bir dosya okunamadı veya kaydedilemedi",
     "not_in_sent": "Gmail'de Gönderilenler'de bulamadın",
-    "in_sent": "Gmail'de Gönderilenler'de buldun"
+    "in_sent": "Gmail'de Gönderilenler'de buldun",
+    "received": "Başvurunun ulaştığını doğruluyor gibi",
+    "interview": "Görüşme ya da test daveti gibi",
+    "job_offer": "İş teklifi gibi",
+    "rejection": "Ret gibi",
+    "unclear": "Kurallar ne dediğini anlayamadı",
+    "undelivered": "Bir posta sunucusu ulaşmadığını ya da henüz ulaşmadığını yazdı"
   },
   "nextStep": {
     "login": ".env dosyandaki GMAIL_ADDRESS ve GMAIL_APP_PASSWORD değerlerini kontrol edip programı yeniden başlat. Sonra Telegram'da yeniden Gönder'e bas.",
@@ -324,7 +344,8 @@
     "retrySafe": "Güvenli, çünkü mail gitmedi",
     "retryUnsafe": "Henüz güvenli değil, çünkü mail gitmiş olabilir",
     "nextStep": "Ne yapmalı",
-    "historyPartial": "Daha önceki adımlar eksik, çünkü o zaman kaydedilmiyordu."
+    "historyPartial": "Daha önceki adımlar eksik, çünkü o zaman kaydedilmiyordu.",
+    "trackNote": "Sonucu Telegram'da /basvurular ile kaydet. InternOS yalnızca okur, hiçbir şeyi değiştiremez."
   },
   "channel": {
     "email": "E-posta",
@@ -343,13 +364,20 @@
     "position": "Pozisyon",
     "channel": "Kanal",
     "changed": "Son değişiklik",
-    "note": "Sana önerilen her ilan burada takip edilir. Yalnızca “Başvuruldu” olanlara başvuru yapıldı. Mektuplar, alıcılar ve Gönder düğmesi Telegram'da kalır.",
+    "note": "Sana önerilen her ilan burada takip edilir. Başvurusu yapılanlar “Başvuruldu”, “Görüşme”, “İş teklifi” ve “Ret” durumundakilerdir. Mektuplar, alıcılar ve Gönder düğmesi Telegram'da kalır.",
     "empty": "Henüz başvuru yok",
     "emptyHint": "Program sana bir ilan önerince burada görünür.",
     "noMatch": "Bu filtrelere uyan başvuru yok",
     "noMatchHint": "Başka bir durum seç ya da aramayı temizle.",
     "submitted_one": "Yapılan {{count, number}} başvuru",
-    "submitted_other": "Yapılan {{count, number}} başvuru"
+    "submitted_other": "Yapılan {{count, number}} başvuru",
+    "openReply": "Okunacak cevap",
+    "group": {
+      "submitted": "Yapılan başvurular",
+      "submittedRemove": "Yapılan başvurular: bu filtreyi kaldır",
+      "open_reply": "Okunacak cevabı olanlar",
+      "open_replyRemove": "Okunacak cevabı olanlar: bu filtreyi kaldır"
+    }
   },
   "usage": {
     "mode": "Mod",
@@ -449,7 +477,8 @@
       "telegram": "Telegram botu",
       "gmail": "Gmail",
       "job_alerts": "İlan bildirim mailleri",
-      "adzuna": "Adzuna"
+      "adzuna": "Adzuna",
+      "replies": "Gmail'deki cevaplar"
     },
     "state": {
       "configured": "Girilmiş, denenmemiş",
@@ -475,5 +504,15 @@
     "title": "Sayfa bulunamadı",
     "hint": "Bu adreste bir şey yok.",
     "back": "Genel bakışa git"
+  },
+  "reply": {
+    "received": "Şirket cevap verdi. Başvurunun ulaştığını doğruluyor gibi görünüyor.",
+    "interview": "Şirket cevap verdi. Görüşme ya da test daveti gibi görünüyor.",
+    "job_offer": "Şirket cevap verdi. İş teklifi gibi görünüyor.",
+    "rejection": "Şirket cevap verdi. Ret gibi görünüyor.",
+    "unclear": "Şirket cevap verdi. Kurallar ne dediğini anlayamadı.",
+    "hint": "Bu tahmini bilgisayarındaki kurallar yaptı. Maili Gmail'de oku, sonra Telegram'da doğru olanı seç.",
+    "undelivered": "Bir posta sunucusu mailinin ulaşmadığını ya da henüz ulaşmadığını yazdı.",
+    "undeliveredHint": "Nedenini Gmail'de oku. Adres yanlışsa asıl ilandan kendin başvur."
   }
 }

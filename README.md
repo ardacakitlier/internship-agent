@@ -5,7 +5,8 @@
 InternOS looks for internships in Warsaw every morning, drops the ones that do not fit your
 timetable or commute, and sends you the rest on Telegram. If you press **Apply**, it writes the
 email, shows you exactly what will be sent, and sends it only after you press **Send**. A dashboard
-on your own computer shows what was found, why it fits, and what happened to every application.
+on your own computer shows what was found, why it fits, and what happened to every application. If
+you want, it also notices when a company answers.
 
 It is made for students, who have to fit an internship around classes: hours per week, required
 Polish and the trip from the university matter as much as the job itself.
@@ -73,7 +74,7 @@ the address.
 |---|---|
 | Overview | what waits for your answer, what was found, the best matches, opportunities by state, the last search and the schedule |
 | Discover | every listing, with search, filters, sorting and pages |
-| Applications | every listing that was offered to you: draft, sending, delivery unconfirmed, failed, applied, cancelled or skipped, each with its history |
+| Applications | every listing that was suggested to you, from the draft to the interview, job offer or rejection, each with its history |
 | AI usage | what is left today and this month, tokens, cached answers, estimated cost, daily charts |
 | Profile | your week with its free and counted hours, skills, languages and commute limit |
 | Settings | theme and language, a read-only view of the configuration, and when each service last worked |
@@ -93,8 +94,8 @@ is neither answered nor being sent. "Strong matches" counts those that reach the
 exactly that list. Everything else stays in Discover and Applications.
 
 **Needs your attention** counts what only you can settle: emails whose delivery is unconfirmed,
-emails that failed, letters to approve and offers to decide on. Every number opens its list. The
-answer itself is given in Telegram.
+answers of companies to read, emails that failed, letters to approve and suggestions to decide on.
+Every number opens its list. The answer itself is given in Telegram.
 
 **It only looks.** The dashboard has no button that searches, sends, or asks the AI. Applying stays
 in Telegram, with the preview and the approval described below. Opening or refreshing a page costs
@@ -111,7 +112,7 @@ the agent's own records prove, such as "Worked 10 hours ago", and otherwise "Fil
 flowchart LR
     subgraph agent [internship-agent start]
         P[Search and decisions] --> W[(private/agent.db)]
-        T[Telegram: approve and send] --> W
+        T[Telegram: approve, send, track] --> W
     end
     subgraph dashboard [internship-agent dashboard]
         W -->|read-only connection| V[Views: what may be shown]
@@ -174,6 +175,8 @@ flowchart LR
     F --> G[Telegram: Apply or Skip]
     G --> H[Exact email preview]
     H -->|Send pressed| I[Gmail]
+    I -->|off by default| J[Rules notice an answer]
+    J --> K[Telegram: you say what it means]
 ```
 
 **Sources.** Public job APIs of 20 companies with Warsaw offices (Greenhouse, Ashby, Lever,
@@ -200,6 +203,32 @@ service.
 to eight. For one listing, the trip from university to the office is taken off as well, so it can
 show fewer hours than your profile. Then it names both: "The commute leaves 24 of your 25 free
 hours".
+
+## After you applied
+
+`/applications` on Telegram lists what you applied to. One press records an interview, a job offer or
+a rejection, and another press corrects it. The dashboard shows the stage and the whole history.
+
+![Submitted applications: applied with an answer to read, interview, job offer and rejection](docs/screenshots/applications.png)
+
+With `READ_REPLIES=true` in `.env`, `start` also looks for answers in your Gmail inbox, every half
+hour and only while an application is open. It then names the application on Telegram, says what the
+email looks like, and asks you to read it in Gmail and press what is true.
+
+- **It finds an answer** by the id of the email it answers, by the sender's address or company, or by
+  the company's name in the sender or subject. Only then is the text of an email downloaded, at most
+  its first 500 kB.
+- **It guesses the meaning** with rules in [`replies.py`](src/internship_agent/replies.py) that know
+  English and Polish. They leave out quoted text and sentences about what may happen, such as "if
+  your profile matches, we will invite you".
+- **It never decides.** A guess changes no stage, because a missed interview costs more than one
+  press. When a mail fits two applications, it asks which one is meant. Later emails about an
+  interview that you have recorded are announced, but ask nothing.
+- **It keeps nothing of the email.** The inbox is opened read-only. The text goes to no AI and no
+  other service, and not to Telegram either. The database keeps the time, the guess and a
+  fingerprint of the email's id. Errors are described in fixed words, never in the server's.
+- **It rather tells you twice than never.** An answer counts as reported only when Telegram has
+  accepted the message, and a scan that Gmail refused is repeated from the same day.
 
 ## Safety
 
@@ -238,7 +267,7 @@ time, the search runs when you start it again.
 |---|---|---|
 | [Telegram bot](https://core.telegram.org/bots#how-do-i-create-a-bot) | `start` | free |
 | [Adzuna API](https://developer.adzuna.com/) | more listings | free key |
-| [Gmail app password](https://myaccount.google.com/apppasswords) | sending, job alerts | free, needs 2-Step Verification |
+| [Gmail app password](https://myaccount.google.com/apppasswords) | sending, job alerts, noticing answers | free, needs 2-Step Verification |
 | Claude API | better reading and letters | paid, [prices](https://claude.com/pricing#api) |
 
 The Claude API is optional. Without it, everything above works in free mode.
@@ -336,7 +365,7 @@ runaway answer can cost. If an answer is cut off, the program says so and names 
 - `USE_CLAUDE=true` without `AI_MODE` now means `economy`. `USE_CLAUDE=false`, or nothing, means
   `free`. A key alone never starts paid requests. When both are set, `AI_MODE` counts.
 - `agent.db` is brought up to date when a command first opens it. The old file is kept next to it,
-  for example as `agent.db.v3.bak`, with the number of the version it came from. Offers, drafts and
+  for example as `agent.db.v4.bak`, with the number of the version it came from. Offers, drafts and
   applications stay as they are.
 - Listings that rules rejected in the past stay rejected, unless the company edits them.
 - Good listings that were still waiting to be offered are read once more, within your limits, because
@@ -361,8 +390,10 @@ These are synthetic requests, not measured savings: no real API usage was measur
 ## Limits
 
 - The dashboard is for one person on one computer. It has no accounts.
-- It shows the states that the program knows. It cannot know about interviews, rejections or offers,
-  because the answers of companies arrive in your mailbox.
+- An answer is noticed only in the inbox of the Gmail address that sends your applications. An email
+  in Spam, a call, or a message on a company's site is not. Record those with `/applications`.
+- The rules can misread an answer or miss one, and an answer in a language other than English and
+  Polish is only reported, not understood. They were tested on made-up emails, not on real ones.
 - The reasons for and against a listing are shown as they were written during the search, in the
   language of your Telegram messages. Listings stay in their own language.
 - The pages are built once after the installation, and again after an update.
@@ -413,7 +444,8 @@ After a change to the API, run `python -m internship_agent.dashboard.contract` a
 | `transit.py` | timetable and travel times |
 | `pipeline.py` | one search, from sources to offers |
 | `bot.py`, `telegram.py` | the conversation |
-| `store.py` | SQLite: what was seen, offered and sent, and every AI request |
+| `inbox.py`, `replies.py` | reading the inbox, and what an answer seems to mean |
+| `store.py` | SQLite: what was seen, offered, sent and answered, and every AI request |
 | `dashboard/api.py`, `security.py`, `server.py` | addresses, protection and the local server |
 | `dashboard/queries.py`, `views.py`, `schemas.py` | reading SQLite, choosing what may be shown, and its shape |
 | `dashboard/demo.py` | the made-up student and a month of history |

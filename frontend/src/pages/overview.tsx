@@ -18,7 +18,7 @@ import { useFormat } from "@/lib/format";
 import { APPLICATION_STATES } from "./application-states";
 import { Attention } from "./attention";
 
-const ACTIVITY_ICONS: Record<Exclude<Activity["kind"], "search">, AnyStatus> = {
+const ACTIVITY_ICONS: Record<Exclude<Activity["kind"], "search">, AnyStatus | "answered"> = {
   found: "new",
   offered: "offered",
   skipped: "skipped",
@@ -30,6 +30,11 @@ const ACTIVITY_ICONS: Record<Exclude<Activity["kind"], "search">, AnyStatus> = {
   unconfirmed: "unconfirmed",
   sent: "applied",
   manual: "applied",
+  answered: "answered",
+  interview: "interview",
+  job_offer: "job_offer",
+  rejection: "rejection",
+  waiting: "applied",
 };
 
 /** The API decides what is an open match, here and on the page behind this address. */
@@ -124,7 +129,7 @@ function Figures({ data }: { data: Data }) {
         hint={t("overview.strongHint", { score: data.strong_match_score })}
       />
       <Figure
-        to="/applications?state=applied"
+        to="/applications?group=submitted"
         name={t("overview.applied")}
         value={format.number(data.applied)}
         hint={t("overview.appliedWeek", { count: data.applied_last_7_days })}

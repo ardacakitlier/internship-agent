@@ -3,7 +3,9 @@
 import html
 import re
 import tempfile
-from collections.abc import Sequence
+from collections.abc import Iterator, Sequence
+from datetime import UTC, date, datetime
+from email.message import EmailMessage
 from pathlib import Path
 
 from .assistant import RuleAssistant
@@ -12,6 +14,7 @@ from .mailer import FileMailer
 from .models import Job
 from .pipeline import search
 from .profile import Profile
+from .replies import find_replies
 from .sources import JobFilter
 from .store import Store
 from .telegram import Event, Keyboard
@@ -110,6 +113,42 @@ class DemoSource:
         return [job for job in DEMO_JOBS if wanted(job)]
 
 
+class DemoInbox:
+    """Holds one answer to the email with this id."""
+
+    def __init__(self, mail_id: str) -> None:
+        message = EmailMessage()
+        message["From"] = "Made-up Maps <jobs@example.com>"
+        message["Subject"] = "Re: Backend Internship (Python)"
+        message["In-Reply-To"] = mail_id
+        message.set_content("Hello Alex,\n\nwe would like to invite you to a short video call.")
+        self._mail = bytes(message)
+
+    def find(self, since: date) -> list[str]:
+        return ["1"]
+
+    def headers(self, numbers: Sequence[str]) -> Iterator[tuple[str, bytes]]:
+        for number in numbers:
+            yield number, self._mail
+
+    def message(self, number: str) -> bytes:
+        return self._mail
+
+
+def show_answer(store: Store, bot: Bot) -> None:
+    """The same rules read this email that read the real inbox."""
+    (application,) = store.sent_applications()
+    now = datetime.now(UTC)
+    inbox = DemoInbox(application.mail_id or "")
+    for reply in find_replies(
+        inbox, [application], now.date(), DEMO_PROFILE.email, store.knows_reply, now
+    ):
+        stored = store.job(application.job_id)
+        assert stored is not None
+        question = bot.report_reply(reply.kind, [stored])
+        store.add_reply(reply.key, reply.kind, reply.received_at, stored.id, question)
+
+
 def print_not_offered(store: Store) -> None:
     """With the reasons, so that nothing disappears without an explanation."""
     undecided = [job for job in store.jobs("new") if job.decision and not job.decision.keep]
@@ -156,4 +195,8 @@ def run_demo() -> None:
         draft = store.draft(first.id)
         assert draft is not None and draft.message_id is not None
         bot.handle(Event(message_id=draft.message_id, action=f"send:{first.id}"))
+        print("\n=== 4. If it had been sent: an answer arrives, the student presses Interview ===")
+        store.mark_applied(first.id, "sent")
+        show_answer(store, bot)
+        bot.handle(Event(message_id=0, action=f"interview:{first.id}"))
         store.close()

@@ -1,5 +1,6 @@
 import { screen, waitFor, within } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
+import type { ApplicationDetail } from "@/api/client";
 import { PAGES } from "@/layout/navigation";
 import { language } from "@/lib/preferences";
 import { openApp } from "./app";
@@ -102,18 +103,35 @@ describe("overview", () => {
   });
 
   it("says exactly what waits for the student, and where to find it", async () => {
-    const attention = { offered: 7, draft: 1, failed: 0, unconfirmed: 1 };
+    const attention = { offered: 7, draft: 1, failed: 0, unconfirmed: 1, replies: 2 };
     const app = openApp("/", { overview: { ...overview, attention } });
     const panel = within(await screen.findByRole("region", { name: "Needs your attention" }));
     const links = panel.getAllByRole("link");
     expect(links.map((link) => link.textContent)).toEqual([
       "1 unconfirmed deliveryLook in Sent in Gmail first",
+      "2 answers to readRead it in Gmail, then say what it means",
       "1 letter to approveSend it or cancel it",
-      "7 offers to decide onApply or skip",
+      "7 suggestions to decide onApply or skip",
     ]);
     await app.user.click(links[0] as HTMLElement);
     await screen.findByRole("table");
     expect(app.lastQuery("applications")?.getAll("state")).toEqual(["unconfirmed"]);
+  });
+
+  it("opens the applications with an answer to read, and can leave that list", async () => {
+    const page = {
+      ...applications,
+      items: [{ ...applications.items[0], open_reply: "interview" }],
+    };
+    const app = openApp("/", { applications: page });
+    await app.user.click(await screen.findByRole("link", { name: /^1 answer to read/ }));
+    const row = await screen.findByRole("row", { name: /Python Intern/ });
+    expect(within(row).getByText("Answer to read")).toBeInTheDocument();
+    expect(app.lastQuery("applications")?.get("group")).toBe("open_reply");
+    await app.user.click(screen.getByRole("button", { name: /^With an answer to read/ }));
+    await waitFor(() => {
+      expect(app.lastQuery("applications")?.has("group")).toBe(false);
+    });
   });
 
   it("invites to start when there is nothing yet, without made-up numbers", async () => {
@@ -241,11 +259,11 @@ describe("discover", () => {
     await screen.findByRole("table");
     screen.getByRole("button", { name: /^Status/ }).focus();
     await app.user.keyboard("{Enter}");
-    await app.user.click(await screen.findByRole("menuitemcheckbox", { name: /Offered/ }));
+    await app.user.click(await screen.findByRole("menuitemcheckbox", { name: /Suggested/ }));
     await waitFor(() => {
       expect(app.lastQuery("jobs")?.get("status")).toBe("offered");
     });
-    expect(screen.getByRole("menuitemcheckbox", { name: /Offered/ })).toBeChecked();
+    expect(screen.getByRole("menuitemcheckbox", { name: /Suggested/ })).toBeChecked();
   });
 
   it("moves between pages", async () => {
@@ -420,12 +438,53 @@ describe("applications", () => {
     expect(within(row).getByText("Not recorded")).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "All 3" })).toHaveAttribute("aria-pressed", "true");
     expect(screen.getByText("1 tracked opportunity")).toBeInTheDocument();
-    await app.user.click(screen.getByRole("button", { name: "Offered 2" }));
+    await app.user.click(screen.getByRole("button", { name: "Suggested 2" }));
     await waitFor(() => {
       expect(app.lastQuery("applications")?.getAll("state")).toEqual(["offered"]);
     });
-    await app.user.click(screen.getByRole("button", { name: "Applied 1" }));
+    expect(screen.queryByRole("button", { name: /^Rejection/ })).not.toBeInTheDocument();
+  });
+
+  it("keeps a chosen state without applications, so that it can be left again", async () => {
+    openApp("/applications?state=rejection");
+    expect(await screen.findByRole("button", { name: "Rejection 0" })).toHaveAttribute(
+      "aria-pressed",
+      "true",
+    );
+  });
+
+  it("calls only submitted applications submitted", async () => {
+    const app = openApp("/applications?group=submitted");
     expect(await screen.findByText("1 submitted application")).toBeInTheDocument();
+    expect(app.lastQuery("applications")?.get("group")).toBe("submitted");
+    expect(screen.getByRole("button", { name: "All 3" })).toHaveAttribute("aria-pressed", "false");
+    await app.user.click(screen.getByRole("button", { name: "Suggested 2" }));
+    expect(await screen.findByText("1 tracked opportunity")).toBeInTheDocument();
+    expect(app.lastQuery("applications")?.has("group")).toBe(false);
+  });
+
+  it("calls an answer a guess until the student has read it", async () => {
+    openApp("/applications?job=1", {
+      "jobs/1": {
+        ...jobDetail,
+        status: "applied",
+        application: "applied",
+        application_detail: {
+          ...(jobDetail.application_detail as ApplicationDetail),
+          state: "applied",
+          open_reply: "rejection",
+        },
+        history: [{ kind: "answered", at: "2026-12-21T09:00:00Z", detail: "rejection" }],
+      },
+    });
+    const panel = within(await screen.findByRole("dialog", { name: /Python Intern/ }));
+    expect(panel.getByText(/It seems to be a rejection/)).toBeInTheDocument();
+    expect(panel.getByText(/Rules on your computer guessed this/)).toBeInTheDocument();
+    expect(panel.getByText("An answer arrived")).toBeInTheDocument();
+    expect(panel.getByText("Seems to be a rejection")).toBeInTheDocument();
+    expect(panel.getByText(/with \/applications/)).toBeInTheDocument();
+    expect(panel.getAllByText("Applied").length).toBeGreaterThan(0);
+    expect(panel.queryByText("Rejection")).not.toBeInTheDocument();
   });
 
   it("keeps the match score on a narrow screen", async () => {

@@ -110,16 +110,86 @@ _TEXTS: dict[str, tuple[str, str]] = {
     ),
     "help": (
         "Merhaba! Her gün {run_at} gibi staj ararım.\n/ara: şimdi ara\n/durum: sayılar\n"
-        "/kullanim: yapay zekâ kullanımı",
+        "/basvurular: başvurularının sonucu\n/kullanim: yapay zekâ kullanımı",
         "Hi! I look for internships every day around {run_at}.\n"
-        "/search: search now\n/status: numbers\n/usage: AI usage",
+        "/search: search now\n/status: numbers\n/applications: how your applications went\n"
+        "/usage: AI usage",
     ),
     "status": (
-        "Bekleyen: {offered}\nBaşvurulan: {applied}\nGeçilen: {skipped}\nElenen: {rejected}\n"
-        "Kararsız: {undecided}",
-        "Waiting: {offered}\nApplied: {applied}\nSkipped: {skipped}\nFiltered out: {rejected}\n"
-        "Undecided: {undecided}",
+        "Bekleyen: {offered}\nBaşvurulan: {applied}\n  Görüşme: {interviews}\n"
+        "  İş teklifi: {job_offers}\n  Ret: {rejections}\nGeçilen: {skipped}\n"
+        "Elenen: {rejected}\nKararsız: {undecided}",
+        "Waiting: {offered}\nApplied: {applied}\n  Interview: {interviews}\n"
+        "  Job offer: {job_offers}\n  Rejection: {rejections}\nSkipped: {skipped}\n"
+        "Filtered out: {rejected}\nUndecided: {undecided}",
     ),
+    # What happens after an application
+    "reply": (
+        "📬 <b>{title}</b>, {company}: cevap geldi.\n{guess}\n"
+        "Bu tahmini bilgisayarındaki kurallar yaptı, yanılabilir. Maili Gmail'de oku, sonra "
+        "doğru olanı seç:",
+        "📬 <b>{title}</b>, {company}: an answer arrived.\n{guess}\n"
+        "Rules on your computer guessed this, and they can be wrong. Read the email in Gmail, "
+        "then press what is true:",
+    ),
+    "reply_interview": (
+        "Görüşme ya da test daveti gibi görünüyor.",
+        "It looks like an invitation to an interview or a test.",
+    ),
+    "reply_job_offer": ("İş teklifi gibi görünüyor.", "It looks like a job offer."),
+    "reply_rejection": ("Ret gibi görünüyor.", "It looks like a rejection."),
+    "reply_unclear": ("Ne dediğini anlayamadım.", "I could not tell what it says."),
+    "reply_received": (
+        "📬 <b>{title}</b>, {company}: başvurunun ulaştığını yazmışlar gibi görünüyor. "
+        "Mailde başka bir şey yazıyorsa düğmeye bas:",
+        "📬 <b>{title}</b>, {company}: it looks like they confirm that your application arrived. "
+        "If the email says something else, press the button:",
+    ),
+    "reply_more": (
+        "📬 <b>{title}</b>, {company}: yeni bir mail var. Gmail'de oku. Durum aynı kaldı: {stage}",
+        "📬 <b>{title}</b>, {company}: another email arrived. Read it in Gmail. "
+        "The stage stays: {stage}",
+    ),
+    "reply_undelivered": (
+        "⚠️ <b>{title}</b>, {company}: bir posta sunucusu mailinin ulaşmadığını ya da henüz "
+        "ulaşmadığını yazdı. Nedenini Gmail'de oku. Adres yanlışsa asıl ilandan kendin başvur.",
+        "⚠️ <b>{title}</b>, {company}: a mail server says that your email did not arrive, or not "
+        "yet. Read why in Gmail. If the address is wrong, apply on the original listing.",
+    ),
+    "reply_which": (
+        "📬 {company} cevap yazdı, ama hangi başvurun için olduğunu anlayamadım. "
+        "Maili Gmail'de oku, sonra başvuruyu seç:",
+        "📬 {company} answered, but I could not tell which application it is about. "
+        "Read the email in Gmail, then choose the application:",
+    ),
+    "replies_failed": (
+        "⚠️ Başvurularına gelen cevaplara bakamadım: {error}\nDenemeye devam ederim.",
+        "⚠️ I could not look for answers to your applications: {error}\nI will keep trying.",
+    ),
+    "inbox_login": (
+        "Gmail girişi reddetti. .env dosyandaki GMAIL_ADDRESS ve GMAIL_APP_PASSWORD "
+        "değerlerini kontrol et.",
+        "Gmail refused the sign-in. Check GMAIL_ADDRESS and GMAIL_APP_PASSWORD in your .env file.",
+    ),
+    "inbox_connection": ("Gmail'e ulaşılamadı.", "Gmail could not be reached."),
+    "inbox_answer": ("Gmail beklenmeyen bir yanıt verdi.", "Gmail gave an unexpected answer."),
+    "track_list": (
+        "Hangi başvurunun sonucunu kaydedelim?",
+        "Which application do you want to update?",
+    ),
+    "track_none": ("Henüz yapılmış başvurun yok.", "You have no applications yet."),
+    "track_one": (
+        "<b>{title}</b>, {company}\nŞu an: {stage}\nNe oldu?",
+        "<b>{title}</b>, {company}\nNow: {stage}\nWhat happened?",
+    ),
+    "stage_waiting": ("⏳ Cevap bekleniyor", "⏳ Waiting for an answer"),
+    "stage_interview": ("🗓 Görüşme", "🗓 Interview"),
+    "stage_job_offer": ("🎉 İş teklifi", "🎉 Job offer"),
+    "stage_rejection": ("✖️ Ret", "✖️ Rejection"),
+    "stage_saved": ("Kaydettim. <b>{title}</b>: {stage}", "Saved. <b>{title}</b>: {stage}"),
+    "stage_change": ("Değiştir", "Change"),
+    "nothing_new": ("Bir şey değişmedi", "Nothing changed"),
+    "noted": ("Tamam, durum aynı kaldı.", "All right, nothing was changed."),
     # AI usage
     "budget_day": (
         "günlük yapay zekâ sınırı doldu, gece yarısı sıfırlanır",

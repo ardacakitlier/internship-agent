@@ -20,6 +20,7 @@ from internship_agent.dashboard.api import create_app
 from internship_agent.dashboard.demo import demo_home
 from internship_agent.dashboard.demo_data import LISTINGS
 from internship_agent.store import Store
+from tests_support import WITHOUT_VERSION_5
 
 SRC = Path(__file__).parents[1] / "src"
 
@@ -245,6 +246,7 @@ def test_an_older_database_is_updated_before_the_first_visit(
     settings.private.mkdir()
     store = Store(settings.database)
     store.add_job(make_job())
+    store._db.executescript(WITHOUT_VERSION_5)
     store._db.executescript("DROP TABLE events; DROP TABLE searches; PRAGMA user_version = 2")
     store.close()
     totals: list[int] = []

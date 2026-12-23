@@ -10,6 +10,7 @@ from internship_agent.pipeline import SearchResult, collect
 from internship_agent.sources import SourceError
 from internship_agent.sources.career_boards import PartialResult
 from internship_agent.store import HISTORY_SINCE, SCHEMA_VERSION, Store
+from tests_support import WITHOUT_VERSION_5, content, lost
 
 LETTER = Letter(subject="Hello", body="Text")
 
@@ -88,8 +89,9 @@ def test_a_phase_2_database_gets_no_invented_history(tmp_path: Path, make_job) -
     store.reserve_ai_call("assessment", "m", "2026-12-01T10:00:00", ("", ""), _limits())
     store.close()
     db = sqlite3.connect(path)
+    db.executescript(WITHOUT_VERSION_5)
     db.executescript("DROP TABLE events; DROP TABLE searches; PRAGMA user_version = 2")
-    before = list(db.iterdump())
+    before, rows = list(db.iterdump()), content(db)
     db.close()
 
     store = Store(path)
@@ -101,7 +103,7 @@ def test_a_phase_2_database_gets_no_invented_history(tmp_path: Path, make_job) -
     store.close()
     db = sqlite3.connect(path)
     assert db.execute("PRAGMA user_version").fetchone() == (SCHEMA_VERSION,)
-    assert set(before) <= set(db.iterdump())
+    assert lost(rows, content(db)) == []
     db.close()
     backup = sqlite3.connect(tmp_path / "agent.db.v2.bak")
     assert list(backup.iterdump()) == before
@@ -117,6 +119,7 @@ def test_a_phase_3_database_keeps_its_events(tmp_path: Path, make_job) -> None:
     store.set_draft_status(1, "failed")
     store.close()
     db = sqlite3.connect(path)
+    db.executescript(WITHOUT_VERSION_5)
     db.executescript("ALTER TABLE events DROP COLUMN detail; PRAGMA user_version = 3")
     before = list(db.iterdump())
     db.close()

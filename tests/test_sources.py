@@ -228,8 +228,9 @@ class FakeInbox:
         if password != "right":
             raise imaplib.IMAP4.error("Invalid credentials")
 
-    def select(self, *args: object, **options: object) -> None:
+    def select(self, *args: object, **options: object) -> tuple[str, list[bytes]]:
         self.calls.append(("select", options))
+        return "OK", [b"1"]
 
     def search(self, _: None, *criteria: str) -> tuple[str, list[bytes]]:
         return "OK", [b"7" if "linkedin" in criteria[1] else b""]
@@ -245,7 +246,7 @@ def test_inbox_is_only_read(monkeypatch: pytest.MonkeyPatch) -> None:
     jobs = EmailAlerts("a@example.com", "right").fetch(wanted)
     assert [job.title for job in jobs] == ["Python Intern"]
     assert ("select", {"readonly": True}) in FakeInbox.calls
-    assert ("fetch", "7", "(BODY.PEEK[])") in FakeInbox.calls
+    assert ("fetch", "7", "(BODY.PEEK[]<0.500000>)") in FakeInbox.calls
 
 
 def test_wrong_gmail_password_is_reported(monkeypatch: pytest.MonkeyPatch) -> None:

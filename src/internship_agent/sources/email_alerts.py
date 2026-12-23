@@ -6,21 +6,18 @@ student and never opened. Messages are not marked as read, moved or deleted.
 
 import email
 import email.policy
-import imaplib
 from collections.abc import Iterable, Sequence
 from datetime import date, timedelta
 from email.message import EmailMessage
 from html.parser import HTMLParser
 
 from ..filters import is_internship_title
+from ..inbox import InboxError, open_inbox
 from ..models import Job
 from ..text import html_to_text, normalize
 from . import JobFilter, SourceError
 
 ALERT_SENDERS = ("linkedin.com", "pracuj.pl", "olx.pl", "indeed.com", "justjoin.it")
-_HOST = "imap.gmail.com"
-# IMAP wants English month names, whatever the computer's language is.
-_MONTHS = ("Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec")
 _LONGEST_TITLE = 120
 _NAVIGATION = ("see ", "view ", "show ", "manage ", "zobacz ", "pokaz ", "wszystkie ", "all ")
 
@@ -112,23 +109,15 @@ class EmailAlerts:
         self._days = days
 
     def fetch(self, wanted: JobFilter) -> Sequence[Job]:
-        since_date = date.today() - timedelta(days=self._days)
-        month = _MONTHS[since_date.month - 1]
-        since = f"{since_date.day:02d}-{month}-{since_date.year}"
+        since = date.today() - timedelta(days=self._days)
         jobs: list[Job] = []
         try:
-            with imaplib.IMAP4_SSL(_HOST, timeout=30) as inbox:
-                inbox.login(self._address, self._password)
-                inbox.select("INBOX", readonly=True)
+            with open_inbox(self._address, self._password) as inbox:
                 for sender in self._senders:
-                    _, found = inbox.search(None, "FROM", f'"{sender}"', "SINCE", since)
-                    for number in (found[0] or b"").split():
-                        _, parts = inbox.fetch(number.decode(), "(BODY.PEEK[])")
-                        if parts and isinstance(parts[0], tuple):
-                            message = email.message_from_bytes(
-                                parts[0][1], policy=email.policy.default
-                            )
+                    for number in inbox.find(since, sender):
+                        if content := inbox.message(number):
+                            message = email.message_from_bytes(content, policy=email.policy.default)
                             jobs += [job for job in parse_alert(message) if wanted(job)]
-        except (imaplib.IMAP4.error, OSError) as error:
-            raise SourceError(f"Gmail: {error}") from error
+        except InboxError as error:
+            raise SourceError(str(error)) from error
         return jobs

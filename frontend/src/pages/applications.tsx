@@ -1,4 +1,4 @@
-import { SearchX, Send } from "lucide-react";
+import { SearchX, Send, X } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import type { ApplicationState, ApplicationSummary } from "@/api/client";
 import { useApplications } from "@/api/queries";
@@ -12,7 +12,7 @@ import { Select } from "@/components/ui/select";
 import { SkeletonRows } from "@/components/ui/skeleton";
 import { JobLink } from "@/job/job-link";
 import { Score } from "@/job/score";
-import { JobStatusIcon, JobStatusLabel } from "@/job/status";
+import { JobStatusIcon, JobStatusLabel, OpenReply } from "@/job/status";
 import { cn } from "@/lib/cn";
 import { useFormat } from "@/lib/format";
 import { useAddressFilters } from "@/lib/use-address-filters";
@@ -20,9 +20,12 @@ import { useIsWide } from "@/lib/use-media-query";
 import { APPLICATION_STATES } from "./application-states";
 
 const SORTS = ["changed", "score", "company"] as const;
+/** What belongs to a group is decided by the API, for the numbers on the overview as well. */
+const GROUPS = ["submitted", "open_reply"] as const;
 
 interface TabsProps {
-  value: ApplicationState | undefined;
+  /** Null stands for all of them, undefined for another kind of list. */
+  value: ApplicationState | null | undefined;
   counts: Partial<Record<ApplicationState, number>>;
   onChange: (state: ApplicationState | null) => void;
 }
@@ -33,7 +36,8 @@ function StateTabs({ value, counts, onChange }: TabsProps) {
   const all = Object.values(counts).reduce((sum, count) => sum + count, 0);
   const choices = [
     { state: null, label: t("common.all"), count: all },
-    ...APPLICATION_STATES.map((state) => ({
+    // Most states are empty most of the time, and would only hide the others.
+    ...APPLICATION_STATES.filter((state) => counts[state] || state === value).map((state) => ({
       state,
       label: t(`status.${state}`),
       count: counts[state] ?? 0,
@@ -42,7 +46,7 @@ function StateTabs({ value, counts, onChange }: TabsProps) {
   return (
     <div role="group" aria-label={t("applications.state")} className="flex flex-wrap gap-1.5">
       {choices.map(({ state, label, count }) => {
-        const isChosen = (value ?? null) === state;
+        const isChosen = value === state;
         return (
           <button
             key={label}
@@ -98,6 +102,7 @@ function ApplicationTable({ items }: { items: ApplicationSummary[] }) {
           <tr key={item.job_id} className="relative transition-colors duration-150 hover:bg-hover">
             <td className={cell}>
               <JobStatusLabel status={item.state} />
+              {item.open_reply && <OpenReply />}
             </td>
             <td className={cn(cell, "w-1/2")}>
               <JobLink id={item.job_id} title={item.title} isRow />
@@ -136,8 +141,11 @@ function ApplicationCards({ items }: { items: ApplicationSummary[] }) {
             <Score match={item.match} className="shrink-0" />
           </div>
           <div className="mt-2 flex items-center justify-between gap-4 text-sm">
-            <JobStatusLabel status={item.state} />
-            <span className="text-muted">
+            <span>
+              <JobStatusLabel status={item.state} />
+              {item.open_reply && <OpenReply />}
+            </span>
+            <span className="self-end text-muted">
               <ChangedAt at={item.changed_at} />
             </span>
           </div>
@@ -153,6 +161,7 @@ export function Component() {
   const address = useAddressFilters();
   const q = address.text("q").slice(0, 100);
   const state = address.choice("state", APPLICATION_STATES);
+  const group = address.choice("group", GROUPS);
   const sort = address.choice("sort", SORTS) ?? "changed";
   const { data, error, refetch, isPlaceholderData } = useApplications({
     q,
@@ -160,9 +169,10 @@ export function Component() {
     order: sort === "company" ? "asc" : "desc",
     page: address.page(),
     ...(state ? { state: [state] } : {}),
+    ...(group ? { group } : {}),
   });
   const clear = () => {
-    address.change({ q: null, state: null });
+    address.change({ q: null, state: null, group: null });
   };
   const isEmpty = data && Object.values(data.states).every((count) => count === 0);
 
@@ -185,22 +195,34 @@ export function Component() {
             address.change({ sort: one === "changed" ? null : one });
           }}
         />
-        {(q || state) && (
+        {group && (
+          <Button
+            aria-label={t(`applications.group.${group}Remove`)}
+            className="border-accent px-2.5 hover:border-accent"
+            onClick={() => {
+              address.change({ group: null });
+            }}
+          >
+            {t(`applications.group.${group}`)}
+            <X className="text-muted" aria-hidden />
+          </Button>
+        )}
+        {(q || state || group) && (
           <Button variant="ghost" onClick={clear}>
             {t("common.clear")}
           </Button>
         )}
       </div>
       <StateTabs
-        value={state}
+        value={state ?? (group ? undefined : null)}
         counts={data?.states ?? {}}
         onChange={(next) => {
-          address.change({ state: next });
+          address.change({ state: next, group: null });
         }}
       />
       <p className="text-sm text-muted" aria-live="polite">
         {data
-          ? t(state === "applied" ? "applications.submitted" : "applications.count", {
+          ? t(group === "submitted" ? "applications.submitted" : "applications.count", {
               count: data.total,
             })
           : " "}

@@ -8,6 +8,9 @@ export const APPLICATION_STATES: ApplicationState[] = [
   "unconfirmed",
   "failed",
   "applied",
+  "interview",
+  "job_offer",
+  "rejection",
   "cancelled",
   "skipped",
 ];

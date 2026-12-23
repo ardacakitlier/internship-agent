@@ -7,7 +7,7 @@ them from a listing. Scores and reasons are worked out from them by the agent's 
 from dataclasses import dataclass
 from typing import Literal
 
-from ..models import Cefr
+from ..models import Cefr, ReplyKind
 
 Outcome = Literal[
     "new", "rejected", "offered", "draft", "unconfirmed", "failed", "cancelled", "sent",
@@ -203,6 +203,9 @@ class Listing:
     by_rules: bool = False
     has_address: bool = True
     also_on: str = ""
+    # What the company wrote, and how many days after the listing was found.
+    answers: tuple[tuple[ReplyKind, int], ...] = ()
+    is_judged: bool = True  # The student has said what the last answer means.
 
 
 _PL: tuple[tuple[str, Cefr], ...] = (("pl", "C1"),)
@@ -238,7 +241,7 @@ LISTINGS: tuple[Listing, ...] = (
     Listing("Frontend Intern (React)", "Fernweh Mobility", "Żoliborz", "frontend", "adzuna", 2, 74,
             20, "skipped"),
     Listing("Security Engineering Intern", "Owlgate Security", "Wola", "security", "ashby", 3, 82,
-            20, "sent"),
+            20, "sent", answers=(("received", 1),)),
     Listing("Data Engineering Intern", "Kestrelway", "Śródmieście", "data", "greenhouse", 3, 92, 20,
             "unconfirmed"),
     Listing("QA Automation Intern", "Vistulane", "Ochota", "qa", "smartrecruiters", 3, 66, 20,
@@ -254,12 +257,13 @@ LISTINGS: tuple[Listing, ...] = (
     Listing("Web Platform Intern", "Quillstack", "remote", "frontend", "lever", 5, 73, 16,
             "manual"),
     Listing("Backend Intern, Search", "Paperkite Software", "Mokotów", "backend", "ashby", 5, 90,
-            20, "sent", also_on="linkedin.com alert"),
+            20, "sent", also_on="linkedin.com alert", answers=(("interview", 4),),
+            is_judged=False),
     Listing("Stażysta w dziale analiz", "Blue Samovar Analytics", "Śródmieście", "analytics",
             "pracuj.pl alert", 5, 61, 40, "rejected", _PL),
     # Last week
     Listing("Cloud Infrastructure Intern", "Mazurka Cloud", "Śródmieście", "devops", "lever", 7, 81,
-            20, "sent"),
+            20, "sent", answers=(("rejection", 4),)),
     Listing("Summer Internship: Data and Tools", "Lumenleaf", "Wola", "data", "ashby", 7, 86, 40,
             "offered", is_summer=True),
     Listing("Mobile QA Intern", "Fernweh Mobility", "Żoliborz", "qa", "adzuna", 8, 59, 20, "new",
@@ -267,7 +271,7 @@ LISTINGS: tuple[Listing, ...] = (
     Listing("Research Engineering Intern", "Nimbrook Health", "Mokotów", "ml", "greenhouse", 8, 71,
             32, "rejected"),
     Listing("Internal Tools Intern", "Kestrelway", "Śródmieście", "tools", "greenhouse", 9, 88, 16,
-            "sent"),
+            "sent", answers=(("received", 1), ("interview", 6))),
     Listing("Junior SOC Intern", "Owlgate Security", "Wola", "security", "ashby", 9, 68, 30,
             "rejected", _BOTH),
     Listing("React Developer Intern", "Copperpine", "Mokotów", "frontend", "justjoin.it alert", 10,
@@ -280,7 +284,7 @@ LISTINGS: tuple[Listing, ...] = (
             "olx.pl alert", 12, 15, 20, "rejected", _PL),
     # Earlier
     Listing("API Engineering Intern", "Tramline Labs", "Śródmieście", "backend", "greenhouse", 15,
-            89, 20, "sent"),
+            89, 20, "sent", answers=(("rejection", 9),)),
     Listing("Analytics Engineering Intern", "Lumenleaf", "Wola", "data", "ashby", 17, 83, 20,
             "skipped"),
     Listing("Test Engineering Trainee", "Northlight Grid", "Wola", "qa", "smartrecruiters", 19, 62,
@@ -290,9 +294,9 @@ LISTINGS: tuple[Listing, ...] = (
     Listing("Computer Vision Intern", "Bursztyn Robotics", "Włochy", "ml", "adzuna", 24, 57, 40,
             "rejected"),
     Listing("Platform Engineering Intern", "Amberline Payments", "Wola", "backend", "greenhouse",
-            27, 86, 20, "sent"),
+            27, 86, 20, "sent", answers=(("interview", 6), ("job_offer", 16))),
     Listing("Open Source Tooling Intern", "Quillstack", "remote", "tools", "lever", 31, 90, 16,
-            "manual"),
+            "manual", answers=(("rejection", 12),)),
     Listing("Data Migration Intern", "Oakthread", "Ochota", "data", "adzuna", 36, 75, 20,
             "skipped"),
 )  # fmt: skip
