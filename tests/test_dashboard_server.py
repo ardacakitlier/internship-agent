@@ -184,6 +184,9 @@ def test_the_demo_shows_every_state() -> None:
         assert overview["ai"]["assessments_today"]["used"] > 0
         assert client.get("/api/v1/health").json()["is_demo"] is True
         assert client.get("/api/v1/profile").json()["name"] == "Mira Halden"
+        skills = client.get("/api/v1/skills").json()
+        assert skills["nothing_missing"] and len(skills["learn"]) == 5
+        assert any(skill["optional_in"] and skill["required_in"] for skill in skills["wanted"])
         folder = settings.home
     assert not folder.exists()
 

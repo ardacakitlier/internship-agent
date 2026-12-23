@@ -186,6 +186,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/skills": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Skills
+         * @description What open listings ask for, compared with the profile. Read from names, without AI.
+         */
+        get: operations["skills_api_v1_skills_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/usage": {
         parameters: {
             query?: never;
@@ -987,6 +1007,13 @@ export interface components {
             languages: components["schemas"]["LanguageRequirement"][] | null;
             /** @description Null without a profile */
             fit: components["schemas"]["Fit"] | null;
+            /**
+             * Skills
+             * @description Named in the listing, the required ones first. Null without a profile
+             */
+            skills: components["schemas"]["SkillNeed"][] | null;
+            /** @description Null until assessed, or without a profile */
+            score: components["schemas"]["ScoreParts"] | null;
             /** Reasons For */
             reasons_for: string[];
             /** Reasons Against */
@@ -1092,6 +1119,24 @@ export interface components {
             /** Posted At */
             posted_at: string | null;
         };
+        /**
+         * KeywordParts
+         * @description `start`, and points for every skill and interest that the listing names, up to `most`.
+         */
+        KeywordParts: {
+            /** Start */
+            start: number;
+            /** Skills */
+            skills: string[];
+            /** Per Skill */
+            per_skill: number;
+            /** Interests */
+            interests: string[];
+            /** Per Interest */
+            per_interest: number;
+            /** Most */
+            most: number;
+        };
         /** Language */
         Language: {
             /** Code */
@@ -1135,6 +1180,46 @@ export interface components {
             offered: number;
             /** Failed Sources */
             failed_sources: number;
+        };
+        /**
+         * LearningStep
+         * @description A missing skill, and why it is worth learning. The steps before it count as done.
+         */
+        LearningStep: {
+            /** Name */
+            name: string;
+            /**
+             * Kind
+             * @enum {string}
+             */
+            kind: "language" | "frontend" | "backend" | "database" | "data" | "ai" | "infrastructure" | "testing" | "mobile" | "embedded" | "tool" | "other";
+            /**
+             * Missing In
+             * @description Listings that require it, and where no other option is met
+             */
+            missing_in: number;
+            /** Optional In */
+            optional_in: number;
+            /**
+             * Completes
+             * @description Listings in which no other required skill is missing
+             */
+            completes: number[];
+            /**
+             * Alternatives
+             * @description Skills that all these listings accept instead
+             */
+            alternatives: string[];
+            /**
+             * Builds On
+             * @description Skills of the profile that give a head start
+             */
+            builds_on: string[];
+            /**
+             * Project
+             * @description A project of the profile to try it on
+             */
+            project: string | null;
         };
         /** Limits */
         Limits: {
@@ -1195,6 +1280,15 @@ export interface components {
              * @enum {string}
              */
             assessed_by: "ai" | "rules";
+        };
+        /** NamedListing */
+        NamedListing: {
+            /** Job Id */
+            job_id: number;
+            /** Title */
+            title: string;
+            /** Company */
+            company: string;
         };
         /** Overview */
         Overview: {
@@ -1303,6 +1397,29 @@ export interface components {
             /** Remaining */
             remaining: number;
         };
+        /**
+         * ScoreParts
+         * @description The score is `skills`, less `commute`, and never below zero.
+         */
+        ScoreParts: {
+            /**
+             * Skills
+             * @description Fit with skills and interests, judged by the AI or by keywords
+             */
+            skills: number;
+            /**
+             * Commute
+             * @description What a long trip took off
+             */
+            commute: number;
+            /**
+             * Minimum
+             * @description The student's own limit for a recommendation
+             */
+            minimum: number;
+            /** @description How `skills` was counted. Null when the AI judged it, or when the count is another one today because the profile or the rules changed */
+            keywords: components["schemas"]["KeywordParts"] | null;
+        };
         /** SettingsView */
         SettingsView: {
             /** Run At */
@@ -1319,6 +1436,62 @@ export interface components {
             version: string;
             /** Is Demo */
             is_demo: boolean;
+        };
+        /**
+         * SkillNeed
+         * @description A technology that the listing names. Of several options, any one is enough.
+         */
+        SkillNeed: {
+            /** Options */
+            options: string[];
+            /**
+             * Is Optional
+             * @description Nice to have
+             */
+            is_optional: boolean;
+            /**
+             * Yours
+             * @description The skill of the profile that covers it
+             */
+            yours: string | null;
+        };
+        /**
+         * SkillsView
+         * @description Counted from listings that are still open and that nothing but the score rules out.
+         */
+        SkillsView: {
+            /** Jobs */
+            jobs: number;
+            /**
+             * Without Skills
+             * @description Listings that name no technology
+             */
+            without_skills: number;
+            /**
+             * Nothing Missing
+             * @description Listings that name some, and require none that the profile lacks
+             */
+            nothing_missing: number;
+            /**
+             * Wanted
+             * @description The most wanted first
+             */
+            wanted: components["schemas"]["WantedSkill"][];
+            /**
+             * Learn
+             * @description The most useful first
+             */
+            learn: components["schemas"]["LearningStep"][];
+            /**
+             * Not Asked For
+             * @description Skills of the profile that no listing names
+             */
+            not_asked_for: string[];
+            /**
+             * Listings
+             * @description Every listing that `wanted` and `learn` name
+             */
+            listings: components["schemas"]["NamedListing"][];
         };
         /** Usage */
         Usage: {
@@ -1356,6 +1529,36 @@ export interface components {
             /** Output Tokens */
             output_tokens: number;
             cost: components["schemas"]["Cost"];
+        };
+        /** WantedSkill */
+        WantedSkill: {
+            /** Name */
+            name: string;
+            /**
+             * Kind
+             * @enum {string}
+             */
+            kind: "language" | "frontend" | "backend" | "database" | "data" | "ai" | "infrastructure" | "testing" | "mobile" | "embedded" | "tool" | "other";
+            /**
+             * Yours
+             * @description The skill of the profile that covers it
+             */
+            yours: string | null;
+            /**
+             * Jobs
+             * @description How many listings name it
+             */
+            jobs: number;
+            /**
+             * Required In
+             * @description Numbers of listings
+             */
+            required_in: number[];
+            /**
+             * Optional In
+             * @description Where it is only nice to have
+             */
+            optional_in: number[];
         };
         /**
          * WorkplaceGroup
@@ -1824,6 +2027,62 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["CommuteView"];
+                };
+            };
+            /** @description Asked by another website */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorAnswer"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorAnswer"];
+                };
+            };
+            /** @description A parameter is not valid */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorAnswer"];
+                };
+            };
+            /** @description Local data cannot be read */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorAnswer"];
+                };
+            };
+        };
+    };
+    skills_api_v1_skills_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SkillsView"];
                 };
             };
             /** @description Asked by another website */

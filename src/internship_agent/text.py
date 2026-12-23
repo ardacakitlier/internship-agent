@@ -3,6 +3,7 @@
 import html
 import re
 import unicodedata
+from collections.abc import Iterator
 
 _BLOCK_TAGS = re.compile(r"</?(p|div|li|ul|ol|br|h[1-6]|tr|td)\b[^>]*>", re.IGNORECASE)
 _TAGS = re.compile(r"<[^>]+>")
@@ -37,6 +38,22 @@ _ABOUT_THE_JOB = re.compile(
     r"godzin\w*|staz\w*|praktyk\w*|biur\w*|znajomosc\w*|angielsk\w*|polsk\w*)\b"
 )
 
+_NICE_TO_HAVE = (
+    r"(?:nice[ -]to[ -]haves?|(?:a|is|big|strong|additional) plus|bonus|preferred|advantage\w*|"
+    r"asset|optional\w*|welcome|not required|mile widzian\w*|atut\w*|nie wymaga\w*)"
+)
+_OPTIONAL = re.compile(rf"\b{_NICE_TO_HAVE}\b")
+# 'Nice to have' and 'What would be a plus' are about the lines below, 'Docker is a plus' is not.
+_OPTIONAL_HEADING = re.compile(
+    rf"\W*(?:(?:as|also|other|our|some) )?{_NICE_TO_HAVE}\W*$|.*\b(?:what|this|that|these|"
+    r"following|below|skills?|qualifications?|requirements?|experience|points|extras|co|"
+    r"umiejetnosci|kwalifikacje|wymagania|oczekiwania)\b"
+)
+_REQUIRED = re.compile(r"\b(?:require\w*|must[ -]haves?|wymaga\w*|oczekuj\w*|oczekiwan\w*)\b")
+_LONGEST_HEADING = 40
+# 'min. 20 h' and 'np. Python' go on after the full stop.
+_SENTENCE_END = re.compile(r"[\n;]|(?<!\bmin)(?<!\be\.g)(?<!\bnp)\.\s", re.IGNORECASE)
+
 
 def normalize(text: str) -> str:
     """Lowercase without accents, so 'Staż' and 'staz' compare equal."""
@@ -51,6 +68,19 @@ def html_to_text(markup: str) -> str:
     text = _TAGS.sub("", _BLOCK_TAGS.sub("\n", markup))
     lines = (" ".join(line.split()) for line in html.unescape(text).splitlines())
     return "\n".join(line for line in lines if line)
+
+
+def sentences(description: str) -> Iterator[tuple[str, bool]]:
+    """Every sentence or line, and whether it is only about what would be nice to have."""
+    is_optional_part = False
+    for sentence in _SENTENCE_END.split(description):
+        text = normalize(sentence)
+        is_optional, is_short = bool(_OPTIONAL.search(text)), len(text) < _LONGEST_HEADING
+        if text.endswith(":") or (is_optional and _OPTIONAL_HEADING.match(text)):
+            is_optional_part = is_optional and is_short
+        elif is_short and _REQUIRED.search(text):
+            is_optional_part = False
+        yield sentence, is_optional_part or is_optional
 
 
 def without_legal_notices(text: str) -> str:

@@ -20,6 +20,7 @@ from ..schedule import (
 )
 from ..scoring import Trip, trip_of, week_fit
 from ..settings import CallLimits, Settings
+from ..skills import StudentSkills, keywords
 from ..store import AiUsage
 from ..workplace import place_of
 from . import schemas
@@ -75,6 +76,7 @@ class Jobs:
         self._profile = profile
         self._good = profile.min_score if profile else Profile.model_fields["min_score"].default
         self.strong = max(STRONG_MATCH, self._good)
+        self._skills = StudentSkills(profile.skills) if profile else None
 
     def match(self, row: JobRow) -> schemas.Match | None:
         decision = row.stored.decision
@@ -135,6 +137,15 @@ class Jobs:
             season=season.get(assessment.runs_during_term) if assessment else None,
             languages=self._languages(assessment) if assessment else None,
             fit=self._fit(row),
+            skills=[
+                schemas.SkillNeed(
+                    options=list(need.options), is_optional=need.is_optional, yours=need.yours
+                )
+                for need in self._skills.needs(stored.job)
+            ]
+            if self._skills
+            else None,
+            score=self._score(row),
             reasons_for=decision.pros if decision else [],
             reasons_against=decision.cons if decision else [],
             profile_changed=self.has_changed_since(row),
@@ -151,6 +162,32 @@ class Jobs:
         """Whether the profile is another one than the listing was judged with."""
         key = row.stored.decision.profile_key if row.stored.decision else None
         return key != self._profile.judging_key() if key and self._profile else None
+
+    def _score(self, row: JobRow) -> schemas.ScoreParts | None:
+        profile, assessment, decision = self._profile, row.stored.assessment, row.stored.decision
+        if profile is None or assessment is None or decision is None:
+            return None
+        skills = min(100, assessment.skill_match)
+        # Older versions did not store the points of the trip, but took them off as well.
+        lost = (
+            skills - decision.score if decision.commute_points is None else decision.commute_points
+        )
+        found = keywords(row.stored.job, profile) if decision.by_rules else None
+        return schemas.ScoreParts(
+            skills=skills,
+            commute=lost,
+            minimum=profile.min_score,
+            keywords=schemas.KeywordParts(
+                start=found.start,
+                skills=found.skills,
+                per_skill=found.per_skill,
+                interests=found.interests,
+                per_interest=found.per_interest,
+                most=found.most,
+            )
+            if found and found.score == skills
+            else None,
+        )
 
     def _fit(self, row: JobRow) -> schemas.Fit | None:
         profile, assessment, decision = self._profile, row.stored.assessment, row.stored.decision

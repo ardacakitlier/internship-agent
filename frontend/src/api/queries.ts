@@ -70,6 +70,12 @@ export const useCommute = () =>
     queryFn: ({ signal }) => get("/api/v1/commute", { signal }),
   });
 
+export const useSkills = () =>
+  useQuery({
+    queryKey: ["skills"],
+    queryFn: ({ signal }) => get("/api/v1/skills", { signal }),
+  });
+
 export const useCalendar = (week: string | undefined) =>
   useQuery({
     queryKey: ["calendar", week],

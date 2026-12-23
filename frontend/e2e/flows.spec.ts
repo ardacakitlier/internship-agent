@@ -218,6 +218,27 @@ test("leads from the comparison and the map to the listings", async ({ page }) =
   await expect(page.getByRole("button", { name: /^Open to apply/ })).toBeVisible();
 });
 
+test("leads from a missing skill to the listings that ask for it", async ({ page }) => {
+  await visit(page, "/skills");
+  const learn = page.getByRole("region", { name: "Worth learning next" });
+  const first = learn.getByRole("listitem").first();
+  await expect(first).toContainText("your project Trailmark");
+  const skill = await first.locator("h3 > span").first().innerText();
+
+  await page.getByRole("radio", { name: "Missing" }).click();
+  await expect(page).toHaveURL(/\/skills\?show=missing$/);
+  const wanted = page.getByRole("region", { name: "What listings ask for" });
+  await wanted.getByRole("button", { name: /^Show all/ }).click();
+  const row = wanted.getByRole("button", { name: new RegExp(`^${skill}, Not in your profile`) });
+  await row.click();
+  await expect(row).toHaveAttribute("aria-expanded", "true");
+  await wanted.getByText("Required in").locator("..").getByRole("link").first().click();
+
+  const listing = page.getByRole("dialog");
+  await expect(listing.getByText(skill).first()).toBeVisible();
+  await expect(listing.getByText("How the score came about")).toBeVisible();
+});
+
 test("shows the same free hours on the profile and in a listing", async ({ page }) => {
   await visit(page, "/profile");
   const total = await page.getByText(/^\d+ h free for work$/).innerText();

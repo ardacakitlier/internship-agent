@@ -25,6 +25,9 @@ DEMO_PROFILE: dict[str, object] = {
     },
     "skills": ["Python", "SQL", "TypeScript", "Git", "Linux", "Docker"],
     "interests": ["backend", "data engineering", "developer tools"],
+    "projects": [
+        {"name": "Trailmark", "description": "a web app that plans walks along the Vistula."}
+    ],
     "languages": {"en": "C1", "pl": "B1", "de": "A2"},
     "home": {"lat": 52.2206, "lon": 21.0110},
     "campus": {"lat": 52.2560, "lon": 20.9890},
@@ -80,6 +83,7 @@ class Role:
     wanted: tuple[str, ...]
     reasons_for: tuple[str, ...]
     reasons_against: tuple[str, ...] = ()
+    bonus: tuple[str, ...] = ()  # nice to have
 
 
 ROLES: dict[str, Role] = {
@@ -92,6 +96,7 @@ ROLES: dict[str, Role] = {
         ),
         ("Good basics in Python and SQL", "Comfort with Git", "Curiosity about how systems fail"),
         ("Python and SQL are the main tools", "Code review from the first week"),
+        bonus=("Django or FastAPI", "PostgreSQL", "Docker"),
     ),
     "data": Role(
         "You will help turn raw events into tables that people can trust.",
@@ -102,6 +107,7 @@ ROLES: dict[str, Role] = {
         ),
         ("SQL beyond simple joins", "Some Python", "An eye for detail"),
         ("Data pipelines match your interests", "SQL is used every day"),
+        bonus=("Airflow or dbt", "Apache Spark"),
     ),
     "tools": Role(
         "You will work on the tools that our own engineers use every day.",
@@ -110,8 +116,13 @@ ROLES: dict[str, Role] = {
             "Shorten build times and show where they go",
             "Collect feedback from the teams that use your work",
         ),
-        ("Python or TypeScript", "Linux on a daily basis", "Interest in developer tools"),
+        (
+            "Python or TypeScript",
+            "Linux and Docker on a daily basis",
+            "Interest in developer tools",
+        ),
         ("Developer tools are one of your interests", "Linux and Docker are used daily"),
+        bonus=("Go or Rust", "GitHub Actions"),
     ),
     "frontend": Role(
         "You will build parts of a web application that thousands of people use for work.",
@@ -123,6 +134,7 @@ ROLES: dict[str, Role] = {
         ("TypeScript and React", "HTML and CSS without a framework", "Care for details"),
         ("TypeScript is the main language",),
         ("Mostly interface work, little backend",),
+        bonus=("Next.js", "Playwright"),
     ),
     "fullstack": Role(
         "You will own small features from the database to the screen.",
@@ -131,8 +143,9 @@ ROLES: dict[str, Role] = {
             "Watch how people use them, and improve them",
             "Fix real bugs with a mentor next to you",
         ),
-        ("One of TypeScript or Python", "SQL basics", "Willingness to learn the other half"),
+        ("One of TypeScript or Python", "SQL basics", "First steps with React"),
         ("Python and TypeScript are both used", "A mentor for the whole internship"),
+        bonus=("Node.js", "PostgreSQL"),
     ),
     "ml": Role(
         "You will support the team that trains and evaluates our models.",
@@ -141,9 +154,10 @@ ROLES: dict[str, Role] = {
             "Run experiments and write down what they show",
             "Move one model from a notebook into a tested service",
         ),
-        ("Python with NumPy or PyTorch", "Statistics at university level", "Clear writing"),
+        ("Python and PyTorch", "Statistics at university level", "Clear writing"),
         ("Python is the main language",),
         ("Expects experience with PyTorch",),
+        bonus=("Docker", "scikit-learn"),
     ),
     "devops": Role(
         "You will learn how a platform with many services is kept running.",
@@ -152,8 +166,9 @@ ROLES: dict[str, Role] = {
             "Improve alerts so that they are fewer and more useful",
             "Join the team that reviews incidents",
         ),
-        ("Linux and basic networking", "Docker", "Calm under pressure"),
+        ("Linux and basic networking", "Docker and Kubernetes", "Calm under pressure"),
         ("Linux and Docker are on your list",),
+        bonus=("Terraform or Ansible", "AWS, Azure or Google Cloud"),
     ),
     "qa": Role(
         "You will make sure that releases do not surprise anybody.",
@@ -165,6 +180,7 @@ ROLES: dict[str, Role] = {
         ("Python basics", "Patience", "Clear written English"),
         ("Tests are written in Python",),
         ("Testing is not one of your interests",),
+        bonus=("pytest", "Selenium or Playwright"),
     ),
     "embedded": Role(
         "You will write software for small devices that measure air, light and movement.",
@@ -184,7 +200,7 @@ ROLES: dict[str, Role] = {
             "Check whether a number means what everybody thinks it means",
             "Present findings to a product team",
         ),
-        ("SQL", "Spreadsheets", "Clear communication"),
+        ("SQL", "Power BI or Tableau", "Clear communication"),
         ("SQL is the main tool",),
         ("Little programming beyond queries",),
     ),
@@ -197,6 +213,7 @@ ROLES: dict[str, Role] = {
         ),
         ("Networking and Linux", "Python scripting", "Discretion"),
         ("Python and Linux are used daily",),
+        bonus=("AWS, Azure or Google Cloud",),
     ),
     "marketing": Role(
         "You will support campaigns and keep our channels up to date.",

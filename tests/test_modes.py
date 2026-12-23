@@ -157,6 +157,8 @@ def test_a_waiting_offer_is_checked_against_todays_timetable(
         ("Fluent English and basic Polish", []),
         ("Fluent English. Polish is a plus.", []),
         ("Fluent English, Polish welcome", []),
+        ("Polish is a plus.\nFluent German", ["de"]),
+        ("What would be a plus\nFluent German", []),
         ("Nice to have:\nFluent German\nFrench C1", []),
         ("Nice to have:\nFluent German\nRequirements:\nFluent Polish", ["pl"]),
         ("Polish B1 is enough, fluent English", []),

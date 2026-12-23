@@ -30,8 +30,8 @@ from internship_agent.transit import table_path, write_table
 
 NOW = datetime(2026, 12, 23, 11, 0, tzinfo=UTC)
 READS = (
-    "overview", "jobs", "jobs/filters", "jobs/1", "applications", "calendar", "commute", "usage",
-    "profile", "settings", "health",
+    "overview", "jobs", "jobs/filters", "jobs/1", "applications", "calendar", "commute", "skills",
+    "usage", "profile", "settings", "health",
 )  # fmt: skip
 LETTER = Letter(subject="SECRET-SUBJECT", body="SECRET-BODY")
 
@@ -94,7 +94,7 @@ def add(agent: Store, make_job, make_assessment):
 
 
 ASSESSMENT_FIELDS = {
-    "weekly_hours", "required_languages", "runs_during_term", "office_address",
+    "weekly_hours", "required_languages", "runs_during_term", "office_address", "skill_match",
 }  # fmt: skip
 
 
@@ -270,6 +270,45 @@ def test_unknown_facts_stay_unknown(add, ask) -> None:
     assert unread["match"] is None and unread["languages"] is None and unread["commute"] is None
     assert vague["languages"] == [] and vague["weekly_hours"] is None and vague["season"] is None
     assert vague["commute"]["is_exact"] is False
+
+
+def score_of(ask, job: int) -> dict:
+    return ask(f"jobs/{job}")["score"]
+
+
+def test_the_skills_of_a_listing(add, ask) -> None:
+    add(80, title="Intern", description="Python. Java or Kotlin. Django is a plus.")
+    assert ask("jobs/1")["skills"] == [
+        {"options": ["Python"], "is_optional": False, "yours": "Python"},
+        {"options": ["Java", "Kotlin"], "is_optional": False, "yours": None},
+        {"options": ["Django"], "is_optional": True, "yours": None},
+    ]
+
+
+def test_a_score_explains_itself(add, ask) -> None:
+    """The parts add up to the score that the agent decided with."""
+    ai = add(76, skill_match=80, commute_points=4)
+    rules = add(64, skill_match=64, by_rules=True, description="Python and SQL")
+    assert score_of(ask, ai) == {"skills": 80, "commute": 4, "minimum": 60, "keywords": None}
+    assert score_of(ask, rules) == {
+        "skills": 64, "commute": 0, "minimum": 60,
+        "keywords": {
+            "start": 40, "skills": ["Python", "SQL"], "per_skill": 12, "interests": [],
+            "per_interest": 8, "most": 95,
+        },
+    }  # fmt: skip
+
+
+def test_a_score_that_cannot_be_explained(add, home: Path, ask) -> None:
+    unread = add(None)
+    old = add(70, skill_match=80)  # an older version, which did not store the points
+    other_profile = add(76, skill_match=76, by_rules=True, description="Python and SQL")
+    assert score_of(ask, unread) is None
+    assert score_of(ask, old)["commute"] == 10
+    assert score_of(ask, other_profile)["keywords"] is None, "they would not add up"
+    (home / "private" / "profile.yaml").unlink()
+    detail = ask(f"jobs/{old}")
+    assert (detail["score"], detail["skills"]) == (None, None)
 
 
 def test_a_summer_internship_fits_any_week(add, ask) -> None:
@@ -1248,3 +1287,84 @@ def test_an_interview_at_the_office_says_when_to_leave(add, agent: Store, ask) -
         agent.plan_interview(job, start, end, place, NOW)
         planned = ask(f"jobs/{job}")["interview"]
         assert (planned["travel_minutes"], planned["leave_at"]) == answer
+
+
+# --- Skills ---
+
+
+def test_the_skills_page(add, ask) -> None:
+    add(90, title="A", company="Quill", description="Python, Docker and React")
+    add(80, title="B", description="Python and React. Docker is a plus.")
+    add(70, title="C", description="SQL. Docker is a plus.")
+    add(40, title="D", description="A nice office", keep=False)
+    view = ask("skills")
+    assert (view["jobs"], view["without_skills"], view["nothing_missing"]) == (4, 1, 1)
+    assert view["wanted"] == [
+        {"name": name, "kind": kind, "yours": yours, "jobs": len(needed + liked),
+         "required_in": needed, "optional_in": liked}
+        for name, kind, yours, needed, liked in [
+            ("Docker", "infrastructure", None, [1], [2, 3]),
+            ("Python", "language", "Python", [1, 2], []),
+            ("React", "frontend", None, [1, 2], []),
+            ("SQL", "database", "SQL", [3], []),
+        ]
+    ]  # fmt: skip
+    assert view["listings"] == [
+        {"job_id": 1, "title": "A", "company": "Quill"},
+        {"job_id": 2, "title": "B", "company": "Acme"},
+        {"job_id": 3, "title": "C", "company": "Acme"},
+    ]
+    assert view["not_asked_for"] == []
+
+
+def test_each_step_counts_the_ones_before_as_learned(add, ask) -> None:
+    add(90, title="A", description="Docker and React")
+    add(80, title="B", description="React. Kubernetes")
+    add(70, title="C", description="Tableau or Power BI. AWS is a plus")
+    steps = ask("skills")["learn"]
+    assert [
+        (step["name"], step["missing_in"], step["optional_in"], step["completes"]) for step in steps
+    ] == [
+        ("Power BI", 1, 0, [3]),  # counts twice: nothing else is missing there
+        ("React", 2, 0, []),
+        ("Docker", 1, 0, [1]),  # only because React came first
+        ("Kubernetes", 1, 0, [2]),
+        ("AWS", 0, 1, []),
+    ]
+    assert steps[0]["alternatives"] == ["Tableau"], "and Tableau is no step of its own"
+    assert steps[0]["project"] is None, "this profile has no project"
+
+
+def test_a_step_says_what_helps(home: Path, add, ask) -> None:
+    path = home / "private" / "profile.yaml"
+    profile = yaml.safe_load(path.read_text(encoding="utf-8"))
+    profile["projects"] = [{"name": "Trailmark", "description": "Plans hikes"}]
+    path.write_text(yaml.safe_dump(profile), encoding="utf-8")
+    add(80, title="Intern", description="FastAPI, PostgreSQL")
+    fastapi, postgres = ask("skills")["learn"]
+    assert (fastapi["name"], fastapi["builds_on"]) == ("FastAPI", ["Python"])
+    assert (postgres["name"], postgres["builds_on"]) == ("PostgreSQL", ["SQL"])
+    assert fastapi["project"] == "Trailmark"
+
+
+def test_only_listings_that_a_skill_could_open_up(add, agent: Store, ask) -> None:
+    """One more skill does not help where the language, the hours or the trip rule a job out."""
+    add(80, description="Python")
+    add(50, keep=False, description="React")  # only the score is too low
+    add(80, keep=False, has_conflict=True, description="Java")
+    add(80, status="skipped", description="Rust")
+    add(None, description="Go and Scala")
+    old = add(80, description="Kotlin")
+    agent._db.execute("UPDATE jobs SET seen_at = '2020-01-01' WHERE id = ?", (old,))
+    agent._db.commit()
+    view = ask("skills")
+    assert view["jobs"] == 2
+    assert [skill["name"] for skill in view["wanted"]] == ["Python", "React"]
+
+
+def test_the_skills_page_without_data(home: Path, agent, ask) -> None:
+    view = ask("skills")
+    assert (view["jobs"], view["wanted"], view["learn"]) == (0, [], [])
+    assert view["not_asked_for"] == ["Python", "SQL"]
+    (home / "private" / "profile.yaml").unlink()
+    assert ask("skills", expect=404)["error"]["code"] == "profile_missing"

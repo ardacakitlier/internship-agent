@@ -23,6 +23,7 @@ from ..models import Assessment, Job, LanguageNeed, Letter
 from ..profile import Profile
 from ..scoring import decide
 from ..settings import Settings, demo_settings
+from ..skills import keywords
 from ..store import REPLIES_READ_AT, Store, Tokens
 from ..text import normalize
 from ..transit import Point, RoughCommute, table_path, write_table
@@ -150,6 +151,12 @@ class _DemoStore(Store):
         self.add_jobs([job, *copies])
         job_id = int(self._db.execute("SELECT MAX(id) FROM jobs").fetchone()[0])
         assessment = _assessment(listing)
+        if listing.by_rules:
+            found = keywords(job, self._profile)
+            reasons = [", ".join(found.skills)] if found.skills else []
+            assessment = assessment.model_copy(
+                update={"skill_match": found.score, "reasons_for": reasons, "reasons_against": []}
+            )
         decision = decide(job, assessment, self._profile, self._commute, lambda _: None)
         decision = decision.model_copy(update={"by_rules": listing.by_rules})
         self.save_evaluation(job_id, assessment, decision)
@@ -351,6 +358,7 @@ def _description(listing: Listing) -> str:
         f"{listing.company} is a made-up company in this demo. {role.summary}",
         "What you will do\n" + "\n".join(f"• {task}" for task in role.tasks),
         "What we look for\n" + "\n".join(f"• {item}" for item in role.wanted),
+        *(["Nice to have\n" + "\n".join(f"• {item}" for item in role.bonus)] if role.bonus else []),
         f"Details\n• Working time: {hours}\n• Period: {period}\n• Languages: {languages}\n"
         f"• Office: {place}" + _working_model(listing),
     ]

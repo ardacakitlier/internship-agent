@@ -14,6 +14,7 @@ from ..errors import AiProblem
 from ..models import Cefr, EventDetail, MailProblem, ReplyKind, Workplace
 from ..profile import Weekday
 from ..settings import AiMode
+from ..skills import SkillKind
 from ..store import EventKind, JobStatus
 
 ApplicationState = Literal[
@@ -129,6 +130,39 @@ class Fit(BaseModel):
     commute: Literal["yes", "no"] | None = Field(description="Null without an exact address")
 
 
+class SkillNeed(BaseModel):
+    """A technology that the listing names. Of several options, any one is enough."""
+
+    options: list[str]
+    is_optional: bool = Field(description="Nice to have")
+    yours: str | None = Field(description="The skill of the profile that covers it")
+
+
+class KeywordParts(BaseModel):
+    """`start`, and points for every skill and interest that the listing names, up to `most`."""
+
+    start: int
+    skills: list[str]
+    per_skill: int
+    interests: list[str]
+    per_interest: int
+    most: int
+
+
+class ScoreParts(BaseModel):
+    """The score is `skills`, less `commute`, and never below zero."""
+
+    skills: int = Field(
+        description="Fit with skills and interests, judged by the AI or by keywords"
+    )
+    commute: int = Field(description="What a long trip took off")
+    minimum: int = Field(description="The student's own limit for a recommendation")
+    keywords: KeywordParts | None = Field(
+        description="How `skills` was counted. Null when the AI judged it, or when the count is "
+        "another one today because the profile or the rules changed"
+    )
+
+
 class JobEvent(BaseModel):
     kind: EventKind
     at: datetime
@@ -193,6 +227,10 @@ class JobDetail(JobSummary):
     season: Season | None = Field(description="Null when not stated")
     languages: list[LanguageRequirement] | None = Field(description="Null until assessed")
     fit: Fit | None = Field(description="Null without a profile")
+    skills: list[SkillNeed] | None = Field(
+        description="Named in the listing, the required ones first. Null without a profile"
+    )
+    score: ScoreParts | None = Field(description="Null until assessed, or without a profile")
     reasons_for: list[str]
     reasons_against: list[str]
     profile_changed: bool | None = Field(
@@ -352,6 +390,50 @@ class CityMap(BaseModel):
     bands: list[MapBand]
     river: list[tuple[float, float]]
     districts: list[MapPlace]
+
+
+class NamedListing(BaseModel):
+    job_id: int
+    title: str
+    company: str
+
+
+class WantedSkill(BaseModel):
+    name: str
+    kind: SkillKind
+    yours: str | None = Field(description="The skill of the profile that covers it")
+    jobs: int = Field(description="How many listings name it")
+    required_in: list[int] = Field(description="Numbers of listings")
+    optional_in: list[int] = Field(description="Where it is only nice to have")
+
+
+class LearningStep(BaseModel):
+    """A missing skill, and why it is worth learning. The steps before it count as done."""
+
+    name: str
+    kind: SkillKind
+    missing_in: int = Field(
+        description="Listings that require it, and where no other option is met"
+    )
+    optional_in: int
+    completes: list[int] = Field(description="Listings in which no other required skill is missing")
+    alternatives: list[str] = Field(description="Skills that all these listings accept instead")
+    builds_on: list[str] = Field(description="Skills of the profile that give a head start")
+    project: str | None = Field(description="A project of the profile to try it on")
+
+
+class SkillsView(BaseModel):
+    """Counted from listings that are still open and that nothing but the score rules out."""
+
+    jobs: int
+    without_skills: int = Field(description="Listings that name no technology")
+    nothing_missing: int = Field(
+        description="Listings that name some, and require none that the profile lacks"
+    )
+    wanted: list[WantedSkill] = Field(description="The most wanted first")
+    learn: list[LearningStep] = Field(description="The most useful first")
+    not_asked_for: list[str] = Field(description="Skills of the profile that no listing names")
+    listings: list[NamedListing] = Field(description="Every listing that `wanted` and `learn` name")
 
 
 class CommuteTrip(BaseModel):

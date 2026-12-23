@@ -1,0 +1,438 @@
+"""Which technologies a listing asks for, and which of them the student has.
+
+Read with a fixed catalogue instead of the AI: it is free, gives the same answer every time, and the
+AI's stored answers stay valid. It only sees names. A technology that a listing mentions in passing
+counts too, and one that is not in the catalogue is found only if the profile names it.
+"""
+
+import re
+from collections.abc import Collection, Iterator, Sequence
+from functools import lru_cache
+from itertools import pairwise
+from typing import Literal, NamedTuple
+
+from .models import Job
+from .profile import Profile
+from .text import normalize, sentences
+
+SkillKind = Literal[
+    "language", "frontend", "backend", "database", "data", "ai", "infrastructure", "testing",
+    "mobile", "embedded", "tool", "other",
+]  # fmt: skip
+
+# One technology per line: its name, then other ways to write it. After '<', what it builds on:
+# who knows it knows that too, and who knows that has a head start.
+# '=' before a spelling: only with these capitals ('React', but not 'react').
+# '?' before a spelling: also a normal word or letter, so it only counts in a list of technologies
+# or after a word such as 'in' ('Python, Go' and 'written in C', but not 'Go to our page').
+_CATALOGUE: dict[SkillKind, str] = {
+    "language": """
+        Python | python3
+        Java
+        JavaScript | js | ecmascript
+        TypeScript < JavaScript
+        C | ?C
+        C++ | cpp
+        C# | csharp
+        Go | golang | ?Go
+        Rust | =Rust
+        Kotlin
+        Swift | =Swift
+        Ruby | =Ruby
+        PHP
+        Scala | =Scala
+        R | ?R
+        Dart | =Dart
+        MATLAB
+        Bash | shell script | shell scripts | shell scripting
+        PowerShell
+        Objective-C
+        VBA""",
+    "frontend": """
+        HTML and CSS | html | html5 | css | css3 | html/css | html5/css3 | html & css
+        React | reactjs | react.js | =React < JavaScript
+        Next.js | nextjs < React
+        Angular | =Angular | angularjs < TypeScript
+        Vue | vue.js | vuejs < JavaScript
+        Svelte < JavaScript
+        Redux < React
+        jQuery < JavaScript
+        Tailwind CSS | =Tailwind < HTML and CSS""",
+    "backend": """
+        Node.js | nodejs | node js | ?Node < JavaScript
+        Express | express.js | expressjs | ?Express < Node.js
+        NestJS | nest.js < Node.js, TypeScript
+        Django < Python
+        Flask | =Flask < Python
+        FastAPI < Python
+        Spring Boot | spring framework | spring mvc | ?Spring < Java
+        .NET | dotnet | asp.net | .net core < C#
+        Ruby on Rails | =Rails < Ruby
+        Laravel < PHP
+        REST APIs | =REST | rest api | restful | restful api | restful apis
+        GraphQL
+        gRPC""",
+    "database": """
+        SQL
+        PostgreSQL | postgres < SQL
+        MySQL | mariadb < SQL
+        SQLite < SQL
+        SQL Server | mssql | ms sql | t-sql < SQL
+        Oracle Database | pl/sql < SQL
+        BigQuery < SQL
+        Snowflake | =Snowflake < SQL
+        MongoDB | mongo
+        Redis
+        Elasticsearch | elastic search
+        NoSQL""",
+    "data": """
+        Excel | ms excel | microsoft excel | =Excel
+        Power BI | powerbi
+        Tableau | =Tableau
+        Looker
+        pandas < Python
+        NumPy < Python
+        Matplotlib < Python
+        Jupyter | jupyter notebook | jupyter notebooks < Python
+        Apache Spark | pyspark | =Spark
+        Apache Kafka | =Kafka
+        Airflow | apache airflow < Python
+        dbt < SQL
+        Databricks
+        Hadoop""",
+    "ai": """
+        Machine learning | =ML | uczenie maszynowe | uczenia maszynowego | uczeniu maszynowym
+        Deep learning < Machine learning
+        Computer vision < Machine learning
+        NLP | natural language processing < Machine learning
+        LLMs | llm | large language models
+        PyTorch < Python
+        TensorFlow < Python
+        Keras < Python
+        scikit-learn | sklearn | scikit < Python
+        OpenCV
+        Hugging Face | huggingface < Python
+        LangChain""",
+    "infrastructure": """
+        Linux | unix
+        Docker
+        Kubernetes | k8s < Docker
+        Helm | =Helm < Kubernetes
+        AWS | amazon web services
+        Azure | microsoft azure
+        Google Cloud | gcp | google cloud platform
+        Terraform
+        Ansible
+        CI/CD
+        Jenkins < CI/CD
+        GitHub Actions < Git, CI/CD
+        GitLab CI | gitlab ci/cd < Git, CI/CD
+        Prometheus
+        Grafana
+        Nginx
+        TCP/IP""",
+    "testing": """
+        pytest < Python
+        JUnit < Java
+        Selenium | selenium webdriver
+        Cypress < JavaScript
+        Playwright
+        Jest | ?Jest < JavaScript
+        Postman""",
+    "mobile": """
+        Android
+        iOS
+        React Native < React
+        Flutter | =Flutter < Dart""",
+    "embedded": """
+        Arduino
+        STM32
+        RTOS | freertos
+        ROS | =ROS | ros2 | ros 2
+        FPGA
+        VHDL
+        Verilog | systemverilog""",
+    "tool": """
+        Git | github | gitlab
+        Jira
+        Figma
+        CMake
+        SAP | =SAP
+        Unity | =Unity < C#
+        Unreal Engine""",
+}  # fmt: skip
+
+
+class Skill(NamedTuple):
+    name: str
+    kind: SkillKind
+    builds_on: tuple[str, ...] = ()
+
+
+class Need(NamedTuple):
+    """Something a listing asks for. Of 'Java or Kotlin', either one is enough."""
+
+    options: tuple[str, ...]
+    is_optional: bool = False  # nice to have
+    yours: str | None = None  # the skill, as the profile writes it, that covers it
+
+
+class _Spelling(NamedTuple):
+    name: str
+    has_exact_case: bool = False
+    needs_context: bool = False
+
+
+class _Found(NamedTuple):
+    name: str
+    start: int
+    end: int
+    needs_context: bool
+
+
+def _read_catalogue() -> tuple[dict[str, Skill], dict[str, _Spelling]]:
+    """Every technology by its name, and every way to write one."""
+    skills: dict[str, Skill] = {}
+    spellings: dict[str, _Spelling] = {}
+    for kind, lines in _CATALOGUE.items():
+        for line in lines.strip().splitlines():
+            names, _, bases = line.partition(" < ")
+            name, *others = [part.strip() for part in names.split(" | ")]
+            skills[name] = Skill(name, kind, tuple(bases.split(", ")) if bases else ())
+            # A spelling with rules of its own replaces the name: 'react' alone does not count.
+            has_rules = any(other.lstrip("=?").lower() == name.lower() for other in others)
+            for other in others if has_rules else [name, *others]:
+                word = other.lstrip("=?")
+                exact = other[0] in "=?"
+                spellings[word if exact else word.lower()] = _Spelling(name, exact, other[0] == "?")
+    return skills, spellings
+
+
+CATALOGUE, _SPELLINGS = _read_catalogue()
+# In a profile, 'react' and 'go' can only mean the technology.
+_IN_PROFILE = {spelling.lower(): written.name for spelling, written in _SPELLINGS.items()}
+
+# Addresses are full of names: 'github.com/company' does not ask for Git.
+_ADDRESS = re.compile(
+    r"\b\w+://\S*|\bwww\.\S*|(?<![\w.+-])[\w.+-]+@\S+|(?<![\w-])[\w-]+\.(?:com|org|io|pl|eu)\b\S*",
+    re.IGNORECASE,
+)
+_NO_TECHNOLOGY = re.compile(
+    r"React(?= (?:to|quickly|fast)\b)|Excel(?= (?:in|at|as)\b)|Unity(?= Catalog\b)"
+    r"|(?:(?<=\b[Ii]n )|(?<=\bthis ))Spring\b"
+    r"|Spring(?=[\s,/–-]*(?:\d{4}|[Ss]ummer|[Ff]all|[Aa]utumn|[Ww]inter|[Ss]emester|[Tt]erm)\b)"
+)
+_IN = re.compile(
+    r"(?:\b(?:in|using|language|code|język\w*|jezyk\w*|w)|[Pp]rogramming:?) \(?$", re.IGNORECASE
+)
+_LINK = re.compile(
+    r"[\s,/|&+•·]*(?:\b(?:and/or|and|or|i|oraz|lub|albo|bądź)\b[\s,/|&+•·]*)?", re.IGNORECASE
+)
+_OR = re.compile(r"\b(?:or|lub|albo|bądź)\b", re.IGNORECASE)
+_AND = re.compile(r"[&+]|\b(?:and|i|oraz)\b", re.IGNORECASE)
+_EXAMPLES = re.compile(
+    r"\b(?:(?:one|any|either|some) of(?: \w+){0,3}|(?:one or more|at least one)(?: \w+){0,4}"
+    r"|such as|like|e\.? ?g\.?|for example|for instance|na przykład|np\.?|tak\w+ jak"
+    r"|(?:jeden|jedno|jednego|jednym|jedną|jedna)(?: \w+){1,4})[\s:,(]*$",
+    re.IGNORECASE,
+)
+_OR_SIMILAR = re.compile(
+    r"[\s,)]*(?:or|lub|albo)\b[\w\s]{0,12}?\b(?:similar|other|another|equivalent|comparable"
+    r"|related|podobn\w+|inn\w+)",
+    re.IGNORECASE,
+)
+_SHORT = 3
+_NEARBY = 60  # letters before a list that can introduce it
+
+
+@lru_cache(maxsize=16)
+def _finder(own: tuple[str, ...]) -> tuple[re.Pattern[str], dict[str, _Spelling]]:
+    """Finds the catalogue, and the skills of the profile that are not in it."""
+    spellings = dict(_SPELLINGS)
+    for name in own:
+        # Short ones are often letters of something else: 'CAD', but not 'cad'.
+        is_short = len(name) <= _SHORT
+        spellings[name if is_short else name.lower()] = _Spelling(name, is_short)
+    # The longest first, so that 'React Native' is not read as 'React'.
+    names = sorted(spellings, key=len, reverse=True)
+    free = "|".join(re.escape(name) for name in names if not spellings[name].has_exact_case)
+    exact = "|".join(re.escape(name) for name in names if spellings[name].has_exact_case)
+    # 'R&D', 'C-level' and 'Go-to-market' are no technologies.
+    return re.compile(
+        rf"(?<![\w+#.])(?:(?i:{free})(?![\w+#])|(?:{exact})(?![\w+#]|[-&'’]\w))"
+    ), spellings
+
+
+def _find(text: str, own: tuple[str, ...]) -> Iterator[_Found]:
+    pattern, spellings = _finder(own)
+    for match in pattern.finditer(text):
+        word = match.group()
+        # None for letters that only look the same to the pattern, such as the Turkish 'ı'.
+        spelling = spellings.get(word) or spellings.get(word.lower())
+        if spelling and not _NO_TECHNOLOGY.match(text, match.start()):
+            yield _Found(spelling.name, match.start(), match.end(), spelling.needs_context)
+
+
+def _lists(text: str, own: tuple[str, ...]) -> Iterator[list[_Found]]:
+    """Technologies that stand next to each other: 'Python, SQL and Git'."""
+    current: list[_Found] = []
+    for found in _find(text, own):
+        if current and not _LINK.fullmatch(text, current[-1].end, found.start):
+            yield current
+            current = []
+        current.append(found)
+    if current:
+        yield current
+
+
+def _choices(text: str, items: Sequence[_Found]) -> Iterator[tuple[str, ...]]:
+    """What a list asks for. 'Java or Kotlin' is one thing, 'Java and Kotlin' are two."""
+    before = text[max(0, items[0].start - _NEARBY) : items[0].start]
+    if _EXAMPLES.search(before) or _OR_SIMILAR.match(text, items[-1].end):
+        yield tuple(dict.fromkeys(item.name for item in items))
+        return
+    part = [[items[0].name]]
+    is_choice = False
+    for last, item in pairwise(items):
+        link = text[last.end : item.start]
+        if _OR.search(link):
+            is_choice = True
+        elif _AND.search(link):
+            yield from _needs_of_part(part, is_choice)
+            part, is_choice = [], False
+        elif "/" in link and kind_of(last.name) == kind_of(item.name):
+            # 'C/C++' belongs together, also in the middle of a longer list. 'Python/SQL' does not.
+            part[-1].append(item.name)
+            continue
+        part.append([item.name])
+    yield from _needs_of_part(part, is_choice)
+
+
+def _needs_of_part(part: Sequence[Sequence[str]], is_choice: bool) -> Iterator[tuple[str, ...]]:
+    if is_choice:
+        yield tuple(dict.fromkeys(name for options in part for name in options))
+    else:
+        yield from (tuple(dict.fromkeys(options)) for options in part)
+
+
+@lru_cache(maxsize=1000)
+def _named(title: str, company: str, description: str, own: tuple[str, ...]) -> tuple[Need, ...]:
+    text = _ADDRESS.sub(" ", description)
+    if company.lower() in _IN_PROFILE:  # 'At GitLab, we ...' does not ask for Git.
+        text = re.sub(rf"\b{re.escape(company)}\b", " ", text)
+    needs = [*_named_in(title, own, is_optional=False)]
+    for sentence, is_optional in sentences(text):
+        needs += _named_in(sentence, own, is_optional)
+    return tuple(needs)
+
+
+def _named_in(text: str, own: tuple[str, ...], is_optional: bool) -> Iterator[Need]:
+    for items in _lists(text, own):
+        first = items[0]
+        before = text[max(0, first.start - _NEARBY) : first.start]
+        if len(items) == 1 and first.needs_context and not _IN.search(before):
+            continue
+        for options in _choices(text, items):
+            yield Need(options, is_optional)
+
+
+def _without_repeats(needs: Sequence[Need]) -> list[Need]:
+    """'Python' and later 'Python or Java' ask for Python. What is required is not optional too."""
+    kept: list[Need] = []
+    for need in sorted(needs, key=lambda one: (one.is_optional, len(one.options))):
+        if not any(set(other.options) <= set(need.options) for other in kept):
+            kept.append(need)
+    return kept
+
+
+class StudentSkills:
+    """The skills of the profile, in the student's own words, and what else they include."""
+
+    def __init__(self, skills: Sequence[str]) -> None:
+        self._names: dict[str, list[str]] = {}
+        self._covers: dict[str, str] = {}
+        unknown: list[str] = []
+        for written in filter(None, map(str.strip, skills)):
+            # A profile may also say 'HTML/CSS' or 'Git & GitHub'.
+            name = _IN_PROFILE.get(written.lower())
+            names = [name] if name else [found.name for found in _find(written, ())]
+            if not names:
+                names = [written]
+                unknown.append(written)
+            self._names[written] = names
+            for name in names:
+                self._covers.setdefault(name, written)
+        for name, written in list(self._covers.items()):
+            for base in bases_of(name):
+                self._covers.setdefault(base, written)
+        self._unknown = tuple(unknown)
+
+    def covering(self, name: str) -> str | None:
+        """The skill that covers it. FastAPI covers Python, but not the other way round."""
+        return self._covers.get(name)
+
+    def not_among(self, asked: Collection[str]) -> list[str]:
+        """The student's skills that nobody asks for by name."""
+        return [
+            written for written, names in self._names.items() if not any(n in asked for n in names)
+        ]
+
+    def _named(self, job: Job) -> Sequence[Need]:
+        return _named(job.title, job.company, job.description, self._unknown)
+
+    def needs(self, job: Job) -> list[Need]:
+        """What the listing asks for, the required things first."""
+        return [
+            need._replace(yours=next(filter(None, map(self.covering, need.options)), None))
+            for need in _without_repeats(self._named(job))
+        ]
+
+    def named_in(self, job: Job) -> list[str]:
+        """The student's skills that the listing asks for, in the student's own words."""
+        names = (name for need in self._named(job) for name in need.options)
+        return list(dict.fromkeys(filter(None, map(self.covering, names))))
+
+
+def bases_of(name: str) -> Iterator[str]:
+    """What it builds on, and what that builds on: React and JavaScript for Next.js."""
+    for base in CATALOGUE[name].builds_on if name in CATALOGUE else ():
+        yield base
+        yield from bases_of(base)
+
+
+def kind_of(name: str) -> SkillKind:
+    return CATALOGUE[name].kind if name in CATALOGUE else "other"
+
+
+_START, _PER_SKILL, _PER_INTEREST, _MOST = 40, 12, 8, 95
+
+
+class Keywords(NamedTuple):
+    """How well a listing suits the student, read without AI."""
+
+    skills: list[str]
+    interests: list[str]
+    missing: list[Need]  # only what is required
+
+    start: int = _START
+    per_skill: int = _PER_SKILL
+    per_interest: int = _PER_INTEREST
+    most: int = _MOST
+
+    @property
+    def score(self) -> int:
+        points = self.per_skill * len(self.skills) + self.per_interest * len(self.interests)
+        return min(self.most, self.start + points)
+
+
+def keywords(job: Job, profile: Profile) -> Keywords:
+    skills, text = StudentSkills(profile.skills), normalize(f"{job.title} {job.description}")
+    return Keywords(
+        skills.named_in(job),
+        [interest for interest in profile.interests if _mentions(text, interest)],
+        [need for need in skills.needs(job) if not (need.yours or need.is_optional)],
+    )
+
+
+def _mentions(text: str, words: str) -> bool:
+    return bool(re.search(rf"(?<!\w){re.escape(normalize(words))}(?!\w)", text))

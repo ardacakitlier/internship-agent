@@ -31,6 +31,7 @@ from .calendar import Calendar
 from .commute import commute_view
 from .queries import ApplicationSort, JobSort, Order, Page, ReadOnlyStore
 from .security import error, protect
+from .skills import skills_view
 
 log = logging.getLogger(__name__)
 
@@ -265,6 +266,11 @@ def _router(settings: Settings, is_demo: bool, now: Callable[[], datetime]) -> A
         profile = data.profile()
         rows = data.store.open_matches()
         return commute_view(rows, profile, settings.private / "transit", views.Jobs(profile))
+
+    @router.get("/skills", tags=["skills"], responses=not_found)
+    def skills(data: Data) -> schemas.SkillsView:
+        """What open listings ask for, compared with the profile. Read from names, without AI."""
+        return skills_view(data.store.possible_jobs(), data.profile())
 
     @router.get("/usage", tags=["usage"])
     def usage(data: Data, days: Annotated[int, Query(ge=7, le=90)] = 30) -> schemas.Usage:
