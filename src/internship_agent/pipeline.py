@@ -35,26 +35,28 @@ class SearchResult:
     found: int = 0
     offers: list[StoredJob] = field(default_factory=list)
     failed_sources: list[str] = field(default_factory=list)
+    was_read: bool = False  # at least one source answered
     undecided: int = 0  # not reported before, and the rules alone do not recommend them
     not_assessed: int = 0  # meant for the AI, but read by the rules this time
     assistant_error: str = ""  # why
 
 
-def collect(sources: Sequence[Source], profile: Profile) -> tuple[list[Job], list[str]]:
+def collect(sources: Sequence[Source], profile: Profile, result: SearchResult) -> list[Job]:
     """Read every source. One that fails is reported, and the others still count."""
     jobs: list[Job] = []
-    failed: list[str] = []
     for source in sources:
         try:
             jobs += source.fetch(lambda job: passes(job, profile.accept_remote))
+            result.was_read = True
         except PartialResult as partial:
             jobs += partial.jobs
-            failed.append(str(partial))
+            result.was_read = result.was_read or bool(partial.jobs)
+            result.failed_sources.append(str(partial))
         except SourceError as error:
-            failed.append(str(error))
+            result.failed_sources.append(str(error))
         except (httpx.HTTPError, KeyError, TypeError, ValueError) as error:
-            failed.append(f"{source.name} ({type(error).__name__})")
-    return jobs, failed
+            result.failed_sources.append(f"{source.name} ({type(error).__name__})")
+    return jobs
 
 
 def search(
@@ -68,8 +70,7 @@ def search(
 ) -> SearchResult:
     """`read_conflicts`: let the AI also check listings that the rules found a clear conflict in."""
     result = SearchResult()
-    jobs, result.failed_sources = collect(sources, profile)
-    result.found = store.add_jobs(jobs)
+    result.found = store.add_jobs(collect(sources, profile, result))
 
     good: list[StoredJob] = []
 
