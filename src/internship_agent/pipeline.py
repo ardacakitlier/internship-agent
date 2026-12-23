@@ -54,7 +54,7 @@ def search(
 ) -> SearchResult:
     result = SearchResult()
     jobs, result.failed_sources = collect(sources, profile)
-    result.found = sum(store.add_job(job) for job in jobs)
+    result.found = store.add_jobs(jobs)
 
     # Also picks up jobs left over from an earlier search that was interrupted.
     good: list[StoredJob] = []

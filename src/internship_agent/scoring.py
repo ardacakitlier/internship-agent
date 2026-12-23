@@ -61,12 +61,17 @@ def decide(
     elif assessment.weekly_hours is None:
         cons.append(text("hours_unknown"))
     else:
+        needed = assessment.weekly_hours
         free = round(available_weekly_hours(profile, minutes or 0))
-        fits = assessment.weekly_hours <= free
-        reason = text(
-            "fits_week" if fits else "too_many_hours", needed=assessment.weekly_hours, free=free
-        )
-        (pros if fits else blockers).append(reason)
+        # The trip to the centre is a guess, so without an address only the hours that are left
+        # with no travel at all can rule a job out.
+        most = free if is_exact else round(available_weekly_hours(profile))
+        if needed > most:
+            blockers.append(text("too_many_hours", needed=needed, free=most))
+        elif needed > free:
+            cons.append(text("hours_depend_on_office", needed=needed, free=free, most=most))
+        else:
+            pros.append(text("fits_week", needed=needed, free=free))
 
     score = float(max(0, min(100, assessment.skill_match)))
     if is_exact and minutes is not None:

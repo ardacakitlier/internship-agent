@@ -1,12 +1,9 @@
 """Data that moves between the sources, the scorer and the chat."""
 
-import hashlib
 from datetime import datetime
 from typing import Literal
 
 from pydantic import BaseModel, Field
-
-from .text import normalize
 
 Cefr = Literal["A1", "A2", "B1", "B2", "C1", "C2"]
 CEFR_ORDER: tuple[Cefr, ...] = ("A1", "A2", "B1", "B2", "C1", "C2")
@@ -17,24 +14,14 @@ class Job(BaseModel):
     title: str
     url: str
     company: str = ""
+    provider_id: str = ""  # "greenhouse:8443383": stays the same when the title or link changes
+    team: str = ""
     location: str = ""
     description: str = ""
     is_remote: bool = False
     posted_at: datetime | None = None
     lat: float | None = None
     lon: float | None = None
-
-    @property
-    def fingerprint(self) -> str:
-        """Same company and title means the same job, whichever site it came from.
-
-        Email alerts do not name the company reliably, so those fall back to the link.
-        """
-        if self.company:
-            key = f"{normalize(self.company)}|{normalize(self.title)}"
-        else:
-            key = self.url.split("?")[0]
-        return hashlib.sha256(key.encode()).hexdigest()[:16]
 
 
 class LanguageNeed(BaseModel):

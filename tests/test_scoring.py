@@ -71,6 +71,32 @@ def test_unknown_office_shows_the_centre_but_never_drops(
     assert not decision.commute_is_exact
 
 
+def test_estimated_commute_warns_but_never_rejects(make_job, make_assessment, profile) -> None:
+    """28 hours are free without travel, and 24 with 90 minutes each way."""
+    facts = make_assessment(weekly_hours=28)
+    decision = run(make_job(), facts, profile, minutes=90)
+    assert decision.keep
+    assert decision.score == 80
+    assert (decision.commute_minutes, decision.commute_is_exact) == (90, False)
+    assert not any("28 h" in pro for pro in decision.pros), "it is not presented as a sure fit"
+    (warning,) = decision.cons
+    assert "address is unknown" in warning
+    assert "28 h if it is close, 24 h" in warning
+
+
+def test_hours_that_never_fit_reject_without_an_address(make_job, make_assessment, profile) -> None:
+    decision = run(make_job(), make_assessment(weekly_hours=29), profile, minutes=90)
+    assert not decision.keep
+    assert decision.cons == ["Needs 29 h a week, your classes leave 28 h"]
+
+
+def test_a_known_office_still_counts_travel(make_job, make_assessment, profile) -> None:
+    job = make_job(lat=OFFICE[0], lon=OFFICE[1])
+    decision = run(job, make_assessment(weekly_hours=28), profile, minutes=40)
+    assert not decision.keep
+    assert decision.cons == ["Needs 28 h a week, your classes leave 24 h"]
+
+
 def test_long_commute_costs_points(make_job, make_assessment, profile) -> None:
     decision = run(make_job(lat=OFFICE[0], lon=OFFICE[1]), make_assessment(), profile, minutes=44)
     assert decision.score == 73

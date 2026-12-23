@@ -16,6 +16,7 @@ from internship_agent.sources.career_boards import (
     parse_ashby,
     parse_greenhouse,
     parse_lever,
+    parse_smartrecruiters,
 )
 from internship_agent.sources.email_alerts import EmailAlerts, parse_alert
 
@@ -70,6 +71,37 @@ def test_greenhouse() -> None:
         "Python & SQL",
     )
     assert wanted(job)
+
+
+def test_every_opening_keeps_the_id_and_team_of_its_hiring_system() -> None:
+    departments = [{"id": 1, "name": "Data"}]
+    greenhouse = {"jobs": [{**GREENHOUSE["jobs"][0], "id": 844, "departments": departments}]}
+    ashby = {"jobs": [{**ASHBY["jobs"][0], "id": "ab-1", "department": "R&D", "team": "Search"}]}
+    lever = [{**LEVER[0], "id": "cd-2", "categories": {"team": "Infra", "location": "Warsaw"}}]
+    smart = {
+        "content": [
+            {
+                "id": "7440",
+                "name": "Staż",
+                "company": {"identifier": "Acme"},
+                "department": {"label": "IT"},
+            }
+        ]
+    }
+    jobs = [
+        *parse_greenhouse(greenhouse, "Acme"),
+        *parse_ashby(ashby, "Acme"),
+        *parse_lever(lever, "Acme"),
+        *parse_smartrecruiters(smart, "Acme"),
+        *parse_adzuna({"results": [{**adzuna_item(["Warszawa"]), "id": "501"}]}),
+    ]
+    assert [(job.provider_id, job.team) for job in jobs] == [
+        ("greenhouse:844", "Data"),
+        ("ashby:ab-1", "Search"),
+        ("lever:cd-2", "Infra"),
+        ("smartrecruiters:7440", "IT"),
+        ("adzuna:501", ""),
+    ]
 
 
 def test_ashby_uses_every_office_and_hides_unlisted_jobs() -> None:

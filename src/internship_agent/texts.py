@@ -46,6 +46,16 @@ _TEXTS: dict[str, tuple[str, str]] = {
         "⚠️ Gönderilemedi: {error}\nTekrar denemek için Gönder'e bas.",
         "⚠️ Could not send: {error}\nPress Send to try again.",
     ),
+    "cv_problem": (
+        "⚠️ Önizleme hazırlanamadı: {error}\nDüzeltip Başvur'a tekrar bas.",
+        "⚠️ Could not prepare the preview: {error}\nFix it and press Apply again.",
+    ),
+    "content_changed": (
+        "⚠️ Bu önizlemeden sonra CV'n ya da bilgilerin değişmiş. Hiçbir şey göndermedim. "
+        "Yenisi aşağıda, uygunsa oradan gönder.",
+        "⚠️ Your CV or details have changed since this preview. Nothing was sent. "
+        "Check the new one below and send it from there.",
+    ),
     "already_handled": ("Bu zaten işlendi.", "This was already handled."),
     "send_unclear": (
         "⚠️ Gönderim yarıda kalmış, gidip gitmediğini bilmiyorum. "
@@ -87,6 +97,12 @@ _TEXTS: dict[str, tuple[str, str]] = {
     "too_many_hours": (
         "Haftada {needed} saat istiyor, derslerden {free} saat kalıyor",
         "Needs {needed} h a week, your classes leave {free} h",
+    ),
+    "hours_depend_on_office": (
+        "Haftada {needed} saat istiyor. Ofis adresi belli değil: yakınsa {most} saatin var, "
+        "merkez kadar uzaksa {free}",
+        "Needs {needed} h a week. The office address is unknown: you have {most} h if it is "
+        "close, {free} h if it is as far as the centre",
     ),
     "hours_unknown": ("Haftalık saat yazmıyor", "Weekly hours not stated"),
     "language_gap": (

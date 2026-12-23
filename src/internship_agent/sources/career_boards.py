@@ -46,6 +46,10 @@ SMARTRECRUITERS = "https://api.smartrecruiters.com/v1/companies"
 _PAGE = 100
 
 
+def _id(provider: str, item: Any) -> str:
+    return f"{provider}:{item['id']}" if item.get("id") else ""
+
+
 def _date(value: str | None) -> datetime | None:
     return datetime.fromisoformat(value) if value else None
 
@@ -56,6 +60,8 @@ def parse_greenhouse(data: Any, company: str) -> list[Job]:
             source="greenhouse",
             title=item["title"],
             company=company,
+            provider_id=_id("greenhouse", item),
+            team=", ".join(d["name"] for d in item.get("departments") or [] if d.get("name")),
             location=(item.get("location") or {}).get("name") or "",
             url=item["absolute_url"],
             # Greenhouse escapes the HTML once more inside the JSON.
@@ -79,6 +85,8 @@ def parse_ashby(data: Any, company: str) -> list[Job]:
                 source="ashby",
                 title=item["title"],
                 company=company,
+                provider_id=_id("ashby", item),
+                team=item.get("team") or item.get("department") or "",
                 location=" / ".join(p for p in places if p),
                 url=item["jobUrl"],
                 description=item.get("descriptionPlain") or "",
@@ -106,6 +114,8 @@ def parse_lever(data: Any, company: str) -> list[Job]:
                 source="lever",
                 title=item["text"],
                 company=company,
+                provider_id=_id("lever", item),
+                team=categories.get("team") or categories.get("department") or "",
                 location=" / ".join(places),
                 url=item["hostedUrl"],
                 description="\n".join(s for s in sections if s.strip()),
@@ -125,6 +135,8 @@ def parse_smartrecruiters(data: Any, company: str) -> list[Job]:
                 source="smartrecruiters",
                 title=item["name"],
                 company=company,
+                provider_id=_id("smartrecruiters", item),
+                team=(item.get("department") or {}).get("label") or "",
                 location=", ".join(p for p in (place.get("city"), place.get("country")) if p),
                 url=f"https://jobs.smartrecruiters.com/{item['company']['identifier']}/{item['id']}",
                 is_remote=bool(place.get("remote")),

@@ -47,6 +47,10 @@ flowchart LR
 SmartRecruiters), the Adzuna API, and the alert emails that LinkedIn, Pracuj.pl, OLX, Indeed and
 Just Join IT send you. It does not scrape those sites or log in to them.
 
+**Same opening or not.** An opening is known by the id its hiring system gives it, so two teams can
+use one title and both are shown. A copy on another site is matched by company and title, and only
+if the team, place, period and date do not disagree. When it is unclear, you see both.
+
 **The model reads, Python decides.** Claude turns a listing into facts: weekly hours, required
 languages, office address, how well the skills match. Ordinary, tested code compares those facts
 with your profile, so the same facts always give the same decision, and every rejection comes with
@@ -65,6 +69,9 @@ university to the office. Gaps under four hours do not count.
 
 - An email leaves only after a button press on a preview of that same email. Pressing twice sends
   it once, and pressing an old preview sends nothing.
+- Skipping an internship closes its open preview too.
+- If your CV or your details change after the preview, that preview cannot be sent. You get a new
+  one to approve.
 - If the program is closed in the middle of sending, it says so and does not send again.
 - Test mode is the default. Emails are saved as files until `SEND_EMAILS=true`.
 - The recipient is taken from the listing by a regular expression, never from the model, because a
@@ -111,7 +118,7 @@ Listings are read by `claude-haiku-5-5` and letters are written by `claude-opus-
 - Many companies accept applications only through a form on their site. For those, the bot writes
   the letter and gives the link, and you fill in the form.
 - Many listings do not give the office address. The bot then shows the time to the city centre,
-  says so, and does not reject the listing for distance.
+  says so, and does not reject the listing because of that estimate.
 - Travel times are typical for leaving home between 7:30 and 8:10 on a normal weekday.
 - Without Claude, matching is by keywords, so expect some odd scores.
 
@@ -125,10 +132,14 @@ ruff check . && ruff format --check . && mypy
 
 The tests use no network and no keys.
 
+A database from an older version is updated when the program starts. The old file is kept next to it
+as `agent.db.v0.bak`.
+
 | File | What it does |
 |---|---|
 | `sources/` | one module per kind of source |
 | `assistant.py` | reads listings and writes letters, with Claude or with rules |
+| `identity.py` | whether two listings are the same opening |
 | `scoring.py`, `schedule.py` | the decisions |
 | `transit.py` | timetable and travel times |
 | `pipeline.py` | one search, from sources to offers |
