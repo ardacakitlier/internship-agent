@@ -619,9 +619,9 @@ export interface components {
             campus_minutes: number | null;
             /**
              * Points
-             * @description What a long trip took off the score
+             * @description What a long trip took off the score. Null when an older version judged it
              */
-            points: number;
+            points: number | null;
             /**
              * Weekly Hours
              * @description On the way in a week, both ways. Null when the listing does not say enough
@@ -682,6 +682,11 @@ export interface components {
             spots: components["schemas"]["MapSpot"][];
             /** Without Address */
             without_address: number;
+            /**
+             * Outdated
+             * @description Trips that belong to an earlier state of the profile
+             */
+            outdated: number;
         };
         /** Cost */
         Cost: {

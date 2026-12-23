@@ -53,13 +53,15 @@ def web_link(url: str) -> str | None:
     return url if is_plain else None
 
 
-def _commute(decision: Decision, weekly_hours: int | None, minutes: int) -> schemas.Commute:
-    days = decision.office_days
+def _commute(
+    decision: Decision, trip: Trip, weekly_hours: int | None, minutes: int
+) -> schemas.Commute:
+    days = trip.office_days
     can_tell = days is not None or decision.workplace != "hybrid"
     return schemas.Commute(
         minutes=minutes,
-        is_exact=decision.commute_is_exact,
-        campus_minutes=decision.campus_minutes,
+        is_exact=trip.is_exact,
+        campus_minutes=trip.from_campus,
         points=decision.commute_points,
         weekly_hours=weekly_travel_hours(minutes, weekly_hours, days) if can_tell else None,
         is_at_least=days is None,
@@ -85,6 +87,12 @@ class Jobs:
             assessed_by="rules" if decision.by_rules else "ai",
         )
 
+    def _trip(self, decision: Decision) -> Trip:
+        """As it was judged. A university that the student took out of the profile is left out."""
+        trip = trip_of(decision)
+        knows_campus = self._profile is not None and self._profile.campus is not None
+        return trip if knows_campus else trip._replace(from_campus=None)
+
     def summary(self, row: JobRow) -> schemas.JobSummary:
         stored = row.stored
         job, decision, assessment = stored.job, stored.decision, stored.assessment
@@ -92,7 +100,8 @@ class Jobs:
         workplace = place_of(job, decision)
         commute = None
         if decision and decision.commute_minutes is not None and workplace != "remote":
-            commute = _commute(decision, weekly_hours, decision.commute_minutes)
+            trip = self._trip(decision)
+            commute = _commute(decision, trip, weekly_hours, decision.commute_minutes)
         return schemas.JobSummary(
             id=stored.id,
             title=job.title,
@@ -128,7 +137,7 @@ class Jobs:
             fit=self._fit(row),
             reasons_for=decision.pros if decision else [],
             reasons_against=decision.cons if decision else [],
-            profile_changed=self._has_changed_since(row),
+            profile_changed=self.has_changed_since(row),
             application_detail=self._application(row),
             interview=interviews[0] if interviews else None,
             history=[
@@ -138,7 +147,8 @@ class Jobs:
             is_history_complete=bool(events) and events[0].kind == "found",
         )
 
-    def _has_changed_since(self, row: JobRow) -> bool | None:
+    def has_changed_since(self, row: JobRow) -> bool | None:
+        """Whether the profile is another one than the listing was judged with."""
         key = row.stored.decision.profile_key if row.stored.decision else None
         return key != self._profile.judging_key() if key and self._profile else None
 
@@ -146,7 +156,7 @@ class Jobs:
         profile, assessment, decision = self._profile, row.stored.assessment, row.stored.decision
         if profile is None:
             return None
-        trip = trip_of(decision) if decision else Trip()
+        trip = self._trip(decision) if decision else Trip()
         minutes, is_exact = trip.from_home, trip.is_exact
         needed = assessment.weekly_hours if assessment else None
         # As in decide(): there are no classes in the summer, so the week does not matter.

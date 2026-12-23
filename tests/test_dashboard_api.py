@@ -244,7 +244,7 @@ def test_a_listing_in_detail(add, agent: Store, make_job, ask) -> None:
     assert detail["description"] == "<script>alert(1)</script> Python", "text, untouched"
     assert detail["match"] == {"score": 72, "level": "good", "assessed_by": "rules"}
     assert detail["commute"] == {
-        "minutes": 25, "is_exact": True, "campus_minutes": None, "points": 0,
+        "minutes": 25, "is_exact": True, "campus_minutes": None, "points": None,
         "weekly_hours": 2.5, "is_at_least": True,
     }  # fmt: skip
     assert detail["languages"] == [
@@ -1130,7 +1130,7 @@ CENTRE, FAR = (52.2300, 21.0100), (52.1640, 21.0900)
 def at_office(point: tuple[float, float], minutes: int, **changes) -> dict:
     return {
         "office": point, "commute_minutes": minutes, "commute_is_exact": True,
-        "workplace": "office",
+        "workplace": "office", "commute_points": 0,
     } | changes  # fmt: skip
 
 
@@ -1189,6 +1189,36 @@ def test_an_old_decision_finds_its_office_in_the_listing(add, ask) -> None:
     add(80, lat=CENTRE[0], lon=CENTRE[1], commute_minutes=20, commute_is_exact=True)
     add(79, commute_minutes=30, commute_is_exact=True)
     assert [trip["spot"] for trip in ask("commute")["trips"]] == [1, None]
+
+
+def test_points_that_nobody_recorded_are_not_invented(add, ask) -> None:
+    add(80, **at_office(CENTRE, 50, commute_points=None))
+    view = ask("commute")
+    assert view["groups"][2]["points"] is None and view["trips"][0]["commute"]["points"] is None
+    add(80, **at_office(CENTRE, 50, commute_points=10))
+    assert ask("commute")["groups"][2]["points"] == 10
+
+
+def test_a_trip_from_a_university_that_changed(home: Path, add, ask) -> None:
+    path = home / "private" / "profile.yaml"
+    data = yaml.safe_load(path.read_text(encoding="utf-8"))
+    data["weekly_busy"] = {"tue": ["08:00-12:00 algorithms"]}
+    campus = {"lat": 52.21, "lon": 21.01}
+
+    def study_at(campus: dict | None) -> str:
+        path.write_text(yaml.safe_dump(data | {"campus": campus}), encoding="utf-8")
+        return load_profile(path).judging_key()
+
+    trip = at_office(CENTRE, 20, campus_minutes=90) | {"profile_key": study_at(campus)}
+    job = add(80, **trip, weekly_hours=20)
+    view, near_classes = ask("commute"), ask(f"jobs/{job}")["fit"]["free_weekly_hours"]
+    assert (view["outdated"], view["trips"][0]["commute"]["campus_minutes"]) == (0, 90)
+    study_at(campus | {"lat": 52.3})
+    assert ask("commute")["outdated"] == 1
+    study_at(None)
+    view = ask("commute")
+    assert (view["outdated"], view["trips"][0]["commute"]["campus_minutes"]) == (1, None)
+    assert ask(f"jobs/{job}")["fit"]["free_weekly_hours"] > near_classes
 
 
 def test_the_map_shows_the_best_stop_of_every_square(home: Path, agent, profile, ask) -> None:

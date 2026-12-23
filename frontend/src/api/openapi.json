@@ -1930,9 +1930,16 @@
             "description": "From the university. Null when it is not known"
           },
           "points": {
-            "type": "integer",
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
             "title": "Points",
-            "description": "What a long trip took off the score"
+            "description": "What a long trip took off the score. Null when an older version judged it"
           },
           "weekly_hours": {
             "anyOf": [
@@ -2100,6 +2107,11 @@
           "without_address": {
             "type": "integer",
             "title": "Without Address"
+          },
+          "outdated": {
+            "type": "integer",
+            "title": "Outdated",
+            "description": "Trips that belong to an earlier state of the profile"
           }
         },
         "type": "object",
@@ -2110,7 +2122,8 @@
           "groups",
           "trips",
           "spots",
-          "without_address"
+          "without_address",
+          "outdated"
         ],
         "title": "CommuteView"
       },

@@ -1,10 +1,11 @@
 from pathlib import Path
 
 import pytest
+import yaml
 from dotenv import dotenv_values
 from pydantic import ValidationError
 
-from internship_agent.profile import Place, Profile, load_profile
+from internship_agent.profile import Place, Profile, load_profile, without_values
 
 
 def test_assistant_never_sees_private_details(profile: Profile) -> None:
@@ -37,3 +38,22 @@ def test_example_files_match_the_code() -> None:
     settings = (root / "src/internship_agent/settings.py").read_text(encoding="utf-8")
     for name in dotenv_values(root / ".env.example"):
         assert f'"{name}"' in settings
+
+
+@pytest.mark.parametrize(
+    ("text", "names"),
+    [
+        ("campus: {lat: 52.1234}", "campus.lon"),
+        ("home: {lat: 52.1234, lon: east}", "home.lon"),
+        ("home: 52.1234: 21", "line 1"),
+    ],
+)
+def test_a_mistake_is_named_without_the_place(tmp_path, text: str, names: str) -> None:
+    """The terminal ends up in screenshots and questions. The coordinates of home must not."""
+    path = tmp_path / "profile.yaml"
+    path.write_text(text, encoding="utf-8")
+    with pytest.raises((ValidationError, yaml.YAMLError)) as caught:
+        load_profile(path)
+    message = without_values(caught.value)
+    assert names in message
+    assert "52.1234" not in message and "east" not in message

@@ -19,7 +19,7 @@ import { Sheet } from "@/components/ui/sheet";
 import { Skeleton } from "@/components/ui/skeleton";
 import { cn } from "@/lib/cn";
 import { useFormat } from "@/lib/format";
-import { SourceName, Unknown, WeeklyTravel, WorkText } from "./facts";
+import { NotRecorded, SourceName, Unknown, WeeklyTravel, WorkText } from "./facts";
 import { InterviewFacts } from "./interview";
 import { ScoreMeter } from "./score";
 import { JobStatusIcon, JobStatusLabel } from "./status";
@@ -279,7 +279,7 @@ function CommuteFacts({ commute }: { commute: NonNullable<JobDetail["commute"]> 
           <WeeklyTravel commute={commute} />
         </Fact>
       )}
-      {points > 0 && (
+      {points !== null && points > 0 && (
         <Fact name={t("commute.score")}>{t("commute.pointsOff", { count: points })}</Fact>
       )}
     </>
@@ -311,11 +311,7 @@ function Details({ job }: { job: JobDetail }) {
           {job.posted_at ? format.date(job.posted_at) : <Unknown />}
         </Fact>
         <Fact name={t("job.found")}>
-          {job.found_at ? (
-            format.dateTime(job.found_at)
-          ) : (
-            <span className="font-normal text-muted">{t("common.notRecorded")}</span>
-          )}
+          {job.found_at ? format.dateTime(job.found_at) : <NotRecorded />}
         </Fact>
         <Fact name={t("job.id")}>
           <span className="font-mono">{job.id}</span>

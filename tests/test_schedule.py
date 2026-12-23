@@ -95,6 +95,23 @@ def test_office_days_are_the_ones_where_the_trip_costs_least(profile: Profile) -
     assert available_weekly_hours(busy, travel_minutes=60, office_days=3) == 35
 
 
+def test_a_day_full_of_classes_is_no_office_day(profile: Profile) -> None:
+    full = ["08:00-18:00 classes"]
+    busy = week(profile, mon=full, tue=["08:00-12:00 a"], wed=["08:00-13:00 b"])  # 0, 6, 5, 10, 10
+    assert available_weekly_hours(busy, travel_minutes=60, office_days=1) == 27
+    assert available_weekly_hours(busy, travel_minutes=60, office_days=4) == 25
+    busy = week(profile, mon=full, tue=full, wed=full, thu=full, fri=["08:00-13:00 b"])
+    assert available_weekly_hours(busy, travel_minutes=60, office_days=1) == 4
+
+
+def test_too_few_days_for_the_office_leave_only_shifts_there(profile: Profile) -> None:
+    short = ["08:00-13:30 classes"]  # 4.5 hours are left, and none after a trip of an hour
+    busy = week(profile, mon=short, tue=short, wed=short, thu=short)
+    assert available_weekly_hours(busy) == 26
+    assert available_weekly_hours(busy, travel_minutes=60, office_days=1) == 26
+    assert available_weekly_hours(busy, travel_minutes=60, office_days=2) == 8
+
+
 @pytest.mark.parametrize(
     ("weekly_hours", "office_days", "travel"),
     [(None, 2, 2.0), (40, 2, 2.0), (20, None, 3.0), (40, None, 5.0), (None, None, None)],

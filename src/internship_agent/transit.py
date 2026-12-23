@@ -248,7 +248,8 @@ def read_table(path: Path, origin: Point, feed_time: float | None = None) -> lis
         table = json.loads(path.read_text(encoding="utf-8"))
         if table["origin"] != list(origin) or feed_time not in {None, table["feed"]}:
             return None
-        return [(lat, lon, minutes) for lat, lon, minutes in table["stops"]]
+        stops = [(float(lat), float(lon), float(minutes)) for lat, lon, minutes in table["stops"]]
+        return stops if all(math.isfinite(number) for stop in stops for number in stop) else None
     except (OSError, ValueError, KeyError, TypeError):
         return None  # missing, of an older version, or cut off in the middle
 

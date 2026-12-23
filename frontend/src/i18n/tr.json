@@ -459,7 +459,9 @@
     "spot": "Haritadaki numarası:",
     "offMap": "Haritanın dışında",
     "withoutAddress_one": "{{count, number}} ilan daha ofisinin yerini yazmıyor.",
-    "withoutAddress_other": "{{count, number}} ilan daha ofisinin yerini yazmıyor."
+    "withoutAddress_other": "{{count, number}} ilan daha ofisinin yerini yazmıyor.",
+    "outdated_one": "Bu ilanlardan {{count, number}} tanesi profilinin önceki haliyle değerlendirildi. Yol süresi güncel olmayabilir.",
+    "outdated_other": "Bu ilanlardan {{count, number}} tanesi profilinin önceki haliyle değerlendirildi. Yol süresi güncel olmayabilir."
   },
   "usage": {
     "mode": "Mod",

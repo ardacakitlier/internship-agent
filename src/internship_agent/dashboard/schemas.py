@@ -61,7 +61,9 @@ class Commute(BaseModel):
     minutes: int
     is_exact: bool = Field(description="False: the trip to the city centre, for lack of an address")
     campus_minutes: int | None = Field(description="From the university. Null when it is not known")
-    points: int = Field(description="What a long trip took off the score")
+    points: int | None = Field(
+        description="What a long trip took off the score. Null when an older version judged it"
+    )
     weekly_hours: float | None = Field(
         description="On the way in a week, both ways. Null when the listing does not say enough"
     )
@@ -390,6 +392,7 @@ class CommuteView(BaseModel):
     trips: list[CommuteTrip] = Field(description="To known offices, the shortest first")
     spots: list[MapSpot]
     without_address: int
+    outdated: int = Field(description="Trips that belong to an earlier state of the profile")
 
 
 class CalendarWeek(BaseModel):

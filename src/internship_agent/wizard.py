@@ -12,7 +12,7 @@ import yaml
 from pydantic import ValidationError
 
 from .models import CEFR_ORDER
-from .profile import WEEKDAYS, BusyBlock, Profile
+from .profile import WEEKDAYS, BusyBlock, Profile, without_values
 
 Ask = Callable[[str], str]
 FindChat = Callable[[str], str | None]
@@ -297,7 +297,8 @@ def _write_profile(path: Path, data: dict[str, Any]) -> None:
         Profile.model_validate(data)
     except ValidationError as error:
         # Keep the answers: fixing one line beats typing everything again.
-        print(f"Bir şey eksik ya da hatalı, dosyada düzelt / Please fix in the file:\n{error}")
+        print("Bir şey eksik ya da hatalı, dosyada düzelt / Please fix in the file:")
+        print(without_values(error))
     path.parent.mkdir(parents=True, exist_ok=True)
     text = yaml.safe_dump(data, allow_unicode=True, sort_keys=False)
     path.write_text(text, encoding="utf-8")

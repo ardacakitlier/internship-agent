@@ -8,7 +8,7 @@ import { Page } from "@/components/page";
 import { Fact, Panel } from "@/components/panel";
 import { EmptyState, ErrorState, Loading } from "@/components/states";
 import { Skeleton } from "@/components/ui/skeleton";
-import { Unknown, WeeklyTravel, WorkText } from "@/job/facts";
+import { NotRecorded, Unknown, WeeklyTravel, WorkText } from "@/job/facts";
 import { JobLink } from "@/job/job-link";
 import { cn } from "@/lib/cn";
 import { useFormat } from "@/lib/format";
@@ -78,7 +78,7 @@ function GroupFacts({ group }: { group: Group }) {
         </Fact>
         <Fact name={t("commute.score")}>
           {isRemote || points === 0 ? t("commute.noPoints") : null}
-          {!isRemote && points === null && <Unknown />}
+          {!isRemote && points === null && (minutes === null ? <Unknown /> : <NotRecorded />)}
           {!isRemote && points !== null && points > 0 && t("commute.pointsOff", { count: points })}
         </Fact>
       </dl>
@@ -227,7 +227,9 @@ function TripRow({ trip, isActive, hasMap }: { trip: Trip; isActive: boolean; ha
               <WeeklyTravel commute={commute} />
             </span>
           )}
-          {commute.points > 0 && <span>{t("commute.pointsOff", { count: commute.points })}</span>}
+          {commute.points !== null && commute.points > 0 && (
+            <span>{t("commute.pointsOff", { count: commute.points })}</span>
+          )}
         </p>
       </div>
     </div>
@@ -238,7 +240,7 @@ function Places({ view }: { view: CommuteView }) {
   const { t } = useTranslation();
   const [active, setActive] = useState<number | null>(null);
   const { data: health } = useHealth();
-  const { map, trips, without_address: unknown } = view;
+  const { map, trips, without_address: unknown, outdated } = view;
   return (
     <div className="grid items-start gap-5 lg:grid-cols-2">
       <Panel
@@ -287,6 +289,11 @@ function Places({ view }: { view: CommuteView }) {
               </li>
             ))}
           </ol>
+        )}
+        {outdated > 0 && (
+          <p className="border-t px-4 py-3 text-sm text-muted">
+            {t("commute.outdated", { count: outdated })}
+          </p>
         )}
         {unknown > 0 && (
           <p className="border-t px-4 py-3 text-sm text-muted">

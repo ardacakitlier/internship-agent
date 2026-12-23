@@ -216,7 +216,8 @@ service.
   like five. A trip over your own limit rules a listing out, however rare it is.
 - **The map** is drawn on your computer from the same travel times, so no map service learns where
   you look. In the demo, times are only estimated from the distance. With your own data, metro and
-  tram lines show.
+  tram lines show. Its darkest squares show which part of the city you live in, so think of that
+  before you share a picture of it.
 
 **Hours.** Each day counts with its longest free stretch between 8:00 and 18:00, from four hours up
 to eight. For one listing, the trip between classes and the office is taken off as well, so it can
@@ -471,8 +472,8 @@ These are synthetic requests, not measured savings: no real API usage was measur
   says so, and does not reject the listing because of that estimate.
 - Travel times are typical for leaving between 7:30 and 8:10 on a normal weekday. The way from
   university in the afternoon can take a little longer or shorter.
-- Listings that were judged by an earlier version show no trip from university and no hybrid work,
-  until they are judged again.
+- Listings that were judged by an earlier version show no trip from university, no hybrid work and no
+  points for the trip, until they are judged again.
 - Without Claude, matching is by keywords, so expect some odd scores. `preview` lists the undecided
   listings with the reasons, and `/status` counts them.
 - A listing that no source has shown for 30 days is treated as closed. It is not read or recommended

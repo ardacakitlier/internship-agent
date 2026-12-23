@@ -167,3 +167,12 @@ def test_a_broken_table_is_made_again(timetable: Path, content: str) -> None:
     assert transit.read_table(path, A) is None
     assert prepared(timetable, A).minutes_to(C)
     assert json.loads(path.read_text(encoding="utf-8"))["origin"] == list(A)
+
+
+@pytest.mark.parametrize("minutes", [None, float("nan"), float("inf"), "soon"])
+def test_a_table_with_impossible_minutes_is_not_used(tmp_path: Path, minutes) -> None:
+    path = tmp_path / "from_home.json"
+    transit.write_table(path, A, [(*C, 12), (*C, minutes)])
+    assert transit.read_table(path, A) is None
+    transit.write_table(path, A, [(*C, 12)])
+    assert transit.read_table(path, A) == [(*C, 12)]

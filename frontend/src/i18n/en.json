@@ -459,7 +459,9 @@
     "spot": "Number on the map:",
     "offMap": "Outside the map",
     "withoutAddress_one": "{{count, number}} more listing does not say where its office is.",
-    "withoutAddress_other": "{{count, number}} more listings do not say where their office is."
+    "withoutAddress_other": "{{count, number}} more listings do not say where their office is.",
+    "outdated_one": "{{count, number}} of these listings was judged with an earlier version of your profile, so its trip can be out of date.",
+    "outdated_other": "{{count, number}} of these listings were judged with an earlier version of your profile, so their trips can be out of date."
   },
   "usage": {
     "mode": "Mode",

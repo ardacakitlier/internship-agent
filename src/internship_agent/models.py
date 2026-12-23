@@ -83,7 +83,7 @@ class Decision(BaseModel):
     commute_is_exact: bool = False
     # Decisions of older versions do not have what follows.
     campus_minutes: int | None = None  # from the university, to the same place
-    commute_points: int = 0  # what a long trip took off the score
+    commute_points: int | None = None  # what a long trip took off the score
     office: tuple[float, float] | None = None
     workplace: Workplace | None = None
     office_days: int | None = None

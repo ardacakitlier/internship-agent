@@ -23,6 +23,12 @@ export function Unknown() {
   return <span className="font-normal text-muted">{t("common.unknown")}</span>;
 }
 
+/** For what an older version of the program did not keep. */
+export function NotRecorded() {
+  const { t } = useTranslation();
+  return <span className="font-normal text-muted">{t("common.notRecorded")}</span>;
+}
+
 export function WorkText({ job }: { job: Pick<JobSummary, "workplace" | "office_days"> }) {
   const { t } = useTranslation();
   if (job.office_days !== null) return t("work.hybridDays", { count: job.office_days });

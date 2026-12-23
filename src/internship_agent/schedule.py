@@ -48,12 +48,15 @@ def available_weekly_hours(
 ) -> float:
     """Hours free for work, ignoring gaps too short to be worth a shift.
 
-    With fewer office days, the student goes there when the trip costs the least.
+    With fewer office days, the student goes there when the trip costs the least. Only a day that
+    leaves time for a shift after the trip can be one of them.
     """
     days = range(len(WEEKDAYS))
     at_home = [counted_hours(longest_free_slot(profile, day)) for day in days]
     after_trip = [counted_hours(longest_free_slot(profile, day, travel_minutes)) for day in days]
-    lost = sorted(all_ - left for all_, left in zip(at_home, after_trip, strict=True))
+    lost = sorted(all_ - left for all_, left in zip(at_home, after_trip, strict=True) if left)
+    if len(lost) < office_days:
+        return sum(after_trip)  # every shift has to be in the office
     return sum(at_home) - sum(lost[:office_days])
 
 

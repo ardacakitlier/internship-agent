@@ -402,6 +402,7 @@ export const commute: CommuteView = {
   ],
   spots: [{ number: 1, x: 2.5, y: 1.5 }],
   without_address: 1,
+  outdated: 0,
 };
 
 export const usage: Usage = {

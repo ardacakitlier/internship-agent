@@ -66,6 +66,11 @@ def commute_view(
             job.workplace != "remote" and not (job.commute and job.commute.is_exact)
             for job in summaries
         ),
+        outdated=sum(
+            bool(jobs.has_changed_since(row))
+            for row, job in zip(rows, summaries, strict=True)
+            if job.commute and job.commute.is_exact
+        ),
     )
 
 
@@ -115,13 +120,14 @@ def _group(workplace: Workplace, summaries: Sequence[schemas.JobSummary]) -> sch
     found = [job for job in summaries if job.workplace == workplace]
     exact = [job.commute for job in found if job.commute and job.commute.is_exact]
     weekly = [commute.weekly_hours for commute in exact if commute.weekly_hours is not None]
+    points = [commute.points for commute in exact if commute.points is not None]
     return schemas.WorkplaceGroup(
         workplace=workplace,
         jobs=len(found),
         strong_matches=sum(job.match is not None and job.match.level == "strong" for job in found),
         minutes=round(median(commute.minutes for commute in exact)) if exact else None,
         weekly_hours=round(median(weekly), 1) if weekly else None,
-        points=round(median(commute.points for commute in exact)) if exact else None,
+        points=round(median(points)) if points else None,
     )
 
 

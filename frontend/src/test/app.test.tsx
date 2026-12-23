@@ -607,6 +607,28 @@ describe("commute", () => {
     expect(screen.getByText(/With “campus” in your profile/)).toBeInTheDocument();
   });
 
+  it("says when trips are out of date, and does not guess old points", async () => {
+    const [remote, hybrid, office] = commute.groups;
+    const [first, second] = commute.trips;
+    if (!hybrid || !first) throw new Error("the sample changed");
+    const old = { ...first, commute: { ...first.commute, points: null } };
+    openApp("/commute", {
+      commute: {
+        ...commute,
+        groups: [remote, { ...hybrid, points: null }, office],
+        trips: [old, second],
+        outdated: 1,
+      },
+    });
+    const page = await main();
+    expect(await page.findByText(/^1 of these listings was judged with an earlier/)).toBeVisible();
+    const [, middle] = within(page.getByRole("region", { name: /^Remote, hybrid/ })).getAllByRole(
+      "listitem",
+    );
+    expect(middle).toHaveTextContent("Match scoreNot recorded");
+    expect(page.queryByText(/points? less/)).not.toBeInTheDocument();
+  });
+
   it("asks for the setup when there is no profile", async () => {
     openApp("/commute", { commute: [404, "profile_missing"] });
     expect(await screen.findByText(/internship-agent setup/)).toBeInTheDocument();
