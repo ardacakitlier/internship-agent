@@ -37,6 +37,17 @@ DEMO_PROFILE: dict[str, object] = {
     "message_language": "en",
 }
 
+# A calendar that the student imported: (weekday, start, end, title). It stands in this week and in
+# the next one. Without times it is there the whole day.
+EVENTS: tuple[tuple[int, str, str, str], ...] = (
+    (0, "14:00", "15:30", "Study group"),
+    (1, "10:00", "11:00", "Dentist"),
+    (2, "12:30", "14:30", "Career fair"),
+    (3, "18:00", "19:30", "Volleyball"),
+    (4, "", "", "Databases report due"),
+    (5, "11:00", "13:00", "Open day at the city library"),
+)
+
 # Real districts, so that travel times look right. (latitude, longitude)
 PLACES: dict[str, tuple[float, float]] = {
     "Śródmieście": (52.2310, 21.0100),
@@ -188,6 +199,19 @@ ROLES: dict[str, Role] = {
 
 
 @dataclass(frozen=True)
+class Meeting:
+    """`days` leads there from today: to the next of these weekdays, then to the next of those.
+
+    So the demo looks the same on every day of the week.
+    """
+
+    days: tuple[tuple[int, ...], ...]
+    start: str
+    end: str
+    place: str = ""
+
+
+@dataclass(frozen=True)
 class Listing:
     title: str
     company: str
@@ -206,8 +230,11 @@ class Listing:
     # What the company wrote, and how many days after the listing was found.
     answers: tuple[tuple[ReplyKind, int], ...] = ()
     is_judged: bool = True  # The student has said what the last answer means.
+    interview: Meeting | None = None
 
 
+_WITH_CLASSES = ((0, 2, 3),)  # in the morning, so that the first interview clashes
+_FRIDAY = (4,)
 _PL: tuple[tuple[str, Cefr], ...] = (("pl", "C1"),)
 _BOTH: tuple[tuple[str, Cefr], ...] = (("en", "B2"), ("pl", "B1"))
 
@@ -241,7 +268,7 @@ LISTINGS: tuple[Listing, ...] = (
     Listing("Frontend Intern (React)", "Fernweh Mobility", "Żoliborz", "frontend", "adzuna", 2, 74,
             20, "skipped"),
     Listing("Security Engineering Intern", "Owlgate Security", "Wola", "security", "ashby", 3, 82,
-            20, "sent", answers=(("received", 1),)),
+            20, "sent", answers=(("received", 1), ("interview", 2))),
     Listing("Data Engineering Intern", "Kestrelway", "Śródmieście", "data", "greenhouse", 3, 92, 20,
             "unconfirmed"),
     Listing("QA Automation Intern", "Vistulane", "Ochota", "qa", "smartrecruiters", 3, 66, 20,
@@ -271,13 +298,16 @@ LISTINGS: tuple[Listing, ...] = (
     Listing("Research Engineering Intern", "Nimbrook Health", "Mokotów", "ml", "greenhouse", 8, 71,
             32, "rejected"),
     Listing("Internal Tools Intern", "Kestrelway", "Śródmieście", "tools", "greenhouse", 9, 88, 16,
-            "sent", answers=(("received", 1), ("interview", 6))),
+            "sent", answers=(("received", 1), ("interview", 6)),
+            interview=Meeting(_WITH_CLASSES, "11:00", "12:00", "ul. Przykładowa 20, Śródmieście")),
     Listing("Junior SOC Intern", "Owlgate Security", "Wola", "security", "ashby", 9, 68, 30,
             "rejected", _BOTH),
     Listing("React Developer Intern", "Copperpine", "Mokotów", "frontend", "justjoin.it alert", 10,
             70, 20, "skipped"),
     Listing("Data Quality Intern", "Vistulane", "Ochota", "data", "smartrecruiters", 11, 84, 20,
-            "manual", also_on="indeed.com alert"),
+            "manual", also_on="indeed.com alert", answers=(("interview", 8),),
+            interview=Meeting((*_WITH_CLASSES, _FRIDAY), "14:00", "14:45",
+                              "https://meet.example.com/demo")),
     Listing("Robotics Software Intern", "Bursztyn Robotics", "Włochy", "embedded", "adzuna", 12, 52,
             None, "new", by_rules=True),
     Listing("Growth Marketing Intern", "Zapiekanka Studio", "Praga-Północ", "marketing",

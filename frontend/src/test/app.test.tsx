@@ -6,7 +6,10 @@ import { language } from "@/lib/preferences";
 import { openApp } from "./app";
 import {
   applications,
+  calendar,
+  emptyCalendar,
   emptyOverview,
+  interview,
   jobDetail,
   jobPage,
   job,
@@ -15,6 +18,8 @@ import {
   usage,
 } from "./data";
 import { setScreen } from "./screen";
+
+const PATHS = PAGES.map(({ path }) => path);
 
 /** The page without the navigation around it. */
 const main = async () => within(await screen.findByRole("main"));
@@ -37,7 +42,7 @@ describe("navigation", () => {
   });
 
   it("explains an unknown address", async () => {
-    const app = openApp("/calendar");
+    const app = openApp("/nowhere");
     await app.user.click(await (await main()).findByRole("link", { name: "Go to overview" }));
     await screen.findByRole("heading", { name: /Mira/ });
   });
@@ -103,13 +108,21 @@ describe("overview", () => {
   });
 
   it("says exactly what waits for the student, and where to find it", async () => {
-    const attention = { offered: 7, draft: 1, failed: 0, unconfirmed: 1, replies: 2 };
+    const attention = {
+      offered: 7,
+      draft: 1,
+      failed: 0,
+      unconfirmed: 1,
+      replies: 2,
+      without_time: 1,
+    };
     const app = openApp("/", { overview: { ...overview, attention } });
     const panel = within(await screen.findByRole("region", { name: "Needs your attention" }));
     const links = panel.getAllByRole("link");
     expect(links.map((link) => link.textContent)).toEqual([
       "1 unconfirmed deliveryLook in Sent in Gmail first",
       "2 answers to readRead it in Gmail, then say what it means",
+      "1 interview without a timeEnter it in Telegram with /calendar",
       "1 letter to approveSend it or cancel it",
       "7 suggestions to decide onApply or skip",
     ]);
@@ -540,6 +553,94 @@ describe("AI usage", () => {
   });
 });
 
+describe("calendar", () => {
+  it("shows the week with the clash, and where to go", async () => {
+    const app = openApp("/calendar");
+    expect(await screen.findByText("10 h still free this week")).toBeInTheDocument();
+    const list = within(screen.getByRole("region", { name: "Interviews" }));
+    expect(list.getByText("Thu, Dec 24, 11:00–12:00")).toBeInTheDocument();
+    expect(list.getByText("At the same time: Class (08:00–12:00)")).toBeInTheDocument();
+    for (const [name, href] of [
+      [/^Open the meeting/, interview.link],
+      [/^Add to Google Calendar/, interview.google_link],
+    ] as const) {
+      const link = list.getByRole("link", { name });
+      expect(link).toHaveAttribute("href", href);
+      expect(link).toHaveAttribute("rel", "noopener noreferrer nofollow");
+    }
+    expect(list.getByRole("link", { name: "Download (.ics)" })).toHaveAttribute(
+      "href",
+      "/api/v1/calendar/interviews.ics",
+    );
+    expect(list.getByText("The time is missing")).toBeInTheDocument();
+    expect(screen.getByText("Linked calendar")).toBeInTheDocument();
+
+    const day = within(screen.getByRole("region", { name: /24/ }));
+    const [lesson, meeting] = day.getAllByRole("listitem");
+    expect(lesson).toHaveTextContent("Class: 08:00–12:00 Class");
+    expect(meeting).toHaveTextContent("At the same time: Class");
+    await app.user.click(day.getByRole("link", { name: "Python Intern" }));
+    expect(await screen.findByRole("dialog")).toBeInTheDocument();
+    expect(app.address()).toBe("/calendar?job=1");
+  });
+
+  it("asks for the week in the address, and for nothing that is not a date", async () => {
+    const app = openApp("/calendar?week=2026-12-28&job=x");
+    await screen.findByRole("heading", { name: /Dec 21/ });
+    expect(app.lastQuery("calendar")?.toString()).toBe("week=2026-12-28");
+    await app.user.click(screen.getByRole("link", { name: "Previous week" }));
+    await waitFor(() => {
+      expect(app.lastQuery("calendar")?.get("week")).toBe("2026-12-14");
+    });
+    await app.user.click(screen.getByRole("link", { name: "This week" }));
+    await waitFor(() => {
+      expect(app.lastQuery("calendar")?.has("week")).toBe(false);
+    });
+    app.unmount();
+    const other = openApp("/calendar?week=yesterday");
+    await screen.findByRole("heading", { name: /Dec 21/ });
+    expect(other.lastQuery("calendar")?.has("week")).toBe(false);
+  });
+
+  it("is a list on a phone", async () => {
+    setScreen({ isWide: false });
+    openApp("/calendar");
+    const week = within(await screen.findByRole("region", { name: "Your week" }));
+    expect(week.getByRole("heading", { name: /Wed, Dec 23, today/ })).toBeInTheDocument();
+    expect(week.getByText("Databases report due")).toBeInTheDocument();
+    expect(week.getByText("At the same time: Class (08:00–12:00)")).toBeInTheDocument();
+    expect(week.getAllByText("Nothing planned")).toHaveLength(5);
+  });
+
+  it("tells how to begin when there is nothing yet", async () => {
+    openApp("/calendar", { calendar: emptyCalendar });
+    expect(await screen.findByText(/No interviews yet/)).toBeInTheDocument();
+    expect(screen.queryByRole("link", { name: /Download/ })).not.toBeInTheDocument();
+    expect(screen.getByText(/internship-agent calendar import/)).toBeInTheDocument();
+  });
+
+  it("needs a profile, and says so", async () => {
+    openApp("/calendar", { calendar: [404, "profile_missing"] });
+    expect(await (await main()).findByText("No profile yet")).toBeInTheDocument();
+    expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+  });
+
+  it("puts the next interview on the overview and in the listing", async () => {
+    const app = openApp("/", {
+      overview: { ...overview, next_interview: interview },
+      "jobs/1": { ...jobDetail, interview },
+      calendar,
+    });
+    const link = await screen.findByRole("link", { name: /^Next interview: Thu, Dec 24, 11:00/ });
+    await app.user.click(link);
+    expect(app.address()).toBe("/calendar?week=2026-12-24");
+    app.unmount();
+    openApp("/discover?job=1", { "jobs/1": { ...jobDetail, interview } });
+    const panel = within(await screen.findByRole("dialog"));
+    expect(await panel.findByText("Thu, Dec 24, 11:00–12:00")).toBeInTheDocument();
+  });
+});
+
 describe("profile and settings", () => {
   it("draws the week from the API's own numbers", async () => {
     openApp("/profile");
@@ -593,14 +694,11 @@ describe("profile and settings", () => {
 });
 
 describe("loading and errors", () => {
-  it.each(["/", "/discover", "/applications", "/usage", "/profile", "/settings"])(
-    "says that %s is loading",
-    async (path) => {
-      const name = path === "/" ? "overview" : path.slice(1).replace("discover", "jobs");
-      openApp(path, { [name]: "wait" });
-      expect(await (await main()).findByRole("status")).toHaveTextContent("Loading");
-    },
-  );
+  it.each(PATHS)("says that %s is loading", async (path) => {
+    const name = path === "/" ? "overview" : path.slice(1).replace("discover", "jobs");
+    openApp(path, { [name]: "wait" });
+    expect(await (await main()).findByRole("status")).toHaveTextContent("Loading");
+  });
 
   it.each([
     ["/profile", "profile", [503, "profile_invalid"], /has a mistake/],
@@ -654,16 +752,16 @@ describe("command palette", () => {
 });
 
 describe("texts", () => {
-  const PATHS = ["/", "/discover", "/applications", "/usage", "/profile", "/settings"];
   const empty = {
     overview: emptyOverview,
     jobs: jobPage([]),
     applications: { ...applications, items: [], total: 0, pages: 0, states: {} },
+    calendar: emptyCalendar,
     usage: { ...usage, mode: "free", history: [], fallback: null, has_prices: false },
     profile: [404, "profile_missing"] as [number, string],
   };
   const broken = Object.fromEntries(
-    ["overview", "jobs", "applications", "usage", "profile", "settings"].map((name) => [
+    ["overview", "jobs", "applications", "calendar", "usage", "profile", "settings"].map((name) => [
       name,
       [503, "database_unavailable"] as [number, string],
     ]),
@@ -683,7 +781,7 @@ describe("texts", () => {
       expect(within(page).queryByRole("status")).not.toBeInTheDocument();
     });
     const texts = page.innerHTML.replace(/<[^>]*>/g, "\n");
-    expect(texts).not.toMatch(/\b[a-z]+\.[a-z][a-zA-Z_]+\b(?<!\.yaml|\.env)/); // a missing key
+    expect(texts).not.toMatch(/\b[a-z]+\.[a-z][a-zA-Z_]+\b(?<!\.yaml|\.env|\.ics)/); // a missing key
     const untranslated = texts.split("\n").filter((text) => ENGLISH.test(text));
     expect(untranslated).toEqual([]);
   });

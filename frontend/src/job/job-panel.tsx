@@ -20,6 +20,7 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { cn } from "@/lib/cn";
 import { useFormat } from "@/lib/format";
 import { SourceName, Unknown } from "./facts";
+import { InterviewFacts } from "./interview";
 import { ScoreMeter } from "./score";
 import { JobStatusIcon, JobStatusLabel } from "./status";
 import { useJobPanel } from "./use-job-panel";
@@ -220,6 +221,11 @@ function Application({ job }: { job: JobDetail }) {
             </span>
           </span>
         </p>
+      )}
+      {job.interview && (
+        <div className="mt-3 rounded-md border px-3 py-2">
+          <InterviewFacts interview={job.interview} />
+        </div>
       )}
       {application && <Attempt application={application} />}
       {application?.channel && (

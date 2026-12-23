@@ -10,12 +10,14 @@ import tempfile
 from collections import Counter
 from collections.abc import Iterator
 from contextlib import contextmanager
-from datetime import UTC, datetime, timedelta
+from datetime import UTC, date, datetime, time, timedelta
+from itertools import product
 from pathlib import Path
 from zoneinfo import ZoneInfo
 
 import yaml
 
+from ..agenda import CalendarEvent, midnight
 from ..budget import AiBudget, Attempt
 from ..models import Assessment, Job, LanguageNeed, Letter
 from ..profile import Profile
@@ -24,7 +26,7 @@ from ..settings import Settings, demo_settings
 from ..store import REPLIES_READ_AT, Store, Tokens
 from ..text import normalize
 from ..transit import RoughCommute
-from .demo_data import DEMO_PROFILE, LISTINGS, PLACES, ROLES, Listing
+from .demo_data import DEMO_PROFILE, EVENTS, LISTINGS, PLACES, ROLES, Listing, Meeting
 
 _LATEST_SEARCH_HOUR = 8
 _HISTORY_DAYS = 45
@@ -79,6 +81,8 @@ class _DemoStore(Store):
         super().__init__(":memory:")
         self._settings = settings
         self._profile = profile
+        self._now = now
+        self._today = now.astimezone(_TIMEZONE).date()
         self._commute = RoughCommute((profile.home.lat, profile.home.lon))
         self._random = random.Random(7)  # the same demo every time
         search = now.astimezone(_TIMEZONE).replace(
@@ -96,6 +100,7 @@ class _DemoStore(Store):
             self._add_finished_search(days_ago, by_day[days_ago], offered)
             self._use_ai(days_ago)
         self.set_meta(REPLIES_READ_AT, self._at(0, 12).astimezone(UTC).isoformat())
+        self._add_calendar()
 
     def save_as(self, path: Path) -> None:
         file = Store(path)  # creates the file with the same tables
@@ -136,11 +141,41 @@ class _DemoStore(Store):
             if is_open or kind in {"received", "unclear", "undelivered"}:
                 continue
             self.set_stage(job_id, kind, 1)
-            self._db.execute(
-                "UPDATE events SET at = ? WHERE id = (SELECT MAX(id) FROM events)",
-                (_stored(at + timedelta(minutes=self._random.uniform(5, 90))),),
-            )
-            self._db.commit()
+            judged_at = at + timedelta(minutes=self._random.uniform(5, 90))
+            self._set_time_of_last_event(judged_at)
+            if listing.interview and (kind, days) == listing.answers[-1]:
+                self._plan(job_id, listing.interview)
+                self._set_time_of_last_event(judged_at + timedelta(minutes=1))
+
+    def _set_time_of_last_event(self, at: datetime) -> None:
+        self._db.execute(
+            "UPDATE events SET at = ? WHERE id = (SELECT MAX(id) FROM events)", (_stored(at),)
+        )
+        self._db.commit()
+
+    def _plan(self, job_id: int, meeting: Meeting) -> None:
+        day = self._today
+        for weekdays in meeting.days:
+            following = (day + timedelta(days=number) for number in range(1, 8))
+            day = next(one for one in following if one.weekday() in weekdays)
+        start, end = _clock(day, meeting.start), _clock(day, meeting.end)
+        self.plan_interview(job_id, start, end, meeting.place, self._now)
+
+    def _add_calendar(self) -> None:
+        monday = self._today - timedelta(days=self._today.weekday())
+        events = []
+        for week, (weekday, start, end, title) in product(range(2), EVENTS):
+            day = monday + timedelta(weeks=week, days=weekday)
+            if start:
+                events.append(CalendarEvent(title, _clock(day, start), _clock(day, end)))
+            else:
+                next_day = midnight(day + timedelta(days=1))
+                events.append(
+                    CalendarEvent(title, midnight(day), next_day, is_all_day=True, is_busy=False)
+                )
+        self.save_calendar("personal", events)
+        self._db.execute("UPDATE calendars SET saved_at = ?", (_stored(self._at(2, 40)),))
+        self._db.commit()
 
     def _apply_outcome(self, job_id: int, listing: Listing) -> dict[str, float]:
         """Returns the later steps, each with its delay in minutes."""
@@ -233,6 +268,10 @@ class _DemoStore(Store):
 def _days(moment: datetime, count: int) -> datetime:
     """The same time on an earlier day, also across a change of the clocks."""
     return moment - timedelta(days=count)
+
+
+def _clock(day: date, clock: str) -> datetime:
+    return datetime.combine(day, time.fromisoformat(clock), _TIMEZONE)
 
 
 def _stored(moment: datetime) -> str:

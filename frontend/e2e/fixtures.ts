@@ -1,7 +1,15 @@
 import AxeBuilder from "@axe-core/playwright";
 import { test as base, expect, type Page } from "@playwright/test";
 
-export const PATHS = ["/", "/discover", "/applications", "/usage", "/profile", "/settings"];
+export const PATHS = [
+  "/",
+  "/discover",
+  "/applications",
+  "/calendar",
+  "/usage",
+  "/profile",
+  "/settings",
+];
 
 export interface Look {
   theme: "dark" | "light";

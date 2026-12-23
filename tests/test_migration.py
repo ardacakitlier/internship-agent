@@ -3,6 +3,7 @@
 import hashlib
 import sqlite3
 import threading
+from datetime import UTC, datetime, timedelta
 from pathlib import Path
 
 import pytest
@@ -10,7 +11,7 @@ import pytest
 from internship_agent.models import Letter
 from internship_agent.store import SCHEMA_VERSION, Store, StoreError
 from internship_agent.text import normalize
-from tests_support import WITHOUT_VERSION_5, content, lost
+from tests_support import WITHOUT_VERSION_5, WITHOUT_VERSION_6, content, lost
 
 # Copied from the first release (commit 5135174). Do not update it.
 VERSION_0 = """
@@ -215,6 +216,28 @@ def test_a_version_4_database_keeps_its_applications(tmp_path: Path, make_job) -
     assert store.set_stage(1, "interview", 1)
     store.close()
     assert (tmp_path / "agent.db.v4.bak").exists()
+
+
+def test_a_version_5_database_gets_a_calendar_and_keeps_the_rest(tmp_path: Path, make_job) -> None:
+    path = tmp_path / "agent.db"
+    store = Store(path)
+    store.add_job(make_job())
+    store.mark_applied(1, "sent")
+    store.set_stage(1, "interview", 1)
+    store.add_reply("key", "interview", datetime(2026, 12, 1, tzinfo=UTC), 1)
+    store.close()
+    db = sqlite3.connect(path)
+    db.executescript(f"{WITHOUT_VERSION_6} PRAGMA user_version = 5")
+    before = content(db)
+    db.close()
+
+    store = Store(path)
+    assert lost(before, content(store._db)) == []
+    assert [job.id for job in store.interviews_without_time()] == [1]
+    now = datetime(2027, 1, 1, tzinfo=UTC)
+    assert store.plan_interview(1, now + timedelta(days=1), now + timedelta(days=2), "", now)
+    store.close()
+    assert (tmp_path / "agent.db.v5.bak").exists()
 
 
 def test_two_commands_can_update_the_database_at_once(old_database: Path) -> None:

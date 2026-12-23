@@ -15,6 +15,7 @@ export const routes: RouteObject[] = [
           { index: true, lazy: () => import("./pages/overview") },
           { path: "discover", lazy: () => import("./pages/discover") },
           { path: "applications", lazy: () => import("./pages/applications") },
+          { path: "calendar", lazy: () => import("./pages/calendar") },
           { path: "usage", lazy: () => import("./pages/usage") },
           { path: "profile", lazy: () => import("./pages/profile") },
           { path: "settings", lazy: () => import("./pages/settings") },

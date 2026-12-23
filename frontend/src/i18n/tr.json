@@ -11,6 +11,7 @@
     "overview": "Genel bakış",
     "discover": "Keşfet",
     "applications": "Başvurular",
+    "calendar": "Takvim",
     "usage": "Yapay zekâ",
     "profile": "Profil",
     "settings": "Ayarlar",
@@ -167,7 +168,8 @@
     "assessedByAi": "En iyi ilanları yapay zekâ okuyor",
     "assessedByRules": "Bütün ilanları ücretsiz kurallar okuyor",
     "nothingWaits": "Yanıtını bekleyen bir şey yok.",
-    "aiUsed": "{{used, number}} / {{limit, number}}"
+    "aiUsed": "{{used, number}} / {{limit, number}}",
+    "nextInterview": "Sıradaki görüşme: {{when}}, {{title}}"
   },
   "attention": {
     "title": "Seni bekleyenler",
@@ -186,7 +188,10 @@
     "offeredHint": "Başvur ya da geç",
     "replies_one": "{{count, number}} okunacak cevap",
     "replies_other": "{{count, number}} okunacak cevap",
-    "repliesHint": "Gmail'de oku, sonra ne dediğini işaretle"
+    "repliesHint": "Gmail'de oku, sonra ne dediğini işaretle",
+    "without_time_one": "{{count, number}} görüşmenin zamanı eksik",
+    "without_time_other": "{{count, number}} görüşmenin zamanı eksik",
+    "without_timeHint": "Telegram'da /takvim ile yaz"
   },
   "activity": {
     "search": "Arama bitti: {{found, number}} bulundu, {{offered, number}} önerildi",
@@ -205,7 +210,9 @@
     "interview": "Görüşme kaydettin",
     "job_offer": "İş teklifi kaydettin",
     "rejection": "Ret kaydettin",
-    "waiting": "Yeniden cevap bekleniyor olarak işaretledin"
+    "waiting": "Yeniden cevap bekleniyor olarak işaretledin",
+    "planned": "Görüşmeyi takvime ekledin",
+    "unplanned": "Görüşme takvimden çıkarıldı"
   },
   "detail": {
     "login": "Gmail girişi reddetti",
@@ -379,6 +386,42 @@
       "open_replyRemove": "Okunacak cevabı olanlar: bu filtreyi kaldır"
     }
   },
+  "calendar": {
+    "interviews": "Görüşmeler",
+    "interviewsHint": "Zamanı Telegram'da yazar ya da değiştirirsin. Bir gün ve iki saat önce hatırlatır.",
+    "noInterviews": "Henüz görüşme yok. Telegram'da bir başvuruyu görüşme olarak işaretlediğinde zamanını sorar.",
+    "download": "İndir (.ics)",
+    "join": "Toplantıyı aç",
+    "google": "Google Takvim'e ekle",
+    "noTime": "Zamanı eksik",
+    "noTimeHint": "Yazmak için Telegram'da /takvim gönder",
+    "clash": "Aynı saatte: {{what}}",
+    "week": "Haftan",
+    "weekHint": "Profilindeki dersler, içe aktardığın etkinlikler ve görüşmeler. Bütün saatler Varşova saati.",
+    "weeks": "Haftalar",
+    "previousWeek": "Önceki hafta",
+    "nextWeek": "Sonraki hafta",
+    "thisWeek": "Bu hafta",
+    "today": "bugün",
+    "freeLeft": "Bu hafta {{hours, number}} saat daha boş",
+    "freeWeek": "O hafta {{hours, number}} saat boş",
+    "freeHours": "{{hours, number}} saat boş",
+    "freeTime": "Boş {{start}}–{{end}}",
+    "allDay": "Tüm gün",
+    "nothing": "Plan yok",
+    "kind": {
+      "class": "Ders",
+      "event": "Etkinlik",
+      "interview": "Görüşme",
+      "free": "Boş"
+    },
+    "imported": "İçe aktarılan takvimler",
+    "importedHint": "Bu bilgisayardaki kopyalar. Yapay zekâ bunları görmez.",
+    "noneImported": "Henüz yok. Ders programını .ics dosyası olarak kaydedip “internship-agent calendar import timetable.ics” çalıştır ya da .env içine CALENDAR_ICS_URL yaz.",
+    "linked": "Bağlı takvim",
+    "events_one": "{{count, number}} etkinlik",
+    "events_other": "{{count, number}} etkinlik"
+  },
   "usage": {
     "mode": "Mod",
     "modes": {
@@ -453,7 +496,8 @@
     "cvNo": "CV dosyası bulunamadı",
     "cvHint": "InternOS yalnızca dosyanın var olduğuna bakar, içini açmaz.",
     "nothing": "Eklenmemiş",
-    "countedHours": "{{hours, number}} saat sayılır"
+    "countedHours": "{{hours, number}} saat sayılır",
+    "imported": "İçe aktardığın takvimlerdeki düzenli dersler dahil."
   },
   "settings": {
     "appearance": "Görünüm",
@@ -478,7 +522,8 @@
       "gmail": "Gmail",
       "job_alerts": "İlan bildirim mailleri",
       "adzuna": "Adzuna",
-      "replies": "Gmail'deki cevaplar"
+      "replies": "Gmail'deki cevaplar",
+      "calendar": "Takvim bağlantısı"
     },
     "state": {
       "configured": "Girilmiş, denenmemiş",

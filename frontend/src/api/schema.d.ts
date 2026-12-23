@@ -124,6 +124,46 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/calendar": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Calendar
+         * @description Classes, imported events and interviews of one week, and the free time between them.
+         */
+        get: operations["calendar_api_v1_calendar_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/calendar/interviews.ics": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Interviews File
+         * @description The interviews to come, for any other calendar.
+         */
+        get: operations["interviews_file_api_v1_calendar_interviews_ics_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/usage": {
         parameters: {
             query?: never;
@@ -191,7 +231,7 @@ export interface components {
         /** Activity */
         Activity: {
             /** Kind */
-            kind: "search" | ("found" | "offered" | "skipped" | "drafted" | "cancelled" | "sending" | "tested" | "failed" | "unconfirmed" | "sent" | "manual" | "answered" | "interview" | "job_offer" | "rejection" | "waiting");
+            kind: "search" | ("found" | "offered" | "skipped" | "drafted" | "cancelled" | "sending" | "tested" | "failed" | "unconfirmed" | "sent" | "manual" | "answered" | "interview" | "job_offer" | "rejection" | "waiting" | "planned" | "unplanned");
             /**
              * At
              * Format: date-time
@@ -350,6 +390,11 @@ export interface components {
              * @description Applications with an answer the student has not judged yet
              */
             replies: number;
+            /**
+             * Without Time
+             * @description Interviews whose time is not in the calendar
+             */
+            without_time: number;
         };
         /** Availability */
         Availability: {
@@ -365,6 +410,11 @@ export interface components {
             longest_shift_hours: number;
             /** Days */
             days: components["schemas"]["DayPlan"][];
+            /**
+             * Has Imported Classes
+             * @description Whether classes of an imported calendar are among the busy hours
+             */
+            has_imported_classes: boolean;
         };
         /** BusyTime */
         BusyTime: {
@@ -374,6 +424,143 @@ export interface components {
             end: string;
             /** Label */
             label: string;
+        };
+        /** CalendarDay */
+        CalendarDay: {
+            /**
+             * Day
+             * Format: date
+             */
+            day: string;
+            /** Is Today */
+            is_today: boolean;
+            /** Is Past */
+            is_past: boolean;
+            /** All Day */
+            all_day: string[];
+            /** Entries */
+            entries: components["schemas"]["CalendarEntry"][];
+            /**
+             * Free
+             * @description Between the work hours of the profile, from half an hour on. Empty for the past and the weekend
+             */
+            free: components["schemas"]["FreeTime"][];
+            /** Free Hours */
+            free_hours: number;
+        };
+        /** CalendarEntry */
+        CalendarEntry: {
+            /**
+             * Kind
+             * @enum {string}
+             */
+            kind: "class" | "event" | "interview";
+            /** Title */
+            title: string;
+            /** Start */
+            start: string;
+            /** End */
+            end: string;
+            /** Place */
+            place: string;
+            /** Link */
+            link: string | null;
+            /**
+             * Is Busy
+             * @description False for what the calendar marks as free time
+             */
+            is_busy: boolean;
+            /**
+             * Job Id
+             * @description Only for interviews
+             */
+            job_id: number | null;
+            /**
+             * Clashes
+             * @description Only for interviews
+             */
+            clashes: components["schemas"]["Clash"][];
+            /**
+             * Top
+             * @description Where to draw it, in minutes after midnight
+             */
+            top: number;
+            /** Bottom */
+            bottom: number;
+            /**
+             * Lane
+             * @description Things at the same time stand side by side, from 0
+             */
+            lane: number;
+            /** Lanes */
+            lanes: number;
+        };
+        /** CalendarWeek */
+        CalendarWeek: {
+            /** Timezone */
+            timezone: string;
+            /**
+             * First Day
+             * Format: date
+             */
+            first_day: string;
+            /**
+             * Last Day
+             * Format: date
+             */
+            last_day: string;
+            /**
+             * Previous Week
+             * Format: date
+             */
+            previous_week: string;
+            /**
+             * Next Week
+             * Format: date
+             */
+            next_week: string;
+            /** Is Current */
+            is_current: boolean;
+            /**
+             * Now
+             * @description Minutes after midnight in this time zone
+             */
+            now: number;
+            /**
+             * From Hour
+             * @description The hours to draw: work hours, and more when needed
+             */
+            from_hour: number;
+            /** To Hour */
+            to_hour: number;
+            /** Days */
+            days: components["schemas"]["CalendarDay"][];
+            /**
+             * Free Hours
+             * @description What is left of this week from now on
+             */
+            free_hours: number;
+            /**
+             * Interviews
+             * @description All to come, in every week
+             */
+            interviews: components["schemas"]["PlannedInterview"][];
+            /** Without Time */
+            without_time: components["schemas"]["InterviewWithoutTime"][];
+            /** Calendars */
+            calendars: components["schemas"]["ImportedCalendar"][];
+        };
+        /**
+         * Clash
+         * @description Something else at the time of an interview.
+         */
+        Clash: {
+            /** Title */
+            title: string;
+            /** Start */
+            start: string;
+            /** End */
+            end: string;
         };
         /** Commute */
         Commute: {
@@ -543,6 +730,17 @@ export interface components {
              */
             commute: ("yes" | "no") | null;
         };
+        /** FreeTime */
+        FreeTime: {
+            /** Start */
+            start: string;
+            /** End */
+            end: string;
+            /** Top */
+            top: number;
+            /** Bottom */
+            bottom: number;
+        };
         /** Health */
         Health: {
             /**
@@ -561,6 +759,21 @@ export interface components {
              */
             has_database: boolean;
         };
+        /** ImportedCalendar */
+        ImportedCalendar: {
+            /**
+             * Name
+             * @description Null for the calendar behind CALENDAR_ICS_URL
+             */
+            name: string | null;
+            /** Events */
+            events: number;
+            /**
+             * Saved At
+             * Format: date-time
+             */
+            saved_at: string;
+        };
         /** IntegrationUse */
         IntegrationUse: {
             /** Worked */
@@ -577,7 +790,7 @@ export interface components {
              * Name
              * @enum {string}
              */
-            name: "claude" | "telegram" | "gmail" | "replies" | "job_alerts" | "adzuna";
+            name: "claude" | "telegram" | "gmail" | "replies" | "job_alerts" | "calendar" | "adzuna";
             /**
              * State
              * @enum {string}
@@ -585,6 +798,15 @@ export interface components {
             state: "configured" | "incomplete" | "unverified" | "not_configured" | "off";
             /** @description From the agent's own records. Null when they say nothing about it. The dashboard never tests a connection itself */
             last_use: components["schemas"]["IntegrationUse"] | null;
+        };
+        /** InterviewWithoutTime */
+        InterviewWithoutTime: {
+            /** Job Id */
+            job_id: number;
+            /** Title */
+            title: string;
+            /** Company */
+            company: string;
         };
         /** JobDetail */
         JobDetail: {
@@ -658,6 +880,8 @@ export interface components {
              */
             profile_changed: boolean | null;
             application_detail: components["schemas"]["ApplicationDetail"] | null;
+            /** @description The next one, if it has a time */
+            interview: components["schemas"]["PlannedInterview"] | null;
             /** History */
             history: components["schemas"]["JobEvent"][];
             /**
@@ -672,7 +896,7 @@ export interface components {
              * Kind
              * @enum {string}
              */
-            kind: "found" | "offered" | "skipped" | "drafted" | "cancelled" | "sending" | "tested" | "failed" | "unconfirmed" | "sent" | "manual" | "answered" | "interview" | "job_offer" | "rejection" | "waiting";
+            kind: "found" | "offered" | "skipped" | "drafted" | "cancelled" | "sending" | "tested" | "failed" | "unconfirmed" | "sent" | "manual" | "answered" | "interview" | "job_offer" | "rejection" | "waiting" | "planned" | "unplanned";
             /**
              * At
              * Format: date-time
@@ -820,6 +1044,7 @@ export interface components {
             /** Strong Match Score */
             strong_match_score: number;
             attention: components["schemas"]["Attention"];
+            next_interview: components["schemas"]["PlannedInterview"] | null;
             /**
              * Applied
              * @description All submitted applications, whatever the company answered
@@ -841,6 +1066,41 @@ export interface components {
             /** Run At */
             run_at: string;
             ai: components["schemas"]["AiSummary"];
+        };
+        /**
+         * PlannedInterview
+         * @description Times are those of the clock in Warsaw, wherever the page is opened.
+         */
+        PlannedInterview: {
+            /** Job Id */
+            job_id: number;
+            /** Title */
+            title: string;
+            /** Company */
+            company: string;
+            /**
+             * Day
+             * Format: date
+             */
+            day: string;
+            /** Start */
+            start: string;
+            /** End */
+            end: string;
+            /** Place */
+            place: string;
+            /**
+             * Link
+             * @description A web address in the place, for an online interview
+             */
+            link: string | null;
+            /**
+             * Google Link
+             * @description Opens Google Calendar with this interview filled in
+             */
+            google_link: string;
+            /** Clashes */
+            clashes: components["schemas"]["Clash"][];
         };
         /** ProfileView */
         ProfileView: {
@@ -1218,6 +1478,112 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ApplicationPage"];
+                };
+            };
+            /** @description Asked by another website */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorAnswer"];
+                };
+            };
+            /** @description A parameter is not valid */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorAnswer"];
+                };
+            };
+            /** @description Local data cannot be read */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorAnswer"];
+                };
+            };
+        };
+    };
+    calendar_api_v1_calendar_get: {
+        parameters: {
+            query?: {
+                /** @description A day of the week. Empty for this one */
+                week?: string | null;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CalendarWeek"];
+                };
+            };
+            /** @description Asked by another website */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorAnswer"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorAnswer"];
+                };
+            };
+            /** @description A parameter is not valid */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorAnswer"];
+                };
+            };
+            /** @description Local data cannot be read */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorAnswer"];
+                };
+            };
+        };
+    };
+    interviews_file_api_v1_calendar_interviews_ics_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description A calendar file */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "text/calendar": unknown;
                 };
             };
             /** @description Asked by another website */

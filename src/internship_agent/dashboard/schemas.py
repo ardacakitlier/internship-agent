@@ -9,6 +9,7 @@ from typing import Literal
 
 from pydantic import BaseModel, Field
 
+from ..agenda import EntryKind
 from ..errors import AiProblem
 from ..models import Cefr, EventDetail, MailProblem, ReplyKind
 from ..profile import Weekday
@@ -28,7 +29,9 @@ Period = Literal["day", "month"]
 ActivityKind = Literal["search"] | EventKind
 # 'open_reply': the company answered, and the student has not said what it means.
 ApplicationGroup = Literal["submitted", "open_reply"]
-Integration = Literal["claude", "telegram", "gmail", "replies", "job_alerts", "adzuna"]
+Integration = Literal[
+    "claude", "telegram", "gmail", "replies", "job_alerts", "calendar", "adzuna"
+]  # fmt: skip
 IntegrationState = Literal["configured", "incomplete", "unverified", "not_configured", "off"]
 
 
@@ -144,6 +147,29 @@ class ApplicationDetail(BaseModel):
     )
 
 
+class Clash(BaseModel):
+    """Something else at the time of an interview."""
+
+    title: str
+    start: str
+    end: str
+
+
+class PlannedInterview(BaseModel):
+    """Times are those of the clock in Warsaw, wherever the page is opened."""
+
+    job_id: int
+    title: str
+    company: str
+    day: date
+    start: str
+    end: str
+    place: str
+    link: str | None = Field(description="A web address in the place, for an online interview")
+    google_link: str = Field(description="Opens Google Calendar with this interview filled in")
+    clashes: list[Clash]
+
+
 class JobDetail(JobSummary):
     url: str | None = Field(description="Null when the link is not a web address")
     description: str = Field(description="Plain text from a stranger. Never render it as HTML")
@@ -159,6 +185,7 @@ class JobDetail(JobSummary):
         "Null when that is not known"
     )
     application_detail: ApplicationDetail | None
+    interview: PlannedInterview | None = Field(description="The next one, if it has a time")
     history: list[JobEvent]
     is_history_complete: bool = Field(description="False when it began before events were recorded")
 
@@ -240,6 +267,72 @@ class Attention(BaseModel):
     failed: int = Field(description="Emails that certainly did not leave")
     unconfirmed: int = Field(description="Emails that may have left")
     replies: int = Field(description="Applications with an answer the student has not judged yet")
+    without_time: int = Field(description="Interviews whose time is not in the calendar")
+
+
+class InterviewWithoutTime(BaseModel):
+    job_id: int
+    title: str
+    company: str
+
+
+class CalendarEntry(BaseModel):
+    kind: EntryKind
+    title: str
+    start: str
+    end: str
+    place: str
+    link: str | None
+    is_busy: bool = Field(description="False for what the calendar marks as free time")
+    job_id: int | None = Field(description="Only for interviews")
+    clashes: list[Clash] = Field(description="Only for interviews")
+    top: int = Field(description="Where to draw it, in minutes after midnight")
+    bottom: int
+    lane: int = Field(description="Things at the same time stand side by side, from 0")
+    lanes: int
+
+
+class FreeTime(BaseModel):
+    start: str
+    end: str
+    top: int
+    bottom: int
+
+
+class CalendarDay(BaseModel):
+    day: date
+    is_today: bool
+    is_past: bool
+    all_day: list[str]
+    entries: list[CalendarEntry]
+    free: list[FreeTime] = Field(
+        description="Between the work hours of the profile, from half an hour on. "
+        "Empty for the past and the weekend"
+    )
+    free_hours: float
+
+
+class ImportedCalendar(BaseModel):
+    name: str | None = Field(description="Null for the calendar behind CALENDAR_ICS_URL")
+    events: int
+    saved_at: datetime
+
+
+class CalendarWeek(BaseModel):
+    timezone: str
+    first_day: date
+    last_day: date
+    previous_week: date
+    next_week: date
+    is_current: bool
+    now: int = Field(description="Minutes after midnight in this time zone")
+    from_hour: int = Field(description="The hours to draw: work hours, and more when needed")
+    to_hour: int
+    days: list[CalendarDay]
+    free_hours: float = Field(description="What is left of this week from now on")
+    interviews: list[PlannedInterview] = Field(description="All to come, in every week")
+    without_time: list[InterviewWithoutTime]
+    calendars: list[ImportedCalendar]
 
 
 class Overview(BaseModel):
@@ -248,6 +341,7 @@ class Overview(BaseModel):
     strong_matches: int
     strong_match_score: int
     attention: Attention
+    next_interview: PlannedInterview | None
     applied: int = Field(description="All submitted applications, whatever the company answered")
     applied_last_7_days: int
     applications: dict[ApplicationState, int]
@@ -332,6 +426,9 @@ class Availability(BaseModel):
     shortest_shift_hours: float
     longest_shift_hours: float
     days: list[DayPlan]
+    has_imported_classes: bool = Field(
+        description="Whether classes of an imported calendar are among the busy hours"
+    )
 
 
 class CommutePreferences(BaseModel):

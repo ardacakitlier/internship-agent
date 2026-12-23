@@ -104,6 +104,9 @@ function Week({ availability }: { availability: Availability }) {
       }
     >
       <div className="p-4">
+        {availability.has_imported_classes && (
+          <p className="mb-4 text-sm text-muted">{t("profile.imported")}</p>
+        )}
         <ol className="space-y-4 lg:space-y-1.5">
           {availability.days.map((plan) => (
             <DayRow key={plan.day} plan={plan} start={start} end={end} />

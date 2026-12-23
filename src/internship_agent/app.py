@@ -10,10 +10,12 @@ import anthropic
 import httpx
 
 from . import __version__
+from .agenda import with_timetable
 from .assistant import Assistant, ClaudeAssistant, RuleAssistant
 from .bot import Bot
 from .budget import AiBudget, open_ledger
 from .geocode import Geocoder
+from .ics import CalendarError, download, read_calendar
 from .inbox import InboxError, open_inbox
 from .mailer import FileMailer, GmailMailer, Mailer
 from .pipeline import SearchResult, search
@@ -24,7 +26,14 @@ from .sources import Source
 from .sources.adzuna import Adzuna
 from .sources.career_boards import DEFAULT_BOARDS, CareerBoards
 from .sources.email_alerts import EmailAlerts
-from .store import REPLIES_FAILED_AT, REPLIES_READ_AT, SentApplication, Store
+from .store import (
+    CALENDAR_FAILED_AT,
+    LINKED_CALENDAR,
+    REPLIES_FAILED_AT,
+    REPLIES_READ_AT,
+    SentApplication,
+    Store,
+)
 from .telegram import Chat, TelegramChat, TelegramError
 from .texts import Texts
 from .transit import WarsawTransit
@@ -35,6 +44,7 @@ USER_AGENT = f"internship-agent/{__version__} (personal internship search)"
 _POLL_SECONDS = 25
 _RETRY_SECONDS = 15
 _REPLIES_EVERY = timedelta(minutes=30)
+_CALENDAR_EVERY = timedelta(hours=3)
 
 
 def http_client() -> httpx.Client:
@@ -118,10 +128,12 @@ class App:
         except (httpx.HTTPError, OSError, ValueError, KeyError) as error:
             # Jobs without a travel time are still worth showing.
             log.warning("No timetable, so no travel times: %s", type(error).__name__)
+        # From the database of the ledger, because `store` may live in memory.
+        events = self._ledger.calendar_events()
         return search(
             self._sources,
             self._store,
-            self._profile,
+            with_timetable(self._profile, events, datetime.now(UTC)),
             self._assistant,
             self._transit,
             self._geocoder.find,
@@ -145,6 +157,25 @@ class App:
                 self._text("not_assessed", count=result.not_assessed, error=result.assistant_error)
             )
         self._chat.send("\n".join(lines).replace("<", "&lt;"))
+
+    def read_linked_calendar(self) -> None:
+        """Copy the calendar behind CALENDAR_ICS_URL. When that fails, the last copy stays."""
+        if not self._settings.calendar_url:
+            self._store.delete_calendar(LINKED_CALENDAR)  # the link was taken out of .env
+            self._store.delete_meta(CALENDAR_FAILED_AT)
+            return
+        now = datetime.now(UTC)
+        try:
+            events = read_calendar(download(self._client, self._settings.calendar_url), now)
+        except CalendarError as error:
+            log.warning("The calendar link was not read: %s", error)
+            if not self._store.get_meta(CALENDAR_FAILED_AT):  # Say it once, not every time.
+                reason = self._text(f"calendar_{error.problem}")
+                self._chat.send(self._text("calendar_failed", error=reason))
+                self._store.set_meta(CALENDAR_FAILED_AT, now.isoformat())
+            return
+        self._store.save_calendar(LINKED_CALENDAR, events)
+        self._store.delete_meta(CALENDAR_FAILED_AT)
 
     def check_replies(self) -> None:
         """Look for answers to applications, and ask the student what each of them means."""
@@ -207,13 +238,17 @@ def is_due(now: datetime, run_at: str, last_run: str | None) -> bool:
 def serve(app: App, chat: TelegramChat, store: Store, run_at: str) -> None:
     log.info("Running. Search every day at %s. Stop with Ctrl+C.", run_at)
     is_first = True
-    next_replies = datetime.now()
+    next_replies = next_calendar = datetime.now()
     while True:
         try:
             if is_first:
                 app.bot.ask_about_unconfirmed()
                 is_first = False
             now = datetime.now()
+            app.bot.planner.remind(datetime.now(UTC))
+            if now >= next_calendar:  # before the search, which looks at the timetable
+                next_calendar = now + _CALENDAR_EVERY
+                app.read_linked_calendar()
             if is_due(now, run_at, store.get_meta("last_run")):
                 # Saved first: a search that crashes must not repeat, and bill, in a loop.
                 store.set_meta("last_run", now.date().isoformat())

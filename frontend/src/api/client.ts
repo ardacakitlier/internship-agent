@@ -6,6 +6,7 @@ export type ApplicationDetail = Schemas["ApplicationDetail"];
 export type ApplicationState = NonNullable<Schemas["JobSummary"]["application"]>;
 export type ApplicationSummary = Schemas["ApplicationSummary"];
 export type Activity = Schemas["Activity"];
+export type CalendarWeek = Schemas["CalendarWeek"];
 export type Commute = Schemas["Commute"];
 export type Fallback = Schemas["Fallback"];
 export type JobDetail = Schemas["JobDetail"];
@@ -14,12 +15,14 @@ export type JobStatus = Schemas["JobSummary"]["status"];
 export type JobSummary = Schemas["JobSummary"];
 export type Match = Schemas["Match"];
 export type Overview = Schemas["Overview"];
+export type PlannedInterview = Schemas["PlannedInterview"];
 export type ProfileView = Schemas["ProfileView"];
 export type Quota = Schemas["Quota"];
 export type SettingsView = Schemas["SettingsView"];
 export type Usage = Schemas["Usage"];
 
-type Path = keyof paths;
+/** The calendar file is a plain link for the browser, and all other answers are JSON. */
+type Path = Exclude<keyof paths, "/api/v1/calendar/interviews.ics">;
 type Answer<P extends Path> = paths[P]["get"]["responses"][200]["content"]["application/json"];
 type QueryOf<P extends Path> = paths[P]["get"]["parameters"] extends { query?: infer Q }
   ? Exclude<Q, undefined>

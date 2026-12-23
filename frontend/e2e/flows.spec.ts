@@ -107,10 +107,15 @@ test("counts what waits for the student, and opens exactly those lists", async (
   await visit(page, "/");
   const panel = page.getByRole("region", { name: "Needs your attention" });
   const parts = await panel.getByRole("link").allInnerTexts();
-  expect(parts).toHaveLength(5);
+  expect(parts).toHaveLength(6);
   for (const part of parts) {
     const count = /^\d+/.exec(part)?.[0] ?? "none";
     await panel.getByRole("link", { name: part.split("\n")[0] ?? "" }).click();
+    if (part.includes("without a time")) {
+      await expect(page.getByText("The time is missing")).toHaveCount(Number(count));
+      await page.goBack();
+      continue;
+    }
     const unit = count === "1" ? "opportunity" : "opportunities";
     await expect(page.getByText(`${count} tracked ${unit}`, { exact: true })).toBeVisible();
     await page.goBack();
@@ -157,6 +162,43 @@ test("shows the way of an application to a job offer", async ({ page }) => {
   ]);
 });
 
+test("shows an interview from the overview to the calendar and the listing", async ({ page }) => {
+  await visit(page, "/");
+  const next = page.getByRole("link", { name: /^Next interview/ });
+  const when = /interview: (.+, \d\d:\d\d),/.exec(await next.innerText())?.[1] ?? "none";
+  await next.click();
+  const interviews = page.getByRole("region", { name: "Interviews" });
+  await expect(interviews.getByText(when)).toBeVisible();
+  await expect(interviews.getByText(/^At the same time: .+\(\d/)).toBeVisible();
+
+  const week = page.getByRole("region", { name: "Your week" });
+  await week.getByRole("link", { name: "Internal Tools Intern" }).click();
+  await expect(page.getByRole("dialog").getByText(when)).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(page.getByRole("dialog")).toBeHidden();
+
+  const [download] = await Promise.all([
+    page.waitForEvent("download"),
+    interviews.getByRole("link", { name: "Download (.ics)" }).click(),
+  ]);
+  expect(download.suggestedFilename()).toBe("interviews.ics");
+});
+
+test("moves between weeks, and back with the browser's own button", async ({ page }) => {
+  await visit(page, "/calendar");
+  const title = page.getByRole("main").getByRole("heading", { level: 2 }).first();
+  const thisWeek = await title.innerText();
+  await page.getByRole("link", { name: "Next week" }).click();
+  await expect(title).not.toHaveText(thisWeek);
+  await expect(page.getByText(/h free in this week$/)).toBeVisible();
+  await page.goBack();
+  await expect(title).toHaveText(thisWeek);
+  await page.getByRole("link", { name: "Previous week" }).click();
+  await expect(title).not.toHaveText(thisWeek);
+  await page.getByRole("link", { name: "This week" }).click();
+  await expect(title).toHaveText(thisWeek);
+});
+
 test("shows the same free hours on the profile and in a listing", async ({ page }) => {
   await visit(page, "/profile");
   const total = await page.getByText(/^\d+ h free for work$/).innerText();
@@ -190,10 +232,10 @@ test.describe("on a touch screen", () => {
   test.use({ viewport: phone, hasTouch: true, isMobile: true });
 
   test("has controls that a finger can hit", async ({ page }) => {
-    for (const path of ["/discover", "/applications", "/settings"]) {
+    for (const path of ["/discover", "/applications", "/calendar", "/settings"]) {
       await visit(page, path);
       const controls = page
-        .locator("main button, main input, header button")
+        .locator("main button, main input, main nav a, header button")
         .filter({ visible: true });
       for (const control of await controls.all()) {
         const box = await control.boundingBox();

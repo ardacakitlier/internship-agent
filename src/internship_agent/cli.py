@@ -1,4 +1,4 @@
-"""Command line: setup, check, preview, start, usage, dashboard, demo."""
+"""Command line: setup, check, preview, start, usage, calendar, dashboard, demo."""
 
 import argparse
 import imaplib
@@ -6,23 +6,28 @@ import logging
 import smtplib
 import sys
 from collections.abc import Callable
+from contextlib import closing
 from dataclasses import replace
+from datetime import UTC, datetime
+from pathlib import Path
 
 import anthropic
 import httpx
 import yaml
 from pydantic import ValidationError
 
+from .agenda import regular_blocks
 from .app import App, http_client, serve
 from .budget import AiBudget, open_ledger
 from .demo import ConsoleChat, print_not_offered, run_demo
 from .filters import passes
+from .ics import CalendarError, download, read_calendar, write_calendar
 from .inbox import InboxError, open_inbox
 from .profile import Profile, load_profile
 from .settings import Settings, SettingsError, load_settings
 from .sources import SourceError
 from .sources.adzuna import Adzuna
-from .store import Store, StoreError
+from .store import LINKED_CALENDAR, Store, StoreError
 from .telegram import TelegramChat, TelegramError
 from .texts import Texts
 from .wizard import run_wizard, wait_for_chat
@@ -67,6 +72,7 @@ def check(settings: Settings) -> None:
         except (
             TelegramError,
             SourceError,
+            CalendarError,
             InboxError,
             SetupProblem,
             anthropic.AnthropicError,
@@ -111,6 +117,11 @@ def check(settings: Settings) -> None:
             "Adzuna",
             bool(settings.adzuna_app_key),
             lambda: adzuna.fetch(lambda job: passes(job, profile.accept_remote)),
+        )
+        show(
+            "Takvim / Calendar",
+            bool(settings.calendar_url),
+            lambda: read_calendar(download(client, settings.calendar_url), datetime.now(UTC)),
         )
         for model in (settings.assess_model, settings.letter_model):
             show(
@@ -178,6 +189,85 @@ def start(settings: Settings) -> None:
             store.close()
 
 
+def _regular_classes(store: Store) -> list[str]:
+    return [
+        f"{day} {block.start:%H:%M}-{block.end:%H:%M} {block.label}"
+        for day, blocks in regular_blocks(store.calendar_events(), datetime.now(UTC)).items()
+        for block in blocks
+    ]
+
+
+def _file(name: str | None) -> Path:
+    if not name:
+        raise SetupProblem("Dosya adı gerekli / A file name is needed: calendar import FILE.ics")
+    return Path(name)
+
+
+def import_calendar(settings: Settings, path: Path) -> None:
+    """Copy a calendar file into the private database. A new import of the same name replaces it."""
+    if not path.is_file():
+        raise SetupProblem(f"{path} yok / not found")
+    if path.stem == LINKED_CALENDAR:
+        raise SetupProblem(f"'{LINKED_CALENDAR}': başka bir ad ver / choose another file name")
+    try:
+        events = read_calendar(path.read_bytes(), datetime.now(UTC))
+    except CalendarError as error:
+        raise SetupProblem(f"{path}: {error}") from error
+    settings.private.mkdir(parents=True, exist_ok=True)
+    with closing(Store(settings.database)) as store:
+        store.save_calendar(path.stem, events)
+        print(f"✅ {path.stem}: {len(events)} etkinlik / events")
+        classes = _regular_classes(store)
+    if classes:
+        print("Her hafta / Every week:", *classes, sep="\n  ")
+
+
+def export_calendar(settings: Settings, path: Path) -> None:
+    """Write the interviews to come into a new file, for any other calendar."""
+    with closing(_existing_store(settings)) as store:
+        interviews = store.interviews(datetime.now(UTC))
+    if not interviews:
+        raise SetupProblem("Takvimde görüşme yok / There is no interview to come")
+    try:
+        with path.open("xb") as file:
+            file.write(write_calendar(interviews, datetime.now(UTC), "InternOS"))
+    except FileExistsError as error:
+        raise SetupProblem(f"{path} zaten var / already exists") from error
+    print(f"✅ {path}: {len(interviews)} görüşme / interviews")
+
+
+def list_calendars(settings: Settings) -> None:
+    with closing(_existing_store(settings)) as store:
+        for calendar in store.calendars():
+            print(f"{calendar.name}: {calendar.events} etkinlik / events ({calendar.saved_at} UTC)")
+        if not store.calendars():
+            print("Takvim yok / No calendars. internship-agent calendar import FILE.ics")
+
+
+def remove_calendar(settings: Settings, name: str) -> None:
+    """The copy goes. The file that it came from stays."""
+    with closing(_existing_store(settings)) as store:
+        if not store.delete_calendar(name):
+            raise SetupProblem(f"{name}: böyle bir takvim yok / there is no such calendar")
+    print(f"✅ {name}: silindi / removed")
+
+
+def _existing_store(settings: Settings) -> Store:
+    # Asking must not create a database.
+    return Store(settings.database if settings.database.exists() else ":memory:")
+
+
+def calendar(settings: Settings, action: str, name: str | None) -> None:
+    if action == "import":
+        import_calendar(settings, _file(name))
+    elif action == "export":
+        export_calendar(settings, _file(name))
+    elif action == "remove":
+        remove_calendar(settings, name or "")
+    else:
+        list_calendars(settings)
+
+
 def dashboard(is_demo: bool, port: int, browser: bool) -> None:
     from .dashboard.server import PortInUse, run_dashboard  # slow to load, and only needed here
 
@@ -216,10 +306,15 @@ def main() -> None:
     page.add_argument("--demo", action="store_true", help="with made-up data, and no accounts")
     page.add_argument("--port", type=int, choices=range(1024, 65536), default=8765, metavar="PORT")
     page.add_argument("--no-browser", action="store_true", help="only print the address")
+    diary = commands.add_parser("calendar", help="bring in a timetable, or take interviews out")
+    diary.add_argument("action", choices=("import", "export", "list", "remove"))
+    diary.add_argument("name", nargs="?", help="an .ics file; for `remove` the name in the list")
     args = parser.parse_args()
     try:
         if args.command == "dashboard":
             dashboard(args.demo, args.port, not args.no_browser)
+        elif args.command == "calendar":
+            calendar(load_settings(), args.action, args.name)
         else:
             _COMMANDS[args.command][0](load_settings())
     except (SetupProblem, SettingsError, StoreError) as problem:
