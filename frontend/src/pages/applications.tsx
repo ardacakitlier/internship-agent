@@ -52,7 +52,7 @@ function StateTabs({ value, counts, onChange }: TabsProps) {
               onChange(state);
             }}
             className={cn(
-              "flex h-8 items-center gap-1.5 rounded-md border px-2.5 text-sm transition-colors duration-150",
+              "flex h-8 pointer-coarse:h-10 items-center gap-1.5 rounded-md border px-2.5 text-sm transition-colors duration-150",
               isChosen
                 ? "border-accent bg-card font-medium"
                 : "border-transparent text-muted hover:bg-hover hover:text-foreground",
@@ -128,8 +128,13 @@ function ApplicationCards({ items }: { items: ApplicationSummary[] }) {
           key={item.job_id}
           className="relative px-4 py-3 transition-colors duration-150 hover:bg-hover"
         >
-          <JobLink id={item.job_id} title={item.title} isRow />
-          <p className="text-sm text-muted">{item.company || t("common.noCompany")}</p>
+          <div className="flex items-start justify-between gap-4">
+            <div className="min-w-0">
+              <JobLink id={item.job_id} title={item.title} isRow />
+              <p className="text-sm text-muted">{item.company || t("common.noCompany")}</p>
+            </div>
+            <Score match={item.match} className="shrink-0" />
+          </div>
           <div className="mt-2 flex items-center justify-between gap-4 text-sm">
             <JobStatusLabel status={item.state} />
             <span className="text-muted">
@@ -194,7 +199,11 @@ export function Component() {
         }}
       />
       <p className="text-sm text-muted" aria-live="polite">
-        {data ? t("applications.count", { count: data.total }) : " "}
+        {data
+          ? t(state === "applied" ? "applications.submitted" : "applications.count", {
+              count: data.total,
+            })
+          : " "}
       </p>
       <div
         className={cn(

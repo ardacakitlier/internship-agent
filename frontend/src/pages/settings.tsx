@@ -2,6 +2,7 @@ import {
   CircleAlert,
   CircleCheck,
   CircleDashed,
+  CircleQuestionMark,
   ExternalLink,
   type LucideIcon,
 } from "lucide-react";
@@ -10,19 +11,43 @@ import type { SettingsView } from "@/api/client";
 import { useSettings } from "@/api/queries";
 import { Page } from "@/components/page";
 import { Fact, Facts, Panel } from "@/components/panel";
+import { useRelativeTime } from "@/components/relative-time";
 import { ErrorState, Loading } from "@/components/states";
 import { Skeleton } from "@/components/ui/skeleton";
 import { LanguageSwitcher, ThemeSwitcher } from "@/layout/preferences";
 import { cn } from "@/lib/cn";
+import { useFormat } from "@/lib/format";
 
-type State = SettingsView["integrations"][number]["state"];
+type Integration = SettingsView["integrations"][number];
+type Use = NonNullable<Integration["last_use"]>;
 
-const LOOKS: Record<State, { icon: LucideIcon; color: string }> = {
-  configured: { icon: CircleCheck, color: "text-success" },
+/** Green is only for what was seen working. A key that is filled in may still be wrong. */
+const LOOKS: Record<Integration["state"], { icon: LucideIcon; color: string }> = {
+  configured: { icon: CircleQuestionMark, color: "text-muted" },
   incomplete: { icon: CircleAlert, color: "text-warning" },
   unverified: { icon: CircleAlert, color: "text-warning" },
+  not_configured: { icon: CircleDashed, color: "text-muted" },
   off: { icon: CircleDashed, color: "text-muted" },
 };
+
+function LastUse({ use }: { use: Use }) {
+  const { t } = useTranslation();
+  const format = useFormat();
+  const when = useRelativeTime(use.at);
+  const Icon = use.worked ? CircleCheck : CircleAlert;
+  return (
+    <span title={format.dateTime(use.at)}>
+      <Icon
+        className={cn(
+          "mr-1.5 inline size-3.5 align-[-0.15em]",
+          use.worked ? "text-success" : "text-error",
+        )}
+        aria-hidden
+      />
+      {t(use.worked ? "settings.use.worked" : "settings.use.failed", { when })}
+    </span>
+  );
+}
 
 function Appearance() {
   const { t } = useTranslation();
@@ -87,12 +112,21 @@ function Integrations({ data }: { data: SettingsView }) {
   return (
     <Panel title={t("settings.integrations")} hint={t("settings.integrationsHint")}>
       <Facts>
-        {data.integrations.map(({ name, state }) => {
+        {data.integrations.map(({ name, state, last_use: use }) => {
           const { icon: Icon, color } = LOOKS[state];
           return (
             <Fact key={name} name={t(`settings.integration.${name}`)}>
-              <Icon className={cn("mr-1.5 inline size-3.5 align-[-0.15em]", color)} aria-hidden />
-              {t(`settings.state.${state}`)}
+              {use ? (
+                <LastUse use={use} />
+              ) : (
+                <>
+                  <Icon
+                    className={cn("mr-1.5 inline size-3.5 align-[-0.15em]", color)}
+                    aria-hidden
+                  />
+                  {t(`settings.state.${state}`)}
+                </>
+              )}
             </Fact>
           );
         })}

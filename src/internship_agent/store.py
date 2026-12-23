@@ -14,25 +14,29 @@ from pathlib import Path
 from typing import Literal
 
 from .identity import FIRST_PARTY, contradict, has_changed, listing_keys, title_key
-from .models import Assessment, Decision, Job, Letter
+from .models import Assessment, Decision, EventDetail, Job, Letter, MailProblem
 from .settings import CallLimits
 
 JobStatus = Literal["new", "rejected", "offered", "skipped", "applied"]
-DraftStatus = Literal["draft", "sending", "sent", "failed", "manual", "cancelled"]
+# 'unconfirmed' is an email of which nobody knows whether it left. Only the student can tell.
+DraftStatus = Literal["draft", "sending", "unconfirmed", "sent", "failed", "manual", "cancelled"]
 Claim = Literal["claimed", "changed", "unclear", "closed"]
 Operation = Literal["assessment", "letter", "revision"]
 # 'started' stays when the program is closed in the middle of a request.
 # 'unsent' failed before leaving this computer, and 'cached' did not need a request.
 CallStatus = Literal["started", "ok", "failed", "unsent", "cached"]
 # 'sent' is an email that left, and 'manual' an application the student made on the site.
+# 'tested' is an email that test mode saved as a file instead of sending it.
 EventKind = Literal[
-    "found", "offered", "skipped", "drafted", "cancelled", "failed", "sent", "manual"
-]
+    "found", "offered", "skipped", "drafted", "cancelled", "sending", "tested", "failed",
+    "unconfirmed", "sent", "manual",
+]  # fmt: skip
 
 # Version 0 is the first release, which did not number its databases.
 # Version 1 tells openings apart by id. Version 2 adds the two AI tables.
 # Version 3 records when things happen. Nothing is made up for what happened before it.
-SCHEMA_VERSION = 3
+# Version 4 also records why an email did not leave.
+SCHEMA_VERSION = 4
 
 _JOBS = """CREATE TABLE {name} (
     id INTEGER PRIMARY KEY,
@@ -86,7 +90,8 @@ _EVENTS = """CREATE TABLE IF NOT EXISTS events (
     id INTEGER PRIMARY KEY,
     at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
     job_id INTEGER NOT NULL REFERENCES jobs(id),
-    kind TEXT NOT NULL
+    kind TEXT NOT NULL,
+    detail TEXT
 )"""
 _EVENTS_INDEX = "CREATE INDEX IF NOT EXISTS events_by_job ON events(job_id, kind)"
 _SEARCHES = """CREATE TABLE IF NOT EXISTS searches (
@@ -104,6 +109,18 @@ _COUNTED = "status IN ('started', 'ok', 'failed')"
 # An opening that no source has shown for this long is probably closed. The search and the
 # dashboard both ask with this condition, so they agree on what is still open.
 STILL_LISTED = "jobs.seen_at >= datetime('now', '-30 days')"
+# An email of which nobody knows whether it left. Sending takes seconds, so after minutes the
+# program was closed in the middle of it, and did not start again to find out.
+UNCONFIRMED = """(drafts.status = 'unconfirmed' OR
+    (drafts.status = 'sending' AND drafts.updated_at < datetime('now', '-5 minutes')))"""
+
+# What a new state of a draft adds to the history.
+_EVENT_OF: dict[DraftStatus, EventKind] = {
+    "sending": "sending",
+    "draft": "tested",
+    "failed": "failed",
+    "unconfirmed": "unconfirmed",
+}
 
 
 class StoreError(Exception):
@@ -126,6 +143,11 @@ class Draft:
     letter: Letter
     status: DraftStatus
     message_id: int | None
+
+    @property
+    def may_be_out(self) -> bool:
+        """The bot does one thing at a time, so a draft it finds in 'sending' was interrupted."""
+        return self.status in {"sending", "unconfirmed"}
 
 
 @dataclass(frozen=True)
@@ -199,6 +221,8 @@ class Store:
                     self._db.execute(statement)
             for statement in (_EVENTS, _EVENTS_INDEX, _SEARCHES):
                 self._db.execute(statement)
+            if version == 3:
+                self._db.execute("ALTER TABLE events ADD COLUMN detail TEXT")
             if has_data:
                 self._db.execute(
                     "INSERT OR IGNORE INTO meta VALUES (?, CURRENT_TIMESTAMP)", (HISTORY_SINCE,)
@@ -276,9 +300,11 @@ class Store:
         )
         return is_new
 
-    def _note(self, job_id: int, kind: EventKind) -> None:
+    def _note(self, job_id: int, kind: EventKind, detail: EventDetail | None = None) -> None:
         """Remember when it happened. Call it inside the transaction that makes it happen."""
-        self._db.execute("INSERT INTO events (job_id, kind) VALUES (?, ?)", (job_id, kind))
+        self._db.execute(
+            "INSERT INTO events (job_id, kind, detail) VALUES (?, ?, ?)", (job_id, kind, detail)
+        )
 
     def _is_known_listing(self, job: Job) -> bool:
         best, *others = listing_keys(job)
@@ -386,8 +412,8 @@ class Store:
     ) -> bool:
         """Store a new letter; False when the job is closed or an email may already be out.
 
-        Overwriting a draft that is 'sending' would forget that the email may have left, and
-        the next press of Send would send a second one.
+        Overwriting a draft that is 'sending' or 'unconfirmed' would forget that the email may
+        have left, and the next press of Send would send a second one.
         """
         with self._db:
             cursor = self._db.execute(
@@ -396,7 +422,7 @@ class Store:
                    ON CONFLICT(job_id) DO UPDATE SET recipient = excluded.recipient,
                        letter = excluded.letter, content_hash = excluded.content_hash,
                        status = 'draft', message_id = NULL, updated_at = CURRENT_TIMESTAMP
-                   WHERE drafts.status NOT IN ('sending', 'sent')""",
+                   WHERE drafts.status NOT IN ('sending', 'unconfirmed', 'sent')""",
                 (recipient, letter.model_dump_json(), content_hash, job_id),
             )
             if cursor.rowcount == 1:
@@ -439,9 +465,10 @@ class Store:
                 (job_id, message_id, content_hash),
             )
             if cursor.rowcount == 1:
+                self._note(job_id, "sending")
                 return "claimed"
             job, draft = self.job(job_id), self.draft(job_id)
-        if draft and draft.status == "sending":
+        if draft and draft.may_be_out:
             return "unclear"
         is_open = (
             job is not None
@@ -480,7 +507,12 @@ class Store:
         )
         return cursor.rowcount == 1
 
-    def mark_applied(self, job_id: int, draft_status: Literal["sent", "manual"]) -> None:
+    def mark_applied(
+        self,
+        job_id: int,
+        draft_status: Literal["sent", "manual"],
+        detail: Literal["in_sent"] | None = None,
+    ) -> None:
         """Close the draft and the job together, so a crash cannot leave the job open."""
         with self._db:
             self._db.execute(
@@ -488,16 +520,28 @@ class Store:
                 (draft_status, job_id),
             )
             self._db.execute("UPDATE jobs SET status = 'applied' WHERE id = ?", (job_id,))
-            self._note(job_id, draft_status)
+            self._note(job_id, draft_status, detail)
 
-    def set_draft_status(self, job_id: int, status: DraftStatus) -> None:
+    def set_draft_status(
+        self, job_id: int, status: DraftStatus, problem: MailProblem | None = None
+    ) -> None:
         with self._db:
             self._db.execute(
                 "UPDATE drafts SET status = ?, updated_at = CURRENT_TIMESTAMP WHERE job_id = ?",
                 (status, job_id),
             )
-            if status == "failed":
-                self._note(job_id, "failed")
+            if status in _EVENT_OF:
+                self._note(job_id, _EVENT_OF[status], problem)
+
+    def unconfirmed_sends(self) -> list[StoredJob]:
+        """For the start of the program: no email can be on its way then, only interrupted."""
+        for row in self._db.execute("SELECT job_id FROM drafts WHERE status = 'sending'"):
+            self.set_draft_status(row["job_id"], "unconfirmed")
+        rows = self._db.execute(
+            """SELECT jobs.* FROM jobs JOIN drafts ON drafts.job_id = jobs.id
+               WHERE drafts.status = 'unconfirmed' ORDER BY jobs.id"""
+        )
+        return [to_job(row) for row in rows]
 
     def reserve_ai_call(
         self,

@@ -16,6 +16,7 @@ import { Score } from "@/job/score";
 import { type AnyStatus, JobStatusIcon } from "@/job/status";
 import { useFormat } from "@/lib/format";
 import { APPLICATION_STATES } from "./application-states";
+import { Attention } from "./attention";
 
 const ACTIVITY_ICONS: Record<Exclude<Activity["kind"], "search">, AnyStatus> = {
   found: "new",
@@ -23,7 +24,10 @@ const ACTIVITY_ICONS: Record<Exclude<Activity["kind"], "search">, AnyStatus> = {
   skipped: "skipped",
   drafted: "draft",
   cancelled: "cancelled",
+  sending: "sending",
+  tested: "draft",
   failed: "failed",
+  unconfirmed: "unconfirmed",
   sent: "applied",
   manual: "applied",
 };
@@ -42,7 +46,9 @@ function Greeting({ data }: { data: Data }) {
       <h2 className="text-2xl font-semibold tracking-tight">
         {data.first_name ? t("overview.greeting", { greeting, name: data.first_name }) : greeting}
       </h2>
-      <p className="mt-1 text-muted">{t("overview.waiting", { count: data.waiting_for_you })}</p>
+      {Object.values(data.attention).every((count) => count === 0) && (
+        <p className="mt-1 text-muted">{t("overview.nothingWaits")}</p>
+      )}
     </div>
   );
 }
@@ -55,8 +61,8 @@ function Figure({
 }: {
   to: string;
   name: string;
-  value: string;
-  hint: string;
+  value: ReactNode;
+  hint?: string;
 }) {
   return (
     <Link
@@ -65,8 +71,32 @@ function Figure({
     >
       <span className="block text-sm text-muted">{name}</span>
       <span className="mt-1 block text-2xl font-semibold tracking-tight tabular-nums">{value}</span>
-      <span className="mt-1 block text-xs text-muted">{hint}</span>
+      {hint && <span className="mt-1 block text-sm text-muted">{hint}</span>}
     </Link>
+  );
+}
+
+/** Two limits of their own, so neither may look like a part of the other. */
+function UsedToday({ ai }: { ai: Data["ai"] }) {
+  const { t } = useTranslation();
+  const rows = [
+    { name: t("usage.assessments"), quota: ai.assessments_today },
+    { name: t("usage.letters"), quota: ai.letters_today },
+  ];
+  return (
+    <span className="mt-1 block space-y-1">
+      {rows.map(({ name, quota }) => (
+        <span
+          key={name}
+          className="flex flex-wrap items-baseline justify-between gap-x-3 text-sm font-normal tracking-normal text-muted"
+        >
+          {name}{" "}
+          <span className="text-lg font-semibold text-foreground">
+            {t("overview.aiUsed", { used: quota.used, limit: quota.limit })}
+          </span>
+        </span>
+      ))}
+    </span>
   );
 }
 
@@ -102,16 +132,9 @@ function Figures({ data }: { data: Data }) {
       <Figure
         to="/usage"
         name={t("overview.ai")}
-        value={format.number(ai.assessments_today.used)}
-        hint={
-          ai.mode === "free"
-            ? t("overview.aiFree")
-            : t("overview.aiHint", {
-                limit: ai.assessments_today.limit,
-                letters: ai.letters_today.used,
-                letterLimit: ai.letters_today.limit,
-              })
-        }
+        {...(ai.mode === "free"
+          ? { value: t("usage.modes.free"), hint: t("overview.aiFree") }
+          : { value: <UsedToday ai={ai} /> })}
       />
     </div>
   );
@@ -134,7 +157,7 @@ function JobRows({ jobs, end }: { jobs: JobSummary[]; end: (job: JobSummary) => 
               isRow
               className="block text-sm max-sm:line-clamp-2 sm:truncate"
             />
-            <p className="truncate text-sm text-muted">
+            <p className="text-sm text-muted sm:truncate">
               {job.company || t("common.noCompany")}
               {job.location && `, ${job.location}`}
             </p>
@@ -239,7 +262,7 @@ function Breakdown({ data }: { data: Data }) {
               <li key={state}>
                 <Link
                   to={`/applications?state=${state}`}
-                  className="grid grid-cols-[7.5rem_1fr_1.5rem] items-center gap-3 px-4 py-1.5 text-sm transition-colors duration-150 hover:bg-hover focus-visible:-outline-offset-2"
+                  className="grid grid-cols-[10rem_1fr_1.5rem] items-center gap-3 px-4 py-1.5 text-sm transition-colors duration-150 hover:bg-hover focus-visible:-outline-offset-2"
                 >
                   <span className="flex items-center gap-2 truncate">
                     <JobStatusIcon status={state} />
@@ -328,6 +351,7 @@ export function Component() {
   return (
     <Page>
       <Greeting data={data} />
+      <Attention counts={data.attention} />
       <Figures data={data} />
       <div className="grid items-start gap-5 lg:grid-cols-3">
         <div className="min-w-0 space-y-5 lg:col-span-2">

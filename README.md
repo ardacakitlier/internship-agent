@@ -56,7 +56,7 @@ Match: 80/100
 Commute: 18 min
 🔎 Judged by keywords, not read by the AI
 ➕ Python, SQL, backend, data
-➕ Needs 12 h a week, you have 14 h free
+➕ Needs 12 h a week. The commute leaves 14 of your 22 free hours
 [ ✅ Apply ]   [ ⏭ Skip ]
 
 --- Kararsız, saklandı / Undecided, kept for later ---
@@ -71,12 +71,12 @@ the address.
 
 | Page | What it shows |
 |---|---|
-| Overview | what was found, the best open matches, applications by state, the last search and the schedule |
+| Overview | what waits for your answer, what was found, the best matches, opportunities by state, the last search and the schedule |
 | Discover | every listing, with search, filters, sorting and pages |
-| Applications | offered, draft, sending, applied, failed, cancelled and skipped |
+| Applications | every listing that was offered to you: draft, sending, delivery unconfirmed, failed, applied, cancelled or skipped, each with its history |
 | AI usage | what is left today and this month, tokens, cached answers, estimated cost, daily charts |
-| Profile | your week with its free hours, skills, languages and commute limit |
-| Settings | theme and language, and a read-only view of the configuration |
+| Profile | your week with its free and counted hours, skills, languages and commute limit |
+| Settings | theme and language, a read-only view of the configuration, and when each service last worked |
 
 | | |
 |---|---|
@@ -88,17 +88,22 @@ the address.
 English and Turkish, dark and light. Ctrl+K searches and jumps, and everything works with the
 keyboard.
 
-An **open match** is recommended, was shown by a source in the last 30 days, and is neither answered
-nor being sent. "Strong matches" counts the open matches that reach the score, and opens exactly
-that list. Everything else stays in Discover and Applications.
+A listing is **open to apply** when it is recommended, was shown by a source in the last 30 days, and
+is neither answered nor being sent. "Strong matches" counts those that reach the score, and opens
+exactly that list. Everything else stays in Discover and Applications.
+
+**Needs your attention** counts what only you can settle: emails whose delivery is unconfirmed,
+emails that failed, letters to approve and offers to decide on. Every number opens its list. The
+answer itself is given in Telegram.
 
 **It only looks.** The dashboard has no button that searches, sends, or asks the AI. Applying stays
 in Telegram, with the preview and the approval described below. Opening or refreshing a page costs
 nothing.
 
 **It does not guess.** What a listing does not say is shown as "Not stated". A travel time that is
-only an estimate says so. Numbers per day start on the day this version first opened your
-database, because older versions did not record when something happened.
+only an estimate says so. A history that began before this version recorded it is marked as
+incomplete, and an assessment made for an older profile says that too. The settings page shows what
+the agent's own records prove, such as "Worked 10 hours ago", and otherwise "Filled in, not checked".
 
 ### How it is built
 
@@ -191,8 +196,10 @@ on a weekday morning) and runs the
 time to every stop in the city in about a second. Your home address is never sent to a maps
 service.
 
-**Hours.** Free time is what is left of the week after classes, training and the trip from
-university to the office. Gaps under four hours do not count.
+**Hours.** Each day counts with its longest free stretch between 8:00 and 18:00, from four hours up
+to eight. For one listing, the trip from university to the office is taken off as well, so it can
+show fewer hours than your profile. Then it names both: "The commute leaves 24 of your 25 free
+hours".
 
 ## Safety
 
@@ -201,7 +208,9 @@ university to the office. Gaps under four hours do not count.
 - Skipping an internship closes its open preview too.
 - If your CV or your details change after the preview, that preview cannot be sent. You get a new
   one to approve.
-- If the program is closed in the middle of sending, it says so and does not send again.
+- An email whose fate is unknown is never sent again by itself. That happens when the program is
+  closed in the middle of sending, or when Gmail takes the text and the answer never arrives. The bot
+  asks you to look in Sent, and only your answer decides what happens next.
 - Test mode is the default. Emails are saved as files until `SEND_EMAILS=true`.
 - The recipient is taken from the listing by a regular expression, never from the model, because a
   listing is text from strangers and could contain instructions.
@@ -326,8 +335,8 @@ runaway answer can cost. If an answer is cut off, the program says so and names 
 
 - `USE_CLAUDE=true` without `AI_MODE` now means `economy`. `USE_CLAUDE=false`, or nothing, means
   `free`. A key alone never starts paid requests. When both are set, `AI_MODE` counts.
-- `agent.db` gets new tables when a command first opens it. The old file is kept next to it as
-  `agent.db.v2.bak`, with the number of the version it came from. Offers, drafts and
+- `agent.db` is brought up to date when a command first opens it. The old file is kept next to it,
+  for example as `agent.db.v3.bak`, with the number of the version it came from. Offers, drafts and
   applications stay as they are.
 - Listings that rules rejected in the past stay rejected, unless the company edits them.
 - Good listings that were still waiting to be offered are read once more, within your limits, because

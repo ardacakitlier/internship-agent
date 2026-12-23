@@ -57,6 +57,12 @@ class Letter(BaseModel):
     body: str = Field(description="Greeting and paragraphs, without a closing signature")
 
 
+# Why an email did not leave. Only this word is stored, never the answer of the mail server.
+MailProblem = Literal["login", "recipient", "refused", "connection", "file", "not_in_sent"]
+# 'in_sent': the student found the email in Sent, after the program had lost track of it.
+EventDetail = MailProblem | Literal["in_sent"]
+
+
 class Decision(BaseModel):
     keep: bool
     score: int
@@ -68,3 +74,5 @@ class Decision(BaseModel):
     commute_is_exact: bool = False
     pros: list[str] = []
     cons: list[str] = []
+    # Which state of the profile this was judged with. Decisions of older versions do not say.
+    profile_key: str | None = None

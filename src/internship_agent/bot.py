@@ -7,7 +7,15 @@ from pathlib import Path
 
 from .assistant import Assistant, RuleAssistant
 from .errors import AssistantError, explain
-from .mailer import Mailer, MailError, body_of, build_message, content_hash, sign
+from .mailer import (
+    DeliveryUnknown,
+    Mailer,
+    MailError,
+    body_of,
+    build_message,
+    content_hash,
+    sign,
+)
 from .models import Letter
 from .profile import Profile
 from .store import Store, StoredJob
@@ -106,15 +114,17 @@ class Bot:
             self._chat.send(self._text("help", run_at=self._run_at))
 
     def _press(self, name: str, stored: StoredJob, message_id: int) -> None:
-        if name == "send":
+        draft = self._store.draft(stored.id)
+        may_be_out = draft is not None and draft.may_be_out
+        if name in {"insent", "notsent"}:
+            self._settle(stored, is_sent=name == "insent", message_id=message_id)
+        elif may_be_out and name in {"send", "apply", "skip"}:
+            self._ask_if_sent(stored)
+        elif name == "send":
             self._send(stored, message_id)
         elif stored.status != "offered":
             self._chat.send(self._text("already_handled"))
         elif name == "apply":
-            draft = self._store.draft(stored.id)
-            if draft and draft.status == "sending":
-                self._chat.send(self._text("send_unclear"))
-                return
             self._prepare(stored)
         elif name == "skip":
             self._skip(stored, message_id)
@@ -251,16 +261,23 @@ class Bot:
             self._show(stored, draft.recipient, draft.letter)
         elif claim == "claimed":
             self._deliver(stored, message, message_id)
+        elif claim == "unclear":
+            self._ask_if_sent(stored)
         else:
-            self._chat.send(self._text("send_unclear" if claim == "unclear" else "already_handled"))
+            self._chat.send(self._text("already_handled"))
 
     def _deliver(self, stored: StoredJob, message: EmailMessage, message_id: int) -> None:
         """Only for a claimed draft."""
         try:
             saved_to = self._mailer.send(message)
         except MailError as error:
-            self._store.set_draft_status(stored.id, "failed")
+            self._store.set_draft_status(stored.id, "failed", error.problem)
             self._chat.send(self._text("send_failed", error=_esc(str(error))))
+            return
+        except DeliveryUnknown:
+            self._store.set_draft_status(stored.id, "unconfirmed")
+            self._chat.remove_buttons(message_id)
+            self._ask_if_sent(stored)
             return
         if saved_to:
             # Test mode: keep the draft, so it can still be sent for real later.
@@ -270,3 +287,32 @@ class Bot:
         self._store.mark_applied(stored.id, "sent")
         self._chat.remove_buttons(message_id)
         self._chat.send(self._text("sent", recipient=_esc(str(message["To"]))))
+
+    def ask_about_unconfirmed(self) -> None:
+        """At every start, until the student has answered."""
+        for stored in self._store.unconfirmed_sends():
+            self._ask_if_sent(stored)
+
+    def _ask_if_sent(self, stored: StoredJob) -> None:
+        draft = self._store.draft(stored.id)
+        recipient = (draft.recipient if draft else None) or "?"
+        buttons = [
+            Button(self._text("is_in_sent"), f"insent:{stored.id}"),
+            Button(self._text("not_in_sent"), f"notsent:{stored.id}"),
+        ]
+        text = self._text("send_unclear", title=_esc(stored.job.title), recipient=_esc(recipient))
+        self._chat.send(text, [buttons])
+
+    def _settle(self, stored: StoredJob, is_sent: bool, message_id: int) -> None:
+        """The student looked into Sent. Even if nothing is there, only a new press sends."""
+        draft = self._store.draft(stored.id)
+        self._chat.remove_buttons(message_id)
+        if draft is None or not draft.may_be_out:
+            self._chat.send(self._text("already_handled"))
+        elif is_sent:
+            self._store.mark_applied(stored.id, "sent", "in_sent")
+            self._chat.send(self._text("confirmed_sent"))
+        else:
+            self._store.set_draft_status(stored.id, "failed", "not_in_sent")
+            self._chat.send(self._text("confirmed_unsent"))
+            self._show(stored, draft.recipient, draft.letter)

@@ -2,6 +2,7 @@ import {
   Check,
   CircleQuestionMark,
   ExternalLink,
+  History,
   type LucideIcon,
   Minus,
   Plus,
@@ -9,7 +10,7 @@ import {
 } from "lucide-react";
 import type { ReactNode } from "react";
 import { useTranslation } from "react-i18next";
-import type { JobDetail } from "@/api/client";
+import type { ApplicationDetail, JobDetail } from "@/api/client";
 import { useJob } from "@/api/queries";
 import { Fact, Facts } from "@/components/panel";
 import { ErrorState, Loading } from "@/components/states";
@@ -68,18 +69,20 @@ function useFitRows(job: JobDetail): { name: string; items: Judged[] }[] {
   const { t } = useTranslation();
   const format = useFormat();
   const { fit, commute, weekly_hours: needed } = job;
+  const hours = fit && { free: fit.free_weekly_hours, total: fit.weekly_hours_before_commute };
+  /** The profile page shows the hours before any trip, so a smaller number is explained. */
+  const costsHours = hours !== null && hours.free < hours.total;
 
   function week(): Judged {
     if (job.season === "summer") return ["yes", t("job.weekSummer")];
     if (needed === null) {
-      const text = fit
-        ? t("job.weekUnknown", { free: fit.free_weekly_hours })
-        : t("job.weekUnknownFree");
-      return ["unknown", text];
+      if (!hours) return ["unknown", t("job.weekUnknownFree")];
+      return ["unknown", t(costsHours ? "job.weekUnknownTrip" : "job.weekUnknown", hours)];
     }
     if (!fit) return ["unknown", t("common.hoursPerWeek", { count: needed })];
     if (fit.hours === "maybe") return ["maybe", t("job.weekMaybe", { needed })];
-    return [fit.hours ?? "unknown", t("job.weekFree", { needed, free: fit.free_weekly_hours })];
+    const text = t(costsHours ? "job.weekFreeTrip" : "job.weekFree", { needed, ...hours });
+    return [fit.hours ?? "unknown", text];
   }
 
   function trip(): Judged {
@@ -158,8 +161,43 @@ function Assessment({ job }: { job: JobDetail }) {
         <Reasons title={t("job.for")} icon={Plus} reasons={job.reasons_for} />
         <Reasons title={t("job.against")} icon={Minus} reasons={job.reasons_against} />
       </div>
-      <p className="mt-4 text-xs text-muted">{t("job.reasonsNote")}</p>
+      {job.profile_changed && (
+        <p className="mt-4 flex gap-2 text-sm">
+          <History className="mt-0.5 size-4 shrink-0 text-warning" aria-hidden />
+          {t("job.profileChanged")}
+        </p>
+      )}
+      <p className="mt-4 text-sm text-muted">{t("job.reasonsNote")}</p>
     </Section>
+  );
+}
+
+/** Whether the last email left, why not, and what helps. */
+function Attempt({ application }: { application: ApplicationDetail }) {
+  const { t } = useTranslation();
+  const format = useFormat();
+  const { state, problem, attempted_at: at, is_retry_safe: isSafe } = application;
+  if (isSafe === null) return null;
+  const next = state === "sending" || state === "unconfirmed" ? state : (problem ?? "unknown");
+  const rows: [string, ReactNode][] = [
+    [t("job.lastAttempt"), at ? format.dateTime(at) : t("common.notRecorded")],
+  ];
+  if (state === "failed") {
+    rows.push([t("job.reason"), problem ? t(`detail.${problem}`) : t("common.notRecorded")]);
+  }
+  rows.push(
+    [t("job.retry"), t(isSafe ? "job.retrySafe" : "job.retryUnsafe")],
+    [t("job.nextStep"), t(`nextStep.${next}`)],
+  );
+  return (
+    <dl className="mt-3 divide-y rounded-md border text-sm">
+      {rows.map(([name, value]) => (
+        <div key={name} className="grid gap-x-3 px-3 py-2 sm:grid-cols-[7.5rem_1fr]">
+          <dt className="text-muted">{name}</dt>
+          <dd>{value}</dd>
+        </div>
+      ))}
+    </dl>
   );
 }
 
@@ -172,8 +210,9 @@ function Application({ job }: { job: JobDetail }) {
     <Section title={t("job.application")}>
       <JobStatusLabel status={status} className="font-medium" />
       <p className="mt-1 max-w-prose text-sm text-muted">{t(`statusHint.${status}`)}</p>
+      {application && <Attempt application={application} />}
       {application?.channel && (
-        <p className="mt-2 text-sm">
+        <p className="mt-3 text-sm">
           <span className="text-muted">{t("job.channel")}</span>{" "}
           {t(`channel.${application.channel}`)}
         </p>
@@ -183,13 +222,16 @@ function Application({ job }: { job: JobDetail }) {
         <p className="text-sm text-muted">{t("job.historyEmpty")}</p>
       ) : (
         <ol className="space-y-2 border-l pl-4">
-          {job.history.map((event) => (
-            <li key={`${event.kind} ${event.at}`} className="relative text-sm">
+          {job.history.map((event, index) => (
+            <li key={index} className="relative text-sm">
               <span
                 aria-hidden
                 className="absolute top-1.5 -left-[1.25rem] size-1.75 rounded-full bg-muted"
               />
               {t(`activity.${event.kind}`)}
+              {event.detail && (
+                <span className="block text-muted">{t(`detail.${event.detail}`)}</span>
+              )}
               <time dateTime={event.at} className="block text-xs text-muted">
                 {format.dateTime(event.at)}
               </time>
@@ -197,7 +239,10 @@ function Application({ job }: { job: JobDetail }) {
           ))}
         </ol>
       )}
-      <p className="mt-4 text-xs text-muted">{t("job.telegramNote")}</p>
+      {job.history.length > 0 && !job.is_history_complete && (
+        <p className="mt-3 text-sm text-muted">{t("job.historyPartial")}</p>
+      )}
+      <p className="mt-4 text-sm text-muted">{t("job.telegramNote")}</p>
     </Section>
   );
 }

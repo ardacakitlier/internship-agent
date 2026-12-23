@@ -150,8 +150,12 @@ def is_due(now: datetime, run_at: str, last_run: str | None) -> bool:
 
 def serve(app: App, chat: TelegramChat, store: Store, run_at: str) -> None:
     log.info("Running. Search every day at %s. Stop with Ctrl+C.", run_at)
+    is_first = True
     while True:
         try:
+            if is_first:
+                app.bot.ask_about_unconfirmed()
+                is_first = False
             now = datetime.now()
             if is_due(now, run_at, store.get_meta("last_run")):
                 # Saved first: a search that crashes must not repeat, and bill, in a loop.

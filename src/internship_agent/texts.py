@@ -75,10 +75,18 @@ _TEXTS: dict[str, tuple[str, str]] = {
     ),
     "already_handled": ("Bu zaten işlendi.", "This was already handled."),
     "send_unclear": (
-        "⚠️ Gönderim yarıda kalmış, gidip gitmediğini bilmiyorum. "
-        "Tekrar göndermiyorum: Gmail'de Gönderilenler'e bak.",
-        "⚠️ Sending was interrupted, so I cannot tell if it went out. "
-        "I will not send it again: check Sent in Gmail.",
+        "⚠️ <b>{title}</b> başvurusunun {recipient} adresine gidip gitmediğini bilmiyorum, "
+        "gönderim yarıda kaldı. Kendiliğimden tekrar göndermem. Gmail'de Gönderilenler'e bak:",
+        "⚠️ I cannot tell whether the application for <b>{title}</b> to {recipient} went out, "
+        "because sending was interrupted. I will not send it again by myself. "
+        "Check Sent in Gmail:",
+    ),
+    "is_in_sent": ("✅ Gönderilenler'de var", "✅ It is in Sent"),
+    "not_in_sent": ("❌ Orada yok", "❌ It is not there"),
+    "confirmed_sent": ("Gönderildi olarak kaydettim.", "Recorded as sent."),
+    "confirmed_unsent": (
+        "Gitmediğini kaydettim. Aşağıdaki önizleme uygunsa yeniden gönderebilirsin.",
+        "Recorded as not sent. If the preview below is right, you can send it.",
     ),
     "letter_failed": ("⚠️ Mektup yazılamadı: {error}", "⚠️ Could not write the letter: {error}"),
     "marked_applied": ("Başvuruldu olarak kaydettim.", "Marked as applied."),
@@ -179,6 +187,15 @@ _TEXTS: dict[str, tuple[str, str]] = {
     "fits_week": (
         "Haftada {needed} saat istiyor, sende {free} saat boş",
         "Needs {needed} h a week, you have {free} h free",
+    ),
+    "fits_week_with_trip": (
+        "Haftada {needed} saat istiyor. {total} boş saatinden yol düşünce {free} saat kalıyor",
+        "Needs {needed} h a week. The commute leaves {free} of your {total} free hours",
+    ),
+    "too_many_hours_with_trip": (
+        "Haftada {needed} saat istiyor. {total} boş saatinden yol düşünce yalnızca {free} saat "
+        "kalıyor",
+        "Needs {needed} h a week. The commute leaves only {free} of your {total} free hours",
     ),
     "too_many_hours": (
         "Haftada {needed} saat istiyor, derslerden {free} saat kalıyor",

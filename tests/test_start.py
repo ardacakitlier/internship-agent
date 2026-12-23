@@ -10,6 +10,7 @@ import yaml
 from internship_agent import app as app_module
 from internship_agent import wizard
 from internship_agent.app import App, serve
+from internship_agent.models import Letter
 from internship_agent.profile import load_profile
 from internship_agent.settings import load_settings
 from internship_agent.telegram import TelegramChat
@@ -85,6 +86,27 @@ def test_a_whole_day(tmp_path: Path, monkeypatch, profile, make_job, store, cv) 
     assert len(list((tmp_path / "private" / "outbox").glob("*.eml"))) == 1
     assert sum("Python Intern</b>" in text for text in telegram.sent) == 1, "one search a day"
     assert store.get_meta("last_run")
+
+
+def test_an_interrupted_email_is_asked_about_when_the_program_starts(
+    tmp_path: Path, monkeypatch, profile, make_job, store, cv
+) -> None:
+    monkeypatch.setattr(app_module, "build_sources", lambda *_: [])
+    monkeypatch.setattr(app_module, "_RETRY_SECONDS", 0)
+    monkeypatch.setenv("USE_CLAUDE", "false")
+    store.add_job(make_job())
+    store.set_status(1, "offered")
+    store.save_draft(1, "jobs@example.com", Letter(subject="Hello", body="Text"), "hash")
+    store.set_draft_status(1, "sending")
+    telegram = PretendTelegram()
+    client = httpx.Client(transport=httpx.MockTransport(telegram))
+    chat = TelegramChat(client, "1:token", "42")
+
+    with pytest.raises(KeyboardInterrupt):
+        serve(App(load_settings(tmp_path), profile, client, store, chat, cv), chat, store, "00:00")
+
+    assert telegram.pressed == ["insent:1"], "asked once, and nothing was sent"
+    assert store.job(1).status == "applied"
 
 
 def test_setup_writes_both_files(tmp_path: Path, monkeypatch) -> None:

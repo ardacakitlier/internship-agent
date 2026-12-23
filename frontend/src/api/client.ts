@@ -2,6 +2,7 @@ import type { components, paths } from "./schema";
 
 type Schemas = components["schemas"];
 export type ApplicationPage = Schemas["ApplicationPage"];
+export type ApplicationDetail = Schemas["ApplicationDetail"];
 export type ApplicationState = NonNullable<Schemas["JobSummary"]["application"]>;
 export type ApplicationSummary = Schemas["ApplicationSummary"];
 export type Activity = Schemas["Activity"];

@@ -3,31 +3,45 @@ import {
   expectAccessible,
   expectNothingCutOff,
   type Look,
+  jobIn,
   PATHS,
   test,
   visit,
 } from "./fixtures";
 
-const SIZES = [
-  { width: 1920, height: 1080 },
-  { width: 1440, height: 900 },
-  { width: 1280, height: 720 },
-  { width: 390, height: 844 },
-];
 const LOOKS: Look[] = [
-  { theme: "dark", language: "en" },
   { theme: "dark", language: "tr" },
   { theme: "light", language: "en" },
+  { theme: "dark", language: "en" },
   { theme: "light", language: "tr" },
 ];
+/** The usual sizes in every look, and the ones between them in both themes and languages. */
+const SIZES = [
+  { width: 1920, height: 1080, looks: 2 },
+  { width: 1440, height: 900, looks: 4 },
+  { width: 1280, height: 720, looks: 4 },
+  { width: 1024, height: 768, looks: 2 },
+  { width: 768, height: 1024, looks: 2 },
+  // What is left of 1280 x 720 at a zoom of 200 %.
+  { width: 640, height: 360, looks: 2 },
+  { width: 430, height: 932, looks: 2 },
+  { width: 390, height: 844, looks: 4 },
+  { width: 375, height: 667, looks: 2 },
+  { width: 320, height: 568, looks: 2 },
+];
 
-for (const viewport of SIZES) {
-  for (const look of LOOKS) {
+for (const { looks, ...viewport } of SIZES) {
+  for (const look of LOOKS.slice(0, looks)) {
     const name = `${viewport.width}x${viewport.height} ${look.theme} ${look.language}`;
     test(`every page fits and is accessible at ${name}`, async ({ page }) => {
       await page.setViewportSize(viewport);
       await choose(page, look);
-      for (const path of [...PATHS, "/discover?job=3", "/discover?match=open&min_score=80"]) {
+      const failed = await jobIn(page, "failed");
+      for (const path of [
+        ...PATHS,
+        `/applications?job=${failed}`,
+        "/discover?match=open&min_score=80",
+      ]) {
         await test.step(path, async () => {
           await visit(page, path);
           await expectNothingCutOff(page);

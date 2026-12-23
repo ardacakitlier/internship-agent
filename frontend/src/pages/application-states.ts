@@ -5,6 +5,7 @@ export const APPLICATION_STATES: ApplicationState[] = [
   "offered",
   "draft",
   "sending",
+  "unconfirmed",
   "failed",
   "applied",
   "cancelled",

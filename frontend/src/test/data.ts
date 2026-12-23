@@ -51,14 +51,29 @@ export const jobDetail: JobDetail = {
     { code: "en", level: "B2", yours: "C1", is_met: true },
     { code: "de", level: "B1", yours: null, is_met: false },
   ],
-  fit: { free_weekly_hours: 24, hours: "yes", max_commute_minutes: 45, commute: "yes" },
+  fit: {
+    free_weekly_hours: 24,
+    weekly_hours_before_commute: 25,
+    hours: "yes",
+    max_commute_minutes: 45,
+    commute: "yes",
+  },
   reasons_for: ["Python is used daily"],
   reasons_against: ["Needs German"],
-  application_detail: { state: "draft", channel: "email", changed_at: "2026-12-21T09:00:00Z" },
+  profile_changed: false,
+  application_detail: {
+    state: "draft",
+    channel: "email",
+    changed_at: "2026-12-21T09:00:00Z",
+    attempted_at: null,
+    problem: null,
+    is_retry_safe: null,
+  },
   history: [
-    { kind: "found", at: "2026-12-20T08:00:00Z" },
-    { kind: "drafted", at: "2026-12-21T09:00:00Z" },
+    { kind: "found", at: "2026-12-20T08:00:00Z", detail: null },
+    { kind: "drafted", at: "2026-12-21T09:00:00Z", detail: null },
   ],
+  is_history_complete: true,
 };
 
 export const unknownDetail: JobDetail = {
@@ -72,8 +87,10 @@ export const unknownDetail: JobDetail = {
   fit: null,
   reasons_for: [],
   reasons_against: [],
+  profile_changed: null,
   application_detail: null,
   history: [],
+  is_history_complete: false,
 };
 
 export function jobPage(items: JobSummary[], total = items.length): JobPage {
@@ -92,13 +109,14 @@ export const overview: Overview = {
   discovered: { total: 1234, last_7_days: 24, per_day: [{ day: "2026-12-20", count: 3 }] },
   strong_matches: 8,
   strong_match_score: 80,
-  waiting_for_you: 2,
+  attention: { offered: 2, draft: 0, failed: 1, unconfirmed: 0 },
   applied: 9,
   applied_last_7_days: 1,
   applications: {
     offered: 2,
     draft: 0,
     sending: 0,
+    unconfirmed: 0,
     failed: 1,
     applied: 9,
     cancelled: 0,
@@ -125,13 +143,14 @@ export const emptyOverview: Overview = {
   first_name: null,
   discovered: { total: 0, last_7_days: null, per_day: [] },
   strong_matches: 0,
-  waiting_for_you: 0,
+  attention: { offered: 0, draft: 0, failed: 0, unconfirmed: 0 },
   applied: 0,
   applied_last_7_days: 0,
   applications: {
     offered: 0,
     draft: 0,
     sending: 0,
+    unconfirmed: 0,
     failed: 0,
     applied: 0,
     cancelled: 0,
@@ -161,7 +180,16 @@ export const applications: ApplicationPage = {
   page: 1,
   page_size: 25,
   pages: 1,
-  states: { offered: 2, draft: 0, sending: 0, failed: 0, applied: 1, cancelled: 0, skipped: 0 },
+  states: {
+    offered: 2,
+    draft: 0,
+    sending: 0,
+    unconfirmed: 0,
+    failed: 0,
+    applied: 1,
+    cancelled: 0,
+    skipped: 0,
+  },
 };
 
 const totals = {
@@ -183,7 +211,7 @@ export const usage: Usage = {
   has_prices: true,
   today: totals,
   month: { ...totals, cost: { usd: 1.5, calls_without_price: 0 } },
-  fallback: { is_on: true, assessments: null, letters: "day", problem: "no connection" },
+  fallback: { is_on: true, assessments: null, letters: "day", problem: "connection" },
   history: [
     {
       day: "2026-12-21",
@@ -215,12 +243,12 @@ export const profile: ProfileView = {
     shortest_shift_hours: 4,
     longest_shift_hours: 8,
     days: [
-      { day: "mon", busy: [], free_hours: 10, counts: true },
+      { day: "mon", busy: [], free_hours: 10, counted_hours: 8 },
       {
         day: "tue",
         busy: [{ start: "09:00", end: "17:00", label: "labs" }],
         free_hours: 1,
-        counts: false,
+        counted_hours: 0,
       },
     ],
   },
@@ -242,9 +270,9 @@ export const settings: SettingsView = {
     timezone: "Europe/Warsaw",
   },
   integrations: [
-    { name: "claude", state: "configured" },
-    { name: "gmail", state: "incomplete" },
-    { name: "adzuna", state: "off" },
+    { name: "claude", state: "configured", last_use: null },
+    { name: "gmail", state: "incomplete", last_use: null },
+    { name: "adzuna", state: "not_configured", last_use: null },
   ],
   version: "0.3.0",
   is_demo: false,

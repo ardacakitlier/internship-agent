@@ -9,13 +9,14 @@ from typing import Literal
 
 from pydantic import BaseModel, Field
 
-from ..models import Cefr
+from ..errors import AiProblem
+from ..models import Cefr, EventDetail, MailProblem
 from ..profile import Weekday
 from ..settings import AiMode
 from ..store import EventKind, JobStatus
 
 ApplicationState = Literal[
-    "offered", "draft", "sending", "failed", "cancelled", "applied", "skipped"
+    "offered", "draft", "sending", "unconfirmed", "failed", "cancelled", "applied", "skipped"
 ]
 MatchLevel = Literal["strong", "good", "weak"]
 Assessor = Literal["ai", "rules"]
@@ -24,7 +25,7 @@ Season = Literal["summer", "term"]
 Period = Literal["day", "month"]
 ActivityKind = Literal["search"] | EventKind
 Integration = Literal["claude", "telegram", "gmail", "job_alerts", "adzuna"]
-IntegrationState = Literal["configured", "incomplete", "unverified", "off"]
+IntegrationState = Literal["configured", "incomplete", "unverified", "not_configured", "off"]
 
 
 class ErrorBody(BaseModel):
@@ -98,7 +99,10 @@ class LanguageRequirement(BaseModel):
 class Fit(BaseModel):
     """What the student has, next to what the listing needs. Judged by the agent's own rules."""
 
-    free_weekly_hours: int = Field(description="Left of the week, after classes and this commute")
+    free_weekly_hours: float = Field(description="Left of the week, after classes and this commute")
+    weekly_hours_before_commute: float = Field(
+        description="The free hours of the profile page. The commute can take some of them"
+    )
     hours: Literal["yes", "maybe", "no"] | None = Field(
         description="'maybe' depends on where the office is. Summer internships always fit. "
         "Null when the hours are not stated"
@@ -110,12 +114,25 @@ class Fit(BaseModel):
 class JobEvent(BaseModel):
     kind: EventKind
     at: datetime
+    detail: EventDetail | None = Field(
+        description="Why an email did not leave, or how it is known that it did"
+    )
 
 
 class ApplicationDetail(BaseModel):
     state: ApplicationState
     channel: Channel | None = Field(description="Null until a letter is prepared")
     changed_at: datetime | None
+    attempted_at: datetime | None = Field(
+        description="The last time an email was handed to Gmail. Null when none was, or once sent"
+    )
+    problem: MailProblem | None = Field(
+        description="Why the last email did not leave. Null for failures before this was recorded"
+    )
+    is_retry_safe: bool | None = Field(
+        description="True when the email certainly did not leave, false when it may have. "
+        "Null when nothing was tried"
+    )
 
 
 class JobDetail(JobSummary):
@@ -128,8 +145,13 @@ class JobDetail(JobSummary):
     fit: Fit | None = Field(description="Null without a profile")
     reasons_for: list[str]
     reasons_against: list[str]
+    profile_changed: bool | None = Field(
+        description="True when the profile changed after score and reasons were written. "
+        "Null when that is not known"
+    )
     application_detail: ApplicationDetail | None
     history: list[JobEvent]
+    is_history_complete: bool = Field(description="False when it began before events were recorded")
 
 
 class ApplicationSummary(BaseModel):
@@ -156,7 +178,7 @@ class Fallback(BaseModel):
     is_on: bool
     assessments: Period | None = Field(description="Which limit is used up")
     letters: Period | None
-    problem: str | None = Field(description="Why the last AI request failed")
+    problem: AiProblem | None = Field(description="Why the last AI request failed")
 
 
 class Quota(BaseModel):
@@ -200,12 +222,21 @@ class LastSearch(BaseModel):
     failed_sources: int
 
 
+class Attention(BaseModel):
+    """What only the student can move on. Each number is the length of that list of applications."""
+
+    offered: int = Field(description="Offers without an answer")
+    draft: int = Field(description="Letters that wait for Send or Cancel")
+    failed: int = Field(description="Emails that certainly did not leave")
+    unconfirmed: int = Field(description="Emails that may have left")
+
+
 class Overview(BaseModel):
     first_name: str | None
     discovered: Discovered
     strong_matches: int
     strong_match_score: int
-    waiting_for_you: int = Field(description="Offered, with no answer yet")
+    attention: Attention
     applied: int
     applied_last_7_days: int
     applications: dict[ApplicationState, int]
@@ -277,7 +308,10 @@ class DayPlan(BaseModel):
     day: Weekday
     busy: list[BusyTime]
     free_hours: float = Field(description="Longest stretch between work_start and work_end")
-    counts: bool = Field(description="Long enough to be worth a shift")
+    counted_hours: float = Field(
+        description="What it adds to the week: nothing below the shortest shift, "
+        "and never more than the longest"
+    )
 
 
 class Availability(BaseModel):
@@ -307,9 +341,18 @@ class ProfileView(BaseModel):
     has_cv: bool
 
 
+class IntegrationUse(BaseModel):
+    worked: bool
+    at: datetime
+
+
 class IntegrationView(BaseModel):
     name: Integration
     state: IntegrationState
+    last_use: IntegrationUse | None = Field(
+        description="From the agent's own records. Null when they say nothing about it. "
+        "The dashboard never tests a connection itself"
+    )
 
 
 class Limits(BaseModel):

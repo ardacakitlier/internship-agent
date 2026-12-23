@@ -173,7 +173,11 @@ def test_the_demo_shows_every_state() -> None:
     with demo_home() as settings:
         client = TestClient(create_app(settings, is_demo=True), base_url="http://127.0.0.1")
         overview = client.get("/api/v1/overview").json()
-        assert all(overview["applications"].values()), overview["applications"]
+        # Sending takes seconds, so nothing can stay in that state.
+        assert {name for name, count in overview["applications"].items() if not count} == {
+            "sending"
+        }
+        assert all(overview["attention"].values()), overview["attention"]
         assert overview["ai"]["assessments_today"]["used"] > 0
         assert client.get("/api/v1/health").json()["is_demo"] is True
         assert client.get("/api/v1/profile").json()["name"] == "Mira Halden"

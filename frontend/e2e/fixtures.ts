@@ -19,12 +19,23 @@ export async function choose(page: Page, { theme, language }: Look): Promise<voi
   );
 }
 
+/** The demo has at least one application in every state that can last. */
+export async function jobIn(page: Page, state: string): Promise<number> {
+  const answer = await page.request.get(`/api/v1/applications?state=${state}`);
+  const { items } = (await answer.json()) as { items: { job_id: number }[] };
+  expect(items.length).toBeGreaterThan(0);
+  return items[0]?.job_id ?? 0;
+}
+
 /** Opens an address and waits until no placeholder is left and nothing moves any more. */
 export async function visit(page: Page, path: string): Promise<void> {
   await page.goto(path);
   await expect(page.locator("h1")).toBeVisible();
   await expect(page.getByRole("status")).toHaveCount(0);
-  await page.evaluate(() => Promise.all(document.getAnimations().map((one) => one.finished)));
+  // An animation that is cancelled, because its element is gone, is over too.
+  await page.evaluate(async () => {
+    await Promise.allSettled(document.getAnimations().map((one) => one.finished));
+  });
 }
 
 /** Every test fails on a browser error, a broken file, or a request to another computer. */

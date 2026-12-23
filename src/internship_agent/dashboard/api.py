@@ -211,9 +211,9 @@ def _router(settings: Settings, is_demo: bool, now: Callable[[], datetime]) -> A
         return views.profile_view(data.profile(), settings)
 
     @router.get("/settings", tags=["settings"])
-    def read_settings() -> schemas.SettingsView:
+    def read_settings(data: Data) -> schemas.SettingsView:
         """What is switched on. Never a key, password, token or address."""
-        return views.settings_view(settings, __version__, is_demo)
+        return views.settings_view(data.store, settings, __version__, is_demo)
 
     return router
 

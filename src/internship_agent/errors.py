@@ -5,10 +5,17 @@ from typing import Literal
 from .texts import Texts
 
 Period = Literal["day", "month"]
+AiProblem = Literal[
+    "sign_in", "key", "permission", "credit", "model", "busy", "connection", "other"
+]
 
 
 class AssistantError(Exception):
     """The assistant could not answer this request."""
+
+    def __init__(self, message: str, kind: AiProblem = "other") -> None:
+        super().__init__(message)
+        self.kind: AiProblem = kind
 
 
 class AssistantUnavailable(AssistantError):

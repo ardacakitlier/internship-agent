@@ -14,6 +14,8 @@ from internship_agent.dashboard.api import create_app
 from internship_agent.dashboard.queries import ReadOnlyStore
 from internship_agent.dashboard.views import web_link
 from internship_agent.models import Decision, Letter
+from internship_agent.profile import load_profile
+from internship_agent.settings import CallLimits
 from internship_agent.store import HISTORY_SINCE, Store, Tokens
 
 NOW = datetime(2026, 12, 23, 11, 0, tzinfo=UTC)
@@ -238,8 +240,10 @@ def test_a_listing_in_detail(add, agent: Store, make_job, ask) -> None:
     assert detail["sources"] == ["adzuna", "greenhouse"]
     # 08:00-14:00 is taken on Monday, so the trip leaves less than one shift there.
     assert detail["fit"] == {
-        "free_weekly_hours": 32, "hours": "yes", "max_commute_minutes": 45, "commute": "yes",
+        "free_weekly_hours": 32, "weekly_hours_before_commute": 36.0, "hours": "yes",
+        "max_commute_minutes": 45, "commute": "yes",
     }  # fmt: skip
+    assert ask("profile")["availability"]["weekly_hours"] == 36, "the same number on both pages"
     assert [event["kind"] for event in detail["history"]] == ["found"]
     assert detail["application_detail"] is None
 
@@ -291,6 +295,7 @@ def test_a_normal_link_is_kept() -> None:
         ("offered", None, "offered"), ("offered", "draft", "draft"),
         ("offered", "failed", "failed"), ("offered", "cancelled", "cancelled"),
         ("offered", "sending", "sending"), ("skipped", "sending", "sending"),
+        ("offered", "unconfirmed", "unconfirmed"), ("skipped", "unconfirmed", "unconfirmed"),
         ("skipped", "cancelled", "skipped"), ("skipped", None, "skipped"),
         ("applied", "sent", "applied"), ("applied", "manual", "applied"),
         ("new", None, None), ("rejected", None, None),
@@ -307,6 +312,87 @@ def test_the_state_of_an_application(add, agent, ask, job_status, draft_status, 
     page = ask("applications")
     assert [item["state"] for item in page["items"]] == ([state] if state else [])
     assert sum(page["states"].values()) == (1 if state else 0)
+
+
+def test_an_email_that_is_sent_for_too_long_is_unconfirmed(add, agent: Store, ask) -> None:
+    """Without any change by the program, because it may have been closed in the middle."""
+    add(status="offered", title="Fresh")
+    add(status="offered", title="Old")
+    for job in (1, 2):
+        agent.save_draft(job, "jobs@example.com", LETTER, "hash")
+        agent.link_draft_message(job, job)
+        assert agent.claim_draft(job, job, "hash") == "claimed"
+    with agent._db:
+        agent._db.execute(
+            "UPDATE drafts SET updated_at = datetime('now', '-3 days') WHERE job_id = 2"
+        )
+    assert [ask(f"jobs/{job}")["application"] for job in (1, 2)] == ["sending", "unconfirmed"]
+    assert titles(ask("applications", state="unconfirmed")) == ["Old"]
+    assert ask("overview")["attention"] == {
+        "offered": 0, "draft": 0, "failed": 0, "unconfirmed": 1,
+    }  # fmt: skip
+    assert ask("jobs", open_match=True)["total"] == 0, "neither may be recommended again"
+    assert agent.draft(2).status == "sending", "looking changed nothing"
+
+
+def test_a_failure_says_why_and_whether_a_retry_is_safe(add, agent: Store, ask) -> None:
+    add(status="offered")
+    agent.save_draft(1, "jobs@example.com", LETTER, "hash")
+    assert ask("jobs/1")["application_detail"]["is_retry_safe"] is None
+    agent.link_draft_message(1, 1)
+    agent.claim_draft(1, 1, "hash")
+    agent.set_draft_status(1, "failed", "login")
+    detail = ask("jobs/1")["application_detail"]
+    assert (detail["state"], detail["problem"], detail["is_retry_safe"]) == (
+        "failed", "login", True,
+    )  # fmt: skip
+    assert detail["attempted_at"]
+    agent.set_draft_status(1, "unconfirmed")
+    detail = ask("jobs/1")["application_detail"]
+    assert (detail["problem"], detail["is_retry_safe"]) == (None, False)
+    agent.mark_applied(1, "sent", "in_sent")
+    job = ask("jobs/1")
+    assert job["application_detail"]["attempted_at"] is None
+    assert [event["kind"] for event in job["history"]] == [
+        "found", "offered", "drafted", "sending", "failed", "unconfirmed", "sent",
+    ]  # fmt: skip
+    assert job["history"][4]["detail"] == "login"
+    assert job["is_history_complete"] is True
+
+
+def test_an_old_failure_has_a_time_but_no_reason(add, agent: Store, ask) -> None:
+    add(status="offered")
+    agent.save_draft(1, "jobs@example.com", LETTER, "hash")
+    agent.set_draft_status(1, "failed")
+    with agent._db:
+        agent._db.execute("DELETE FROM events")  # as in a database from before the events
+        agent._db.execute("UPDATE drafts SET updated_at = '2026-12-01 10:00:00'")
+    job = ask("jobs/1")
+    assert job["application_detail"] == {
+        "state": "failed", "channel": "email", "changed_at": "2026-12-01T10:00:00Z",
+        "attempted_at": "2026-12-01T10:00:00Z", "problem": None, "is_retry_safe": True,
+    }  # fmt: skip
+    assert (job["history"], job["is_history_complete"]) == ([], False)
+
+
+def test_every_number_that_asks_for_attention_is_the_length_of_its_list(
+    add, agent: Store, ask
+) -> None:
+    states = ["offered"] * 4 + ["draft"] * 3 + ["failed"] * 2 + ["unconfirmed", "sent", "manual"]
+    for state in states:
+        job = add(status="offered")
+        if state != "offered":
+            agent.save_draft(job, "jobs@example.com", LETTER, "hash")
+        if state in {"failed", "unconfirmed"}:
+            agent.set_draft_status(job, state)
+        elif state in {"sent", "manual"}:
+            agent.mark_applied(job, state)
+    attention = ask("overview")["attention"]
+    assert attention == {"offered": 4, "draft": 3, "failed": 2, "unconfirmed": 1}
+    for state, count in attention.items():
+        assert ask("applications", state=state)["total"] == count
+    assert ask("overview")["applied"] == ask("applications", state="applied")["total"] == 2
+    assert ask("applications")["total"] == len(states), "tracked, not sent"
 
 
 def test_applications_are_filtered_and_counted(add, agent: Store, ask) -> None:
@@ -346,7 +432,7 @@ def test_the_overview_counts_stored_data(add, agent: Store, ask) -> None:
     assert overview["strong_matches"] == 2, "only listings that are still open"
     assert [job["id"] for job in overview["top_matches"]] == [1, 2]
     assert [job["id"] for job in overview["recent"]] == [5, 4, 3, 2, 1]
-    assert (overview["applied"], overview["waiting_for_you"]) == (1, 1)
+    assert overview["applied"] == 1
     assert {k: overview["last_search"][k] for k in ("found", "offered", "failed_sources")} == {
         "found": 5, "offered": 2, "failed_sources": 1,
     }  # fmt: skip
@@ -404,7 +490,7 @@ def test_an_expired_listing_and_its_application_stay_visible(add, agent: Store, 
     last_seen(agent, 1, "-90 days")
     assert ids(ask("jobs")["items"]) == ids(ask("overview")["recent"]) == [1]
     assert ask("jobs/1")["application"] == "draft"
-    assert ask("overview")["discovered"]["total"] == ask("overview")["waiting_for_you"] == 1
+    assert ask("overview")["discovered"]["total"] == ask("overview")["attention"]["draft"] == 1
     assert ask("applications", state="draft")["total"] == 1
 
 
@@ -536,10 +622,16 @@ def test_a_used_up_limit_is_a_fallback(agent: Store, make_settings, ask) -> None
     settings = make_settings(**ask.env)
     use(agent, settings, NOW)
     use(agent, settings, NOW, "letter")
-    AiBudget(agent, settings).set_problem("no connection")
+    AiBudget(agent, settings).set_problem("Claude API: SECRET of the provider", "credit")
     assert ask("overview")["ai"]["fallback"] == {
-        "is_on": True, "assessments": "day", "letters": "month", "problem": "no connection",
+        "is_on": True, "assessments": "day", "letters": "month", "problem": "credit",
     }  # fmt: skip
+
+
+def test_an_older_problem_has_no_known_kind(agent: Store, ask) -> None:
+    ask.env = {"AI_MODE": "economy"}
+    agent.set_meta("ai_problem", "written by an older version")
+    assert ask("usage")["fallback"]["problem"] == "other"
 
 
 def test_free_mode_is_not_a_fallback(ask) -> None:
@@ -606,8 +698,8 @@ def test_integrations_that_are_half_ready(ask) -> None:
     ask.env = {"TELEGRAM_BOT_TOKEN": "x", "READ_JOB_ALERTS": "true", "AI_MODE": "quality"}
     states = {item["name"]: item["state"] for item in ask("settings")["integrations"]}
     assert states == {
-        "claude": "unverified", "telegram": "incomplete", "gmail": "off",
-        "job_alerts": "incomplete", "adzuna": "off",
+        "claude": "unverified", "telegram": "incomplete",
+        "gmail": "not_configured", "job_alerts": "incomplete", "adzuna": "not_configured",
     }  # fmt: skip
 
 
@@ -616,9 +708,79 @@ def test_free_hours_come_from_the_agents_own_rules(ask) -> None:
     monday = availability["days"][0]
     assert monday == {
         "day": "mon", "busy": [{"start": "08:00", "end": "14:00", "label": ""}],
-        "free_hours": 4.0, "counts": True,
+        "free_hours": 4.0, "counted_hours": 4.0,
     }  # fmt: skip
+    assert (availability["days"][1]["free_hours"], availability["days"][1]["counted_hours"]) == (
+        10, 8,
+    )  # fmt: skip
     assert availability["weekly_hours"] == 4 + 4 * 8
+
+
+def test_a_changed_profile_marks_what_was_judged_before(home: Path, add, profile, ask) -> None:
+    current = load_profile(home / "private" / "profile.yaml")
+    pros = ["Needs 20 h a week, you have 36 h free"]
+    add(80, weekly_hours=20, pros=pros, profile_key=current.judging_key())
+    add(80, weekly_hours=20, pros=pros)
+    assert ask("jobs/1")["profile_changed"] is False
+    assert ask("jobs/2")["profile_changed"] is None, "judged by an older version"
+
+    changed = profile.model_dump(mode="json") | {"weekly_busy": {"mon": ["08:00-18:00"]}}
+    (home / "private" / "profile.yaml").write_text(yaml.safe_dump(changed), encoding="utf-8")
+    job = ask("jobs/1")
+    assert job["profile_changed"] is True
+    assert job["reasons_for"] == pros, "what was written then is not rewritten"
+    assert job["fit"]["weekly_hours_before_commute"] == 32, "but the comparison is of today"
+
+
+# --- What the agent's records say about a connection ---
+
+
+def uses(ask) -> dict[str, dict | None]:
+    return {item["name"]: item["last_use"] for item in ask("settings")["integrations"]}
+
+
+READY = {
+    "TELEGRAM_BOT_TOKEN": "x", "TELEGRAM_CHAT_ID": "1", "GMAIL_ADDRESS": "x",
+    "GMAIL_APP_PASSWORD": "x", "ADZUNA_APP_ID": "x", "ADZUNA_APP_KEY": "x",
+    "READ_JOB_ALERTS": "true", "AI_MODE": "economy", "ANTHROPIC_API_KEY": "x",
+}  # fmt: skip
+
+
+def test_a_filled_in_key_is_not_a_working_connection(ask) -> None:
+    ask.env = READY
+    states = {item["state"] for item in ask("settings")["integrations"]}
+    assert states == {"configured"}
+    assert set(uses(ask).values()) == {None}
+
+
+def test_recorded_work_shows_that_a_connection_worked(add, agent: Store, ask) -> None:
+    ask.env = READY
+    add(status="offered")
+    call = agent.reserve_ai_call("assessment", "m", NOW.isoformat(), ("", ""), CallLimits(5, 5))
+    agent.finish_ai_call(call, "ok")
+    assert uses(ask)["telegram"]["worked"] is True
+    assert uses(ask)["claude"] == {"worked": True, "at": "2026-12-23T11:00:00Z"}
+    assert uses(ask)["gmail"] is uses(ask)["adzuna"] is None
+    call = agent.reserve_ai_call("letter", "m", NOW.isoformat(), ("", ""), CallLimits(5, 5))
+    assert uses(ask)["claude"]["worked"] is True, "a request without an answer yet says nothing"
+    agent.finish_ai_call(call, "failed")
+    assert uses(ask)["claude"]["worked"] is False
+
+
+@pytest.mark.parametrize(
+    ("problem", "worked"),
+    [("login", False), ("connection", False), ("recipient", True), ("refused", True),
+     ("file", None), ("not_in_sent", None), (None, None)],
+)  # fmt: skip
+def test_a_failed_email_says_whether_gmail_answered(
+    add, agent: Store, ask, problem, worked
+) -> None:
+    ask.env = READY
+    add(status="offered")
+    agent.save_draft(1, "jobs@example.com", LETTER, "hash")
+    agent.set_draft_status(1, "failed", problem)
+    use = uses(ask)["gmail"]
+    assert (use and use["worked"]) is worked
 
 
 # --- Only reading ---

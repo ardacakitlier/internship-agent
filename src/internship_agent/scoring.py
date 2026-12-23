@@ -24,15 +24,20 @@ FindOffice = Callable[[str], Point | None]
 class WeekFit(NamedTuple):
     fits: Literal["yes", "maybe", "no"]
     free: int  # hours left after classes and this trip
-    most: int  # hours left with no trip at all
+    most: int  # hours left when the office is as near as it can be
+    total: int  # hours left after classes, before any trip
 
 
 def week_fit(profile: Profile, needed: int, minutes: int | None, is_exact: bool) -> WeekFit:
     free = round(available_weekly_hours(profile, minutes or 0))
     # The trip to the centre is a guess, so without an address only the hours that are left
     # with no travel at all can rule a job out.
-    most = free if is_exact else round(available_weekly_hours(profile))
-    return WeekFit("no" if needed > most else "maybe" if needed > free else "yes", free, most)
+    total = round(available_weekly_hours(profile))
+    most = free if is_exact else total
+    fits: Literal["yes", "maybe", "no"] = (
+        "no" if needed > most else "maybe" if needed > free else "yes"
+    )
+    return WeekFit(fits, free, most, total)
 
 
 def _office(job: Job, assessment: Assessment, find_office: FindOffice) -> Point | None:
@@ -76,13 +81,17 @@ def decide(
         cons.append(text("hours_unknown"))
     else:
         needed = assessment.weekly_hours
-        fits, free, most = week_fit(profile, needed, minutes, is_exact)
+        fits, free, most, total = week_fit(profile, needed, minutes, is_exact)
+        # The trip is named when it costs hours. Otherwise the number would seem to contradict
+        # the free hours of the profile.
         if fits == "no":
-            blockers.append(text("too_many_hours", needed=needed, free=most))
+            key = "too_many_hours_with_trip" if most < total else "too_many_hours"
+            blockers.append(text(key, needed=needed, free=most, total=total))
         elif fits == "maybe":
             cons.append(text("hours_depend_on_office", needed=needed, free=free, most=most))
         else:
-            pros.append(text("fits_week", needed=needed, free=free))
+            key = "fits_week_with_trip" if free < total else "fits_week"
+            pros.append(text(key, needed=needed, free=free, total=total))
 
     score = float(max(0, min(100, assessment.skill_match)))
     if is_exact and minutes is not None:
@@ -100,4 +109,5 @@ def decide(
         commute_is_exact=is_exact,
         pros=pros,
         cons=blockers + cons,
+        profile_key=profile.judging_key(),
     )

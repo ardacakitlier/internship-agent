@@ -183,7 +183,7 @@ class ClaudeAssistant:
             # Any other failure is counted: Claude may have started to answer.
             budget.finish(call, "failed" if isinstance(error, anthropic.APIError) else "unsent")
             problem = _explain(error)
-            budget.set_problem(str(problem))
+            budget.set_problem(str(problem), problem.kind)
             raise problem from error
 
         attempts = _attempts(response.usage, model)
@@ -246,21 +246,23 @@ def _attempts(usage: Any, model: str) -> list[Attempt]:
 def _explain(error: Exception) -> AssistantError:
     match error:
         case anthropic.AuthenticationError():
-            return AssistantUnavailable("Claude rejected the API key")
+            return AssistantUnavailable("Claude rejected the API key", "key")
         case anthropic.PermissionDeniedError():
-            return AssistantUnavailable("this API key may not use the model")
+            return AssistantUnavailable("this API key may not use the model", "permission")
         case anthropic.PaymentRequiredError():
-            return AssistantUnavailable(f"Claude API: {error.message}")
+            return AssistantUnavailable(f"Claude API: {error.message}", "credit")
         case anthropic.NotFoundError():
-            return AssistantUnavailable("the model name in .env does not exist")
+            return AssistantUnavailable("the model name in .env does not exist", "model")
         case anthropic.RateLimitError():
-            return AssistantError("Claude's rate limit was reached, try again later")
+            return AssistantError("Claude's rate limit was reached, try again later", "busy")
         case anthropic.APIStatusError():
             return AssistantError(f"Claude API: {error.message}")
         case anthropic.APIConnectionError():
-            return AssistantUnavailable("could not reach Claude, check the internet connection")
+            return AssistantUnavailable(
+                "could not reach Claude, check the internet connection", "connection"
+            )
         case _:
-            return AssistantUnavailable("no Claude sign-in or API key was found")
+            return AssistantUnavailable("no Claude sign-in or API key was found", "sign_in")
 
 
 _FLUENT = r"(?:fluent|fluency|proficien\w+|native|excellent|biegl\w*|bardzo dobr\w*|b2|c1|c2)"

@@ -144,16 +144,21 @@ class _DemoStore(Store):
         self.save_draft(job_id, recipient, letter, "demo")
         self.link_draft_message(job_id, job_id)
         steps = {"drafted": reaction}
-        if outcome in {"sending", "failed", "sent"}:
+        answer = reaction + self._random.uniform(4, 40)
+        if outcome in {"unconfirmed", "failed", "sent"}:
             self.claim_draft(job_id, job_id, "demo")
+            steps["sending"] = answer
+            answer += 0.5
         if outcome == "sent" or outcome == "manual":
             self.mark_applied(job_id, outcome)
+        elif outcome == "unconfirmed":
+            self.set_draft_status(job_id, "unconfirmed")
         elif outcome == "failed":
-            self.set_draft_status(job_id, "failed")
+            self.set_draft_status(job_id, "failed", "connection")
         elif outcome == "cancelled":
             self.cancel_draft(job_id, job_id)
-        if outcome in {"sent", "manual", "failed", "cancelled"}:
-            steps[outcome] = reaction + self._random.uniform(4, 40)
+        if outcome != "draft":
+            steps[outcome] = answer
         return steps
 
     def _job(self, listing: Listing) -> Job:

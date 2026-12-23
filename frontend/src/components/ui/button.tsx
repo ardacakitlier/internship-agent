@@ -13,8 +13,8 @@ const styles = cva(
         ghost: "text-muted hover:bg-hover hover:text-foreground",
       },
       size: {
-        md: "h-8 px-3 text-sm",
-        icon: "size-8",
+        md: "h-8 px-3 text-sm pointer-coarse:h-10",
+        icon: "size-8 pointer-coarse:size-10",
       },
     },
     defaultVariants: { variant: "secondary", size: "md" },

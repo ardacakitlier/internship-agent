@@ -4,19 +4,29 @@ import hashlib
 import json
 import mimetypes
 import smtplib
+from collections.abc import Buffer
+from contextlib import suppress
 from datetime import datetime
 from email.message import EmailMessage
 from pathlib import Path
 from typing import Protocol
 
-from .models import Letter
+from .models import Letter, MailProblem
 from .profile import Profile
 
-_HOST, _PORT = "smtp.gmail.com", 465
+_HOST, _PORT, _TIMEOUT = "smtp.gmail.com", 465, 30
 
 
 class MailError(Exception):
-    """The email was not sent. The message is safe to show."""
+    """The email was certainly not sent, so trying again is safe. The message is safe to show."""
+
+    def __init__(self, message: str, problem: MailProblem = "file") -> None:
+        super().__init__(message)
+        self.problem: MailProblem = problem
+
+
+class DeliveryUnknown(Exception):
+    """The email may have been sent. Only the student can find out, by looking into Sent."""
 
 
 class Mailer(Protocol):
@@ -75,22 +85,44 @@ def content_hash(message: EmailMessage) -> str:
     return hashlib.sha256(json.dumps(parts).encode()).hexdigest()
 
 
+class _Connection(smtplib.SMTP_SSL):
+    """Knows whether the text of the email was on its way. Before that, nothing can arrive."""
+
+    is_delivering = False
+
+    def data(self, msg: Buffer | str) -> tuple[int, bytes]:
+        self.is_delivering = True
+        return super().data(msg)
+
+
 class GmailMailer:
     def __init__(self, address: str, app_password: str) -> None:
         self._address = address
         self._password = app_password
 
     def send(self, message: EmailMessage) -> Path | None:
+        server: _Connection | None = None
         try:
-            with smtplib.SMTP_SSL(_HOST, _PORT, timeout=30) as server:
-                server.login(self._address, self._password)
-                server.send_message(message)
+            server = _Connection(_HOST, _PORT, timeout=_TIMEOUT)
+            server.login(self._address, self._password)
+            server.send_message(message)
+            # Gmail has accepted the email here, so a problem while saying goodbye changes nothing.
+            with suppress(smtplib.SMTPException, OSError):
+                server.quit()
         except smtplib.SMTPAuthenticationError:
-            raise MailError("Gmail rejected the address or the app password") from None
+            raise MailError("Gmail rejected the address or the app password", "login") from None
         except smtplib.SMTPRecipientsRefused:
-            raise MailError(f"the address {message['To']} was refused") from None
+            raise MailError(f"the address {message['To']} was refused", "recipient") from None
+        except (smtplib.SMTPSenderRefused, smtplib.SMTPDataError) as error:
+            raise MailError(f"Gmail refused the email ({error.smtp_code})", "refused") from None
         except (smtplib.SMTPException, OSError) as error:
-            raise MailError(type(error).__name__) from error
+            name = type(error).__name__
+            if server and server.is_delivering:
+                raise DeliveryUnknown(name) from error
+            raise MailError(name, "connection") from error
+        finally:
+            if server:
+                server.close()
         return None
 
 
@@ -101,7 +133,10 @@ class FileMailer:
         self._folder = folder
 
     def send(self, message: EmailMessage) -> Path | None:
-        self._folder.mkdir(parents=True, exist_ok=True)
         path = self._folder / f"{datetime.now():%Y-%m-%d_%H%M%S_%f}.eml"
-        path.write_bytes(bytes(message))
+        try:
+            self._folder.mkdir(parents=True, exist_ok=True)
+            path.write_bytes(bytes(message))
+        except OSError as error:
+            raise MailError(f"{type(error).__name__}: {path}", "file") from error
         return path

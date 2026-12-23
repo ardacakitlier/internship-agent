@@ -8,6 +8,7 @@ import {
   FilePen,
   FunnelX,
   type LucideIcon,
+  MailQuestionMark,
   Undo2,
 } from "lucide-react";
 import { useTranslation } from "react-i18next";
@@ -21,7 +22,8 @@ const LOOKS: Record<AnyStatus, { icon: LucideIcon; color: string }> = {
   new: { icon: CircleDashed, color: "text-muted" },
   offered: { icon: CircleDot, color: "text-accent-text" },
   draft: { icon: FilePen, color: "text-accent-text" },
-  sending: { icon: Clock3, color: "text-warning" },
+  sending: { icon: Clock3, color: "text-accent-text" },
+  unconfirmed: { icon: MailQuestionMark, color: "text-warning" },
   failed: { icon: CircleAlert, color: "text-error" },
   applied: { icon: CircleCheck, color: "text-success" },
   cancelled: { icon: Undo2, color: "text-muted" },

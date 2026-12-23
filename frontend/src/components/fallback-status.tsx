@@ -26,7 +26,7 @@ export function FallbackStatus({ fallback }: { fallback: Fallback }) {
         )}
         {fallback.problem && (
           <p className="text-muted wrap-anywhere">
-            {t("fallback.problem", { problem: fallback.problem })}
+            {t("fallback.problem", { problem: t(`aiProblem.${fallback.problem}`) })}
           </p>
         )}
       </div>

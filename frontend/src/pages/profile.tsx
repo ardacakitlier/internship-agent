@@ -25,45 +25,59 @@ function shownHours({ work_start, work_end, days }: Availability) {
   return { start: Math.floor(start / 60) * 60, end: Math.ceil(end / 60) * 60 };
 }
 
+const DAY_COLUMNS = "grid-cols-[1fr_auto] lg:grid-cols-[2.75rem_1fr_7.5rem]";
+
 function DayRow({ plan, start, end }: { plan: DayPlan; start: number; end: number }) {
   const { t } = useTranslation();
   const format = useFormat();
   const percent = (minutes: number) => `${((minutes - start) / (end - start)) * 100}%`;
-  const free = plan.counts
-    ? t("profile.freeHours", { hours: plan.free_hours })
-    : t("profile.tooShort");
+  const isCounted = plan.counted_hours > 0;
+  const busy = plan.busy.map(({ start: from, end: to, label }, index) => ({
+    ...{ index, from, to, label },
+    text: `${label || t("profile.busy")}, ${from}–${to}`,
+  }));
   return (
-    <li className="grid grid-cols-[2.75rem_1fr_5.5rem] items-center gap-3">
+    <li className={cn("grid items-center gap-x-3 gap-y-1.5", DAY_COLUMNS)}>
       <span className="text-sm font-medium">{format.weekday(plan.day)}</span>
+      <span className="flex justify-end gap-x-2 text-sm lg:order-1 lg:flex-col lg:text-right">
+        <span className={cn(!isCounted && "text-muted")}>
+          {t("profile.freeHours", { hours: plan.free_hours })}
+        </span>
+        <span className="text-muted">
+          {isCounted
+            ? t("profile.countedHours", { hours: plan.counted_hours })
+            : t("profile.tooShort")}
+        </span>
+      </span>
       <div
+        aria-hidden
         className={cn(
-          "relative h-9 overflow-hidden rounded-md",
-          plan.counts ? "bg-accent/15" : "bg-hover",
+          "relative h-3 overflow-hidden rounded-sm max-lg:col-span-2 lg:h-10 lg:rounded-md",
+          isCounted ? "bg-accent/15" : "bg-hover",
         )}
       >
-        <ul>
-          {plan.busy.map(({ start: from, end: to, label }) => {
-            const text = `${label || t("profile.busy")}, ${from}–${to}`;
-            return (
-              <li
-                key={from}
-                title={text}
-                className="absolute inset-y-0 flex items-center overflow-hidden border-x-2 border-card bg-border-strong px-1.5"
-                style={{
-                  left: percent(toMinutes(from)),
-                  width: `calc(${percent(toMinutes(to))} - ${percent(toMinutes(from))})`,
-                }}
-              >
-                <span aria-hidden className="truncate text-xs">
-                  {label || `${from}–${to}`}
-                </span>
-                <span className="sr-only">{text}</span>
-              </li>
-            );
-          })}
-        </ul>
+        {busy.map(({ index, from, to, label, text }) => (
+          <span
+            key={index}
+            title={text}
+            className="absolute inset-y-0 flex items-center overflow-hidden border-x-2 border-card bg-border-strong lg:px-1.5"
+            style={{
+              left: percent(toMinutes(from)),
+              width: `calc(${percent(toMinutes(to))} - ${percent(toMinutes(from))})`,
+            }}
+          >
+            <span className="truncate text-xs max-lg:hidden">{label || `${from}–${to}`}</span>
+          </span>
+        ))}
       </div>
-      <span className={cn("text-right text-sm", !plan.counts && "text-muted")}>{free}</span>
+      {/* On a narrow screen a class is too thin for its name, so the names stand below. */}
+      {busy.length > 0 && (
+        <ul className="col-span-2 flex flex-wrap gap-x-4 text-sm text-muted lg:sr-only">
+          {busy.map(({ index, text }) => (
+            <li key={index}>{text}</li>
+          ))}
+        </ul>
+      )}
     </li>
   );
 }
@@ -90,13 +104,13 @@ function Week({ availability }: { availability: Availability }) {
       }
     >
       <div className="p-4">
-        <ol className="space-y-1.5">
+        <ol className="space-y-4 lg:space-y-1.5">
           {availability.days.map((plan) => (
             <DayRow key={plan.day} plan={plan} start={start} end={end} />
           ))}
         </ol>
-        <div aria-hidden className="mt-2 grid grid-cols-[2.75rem_1fr_5.5rem] gap-3">
-          <div className="relative col-start-2 h-4 font-mono text-xs text-muted">
+        <div aria-hidden className={cn("mt-2 grid gap-x-3", DAY_COLUMNS)}>
+          <div className="relative col-span-2 h-4 lg:col-span-1 lg:col-start-2 font-mono text-xs text-muted">
             {hours.map((minute, index) => (
               <span
                 key={minute}

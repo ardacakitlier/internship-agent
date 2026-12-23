@@ -10,8 +10,8 @@ from typing import Literal
 from ..models import Cefr
 
 Outcome = Literal[
-    "new", "rejected", "offered", "draft", "sending", "failed", "cancelled", "sent", "manual",
-    "skipped",
+    "new", "rejected", "offered", "draft", "unconfirmed", "failed", "cancelled", "sent",
+    "manual", "skipped",
 ]  # fmt: skip
 
 DEMO_PROFILE: dict[str, object] = {
@@ -240,7 +240,7 @@ LISTINGS: tuple[Listing, ...] = (
     Listing("Security Engineering Intern", "Owlgate Security", "Wola", "security", "ashby", 3, 82,
             20, "sent"),
     Listing("Data Engineering Intern", "Kestrelway", "Śródmieście", "data", "greenhouse", 3, 92, 20,
-            "sending"),
+            "unconfirmed"),
     Listing("QA Automation Intern", "Vistulane", "Ochota", "qa", "smartrecruiters", 3, 66, 20,
             "skipped"),
     Listing("Warehouse Systems Intern", "Oakthread", "Piaseczno", "backend", "adzuna", 3, 77, 20,

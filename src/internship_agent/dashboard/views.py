@@ -13,6 +13,7 @@ from ..schedule import (
     LONGEST_SHIFT_HOURS,
     SHORTEST_SHIFT_HOURS,
     available_weekly_hours,
+    counted_hours,
     longest_free_slot,
 )
 from ..scoring import week_fit
@@ -96,6 +97,7 @@ class Jobs:
         stored = row.stored
         assessment, decision = stored.assessment, stored.decision
         season: dict[bool | None, schemas.Season] = {True: "term", False: "summer"}
+        events = store.events_of(stored.id)
         return schemas.JobDetail(
             **self.summary(row).model_dump(),
             url=web_link(stored.job.url),
@@ -107,12 +109,18 @@ class Jobs:
             fit=self._fit(row),
             reasons_for=decision.pros if decision else [],
             reasons_against=decision.cons if decision else [],
+            profile_changed=self._has_changed_since(row),
             application_detail=self._application(row),
             history=[
-                schemas.JobEvent(kind=event.kind, at=as_time(event.at))
-                for event in store.events_of(stored.id)
+                schemas.JobEvent(kind=event.kind, at=as_time(event.at), detail=event.detail)
+                for event in events
             ],
+            is_history_complete=bool(events) and events[0].kind == "found",
         )
+
+    def _has_changed_since(self, row: JobRow) -> bool | None:
+        key = row.stored.decision.profile_key if row.stored.decision else None
+        return key != self._profile.judging_key() if key and self._profile else None
 
     def _fit(self, row: JobRow) -> schemas.Fit | None:
         profile, assessment, decision = self._profile, row.stored.assessment, row.stored.decision
@@ -124,9 +132,11 @@ class Jobs:
         # As in decide(): there are no classes in the summer, so the week does not matter.
         is_summer = assessment is not None and assessment.runs_during_term is False
         week = week_fit(profile, needed or 0, minutes, is_exact)
+        total = available_weekly_hours(profile)
         is_near = minutes is not None and minutes <= profile.max_commute_minutes
         return schemas.Fit(
-            free_weekly_hours=week.free,
+            free_weekly_hours=min(week.free, total),  # never rounded above the profile page
+            weekly_hours_before_commute=total,
             hours="yes" if is_summer else None if needed is None else week.fits,
             max_commute_minutes=profile.max_commute_minutes,
             commute=("yes" if is_near else "no") if is_exact and minutes is not None else None,
@@ -148,10 +158,15 @@ class Jobs:
     def _application(self, row: JobRow) -> schemas.ApplicationDetail | None:
         if row.application is None:
             return None
+        state = row.application
+        was_tried = state in {"sending", "unconfirmed", "failed"}
         return schemas.ApplicationDetail(
-            state=row.application,
+            state=state,
             channel=_channel(row),
             changed_at=as_time(row.changed_at) if row.changed_at else None,
+            attempted_at=as_time(row.attempted_at) if was_tried and row.attempted_at else None,
+            problem=row.problem if state == "failed" else None,
+            is_retry_safe=state == "failed" if was_tried else None,
         )
 
     def application(self, row: JobRow) -> schemas.ApplicationSummary:
@@ -199,7 +214,12 @@ def overview(
         discovered=_discovered(store, settings.budget_timezone, now),
         strong_matches=strong,
         strong_match_score=jobs.strong,
-        waiting_for_you=states["offered"] + states["draft"] + states["failed"],
+        attention=schemas.Attention(
+            offered=states["offered"],
+            draft=states["draft"],
+            failed=states["failed"],
+            unconfirmed=states["unconfirmed"],
+        ),
         applied=states["applied"],
         applied_last_7_days=store.count_applied_since(week_ago),
         applications=states,
@@ -283,7 +303,7 @@ def _fallback(budget: AiBudget) -> schemas.Fallback | None:
         is_on=fallback.is_on,
         assessments=fallback.assessments,
         letters=fallback.letters,
-        problem=fallback.problem,
+        problem=fallback.problem_kind,  # never the message of the provider
     )
 
 
@@ -383,7 +403,7 @@ def profile_view(profile: Profile, settings: Settings) -> schemas.ProfileView:
                         )
                     ],
                     free_hours=hours,
-                    counts=hours >= SHORTEST_SHIFT_HOURS,
+                    counted_hours=counted_hours(hours),
                 )
                 for day, hours in zip(WEEKDAYS, free, strict=True)
             ],
@@ -400,11 +420,28 @@ def profile_view(profile: Profile, settings: Settings) -> schemas.ProfileView:
 def _state_of(*values: str) -> schemas.IntegrationState:
     if all(values):
         return "configured"
-    return "incomplete" if any(values) else "off"
+    return "incomplete" if any(values) else "not_configured"
 
 
-def settings_view(settings: Settings, version: str, is_demo: bool) -> schemas.SettingsView:
+def _last_uses(store: ReadOnlyStore) -> dict[schemas.Integration, schemas.IntegrationUse]:
+    """What the agent recorded while it worked. Sources of listings are only counted together."""
+    uses: dict[schemas.Integration, schemas.IntegrationUse] = {}
+    if ai := store.last_ai_result():
+        uses["claude"] = schemas.IntegrationUse(worked=ai[0], at=datetime.fromisoformat(ai[1]))
+    if offer := store.last_event(["offered"]):  # Noted after Telegram accepted the message.
+        uses["telegram"] = schemas.IntegrationUse(worked=True, at=as_time(offer.at))
+    if mail := store.last_mail_result():
+        # A refused recipient still means that Gmail accepted the sign-in.
+        worked = mail.detail not in {"login", "connection"}
+        uses["gmail"] = schemas.IntegrationUse(worked=worked, at=as_time(mail.at))
+    return uses
+
+
+def settings_view(
+    store: ReadOnlyStore, settings: Settings, version: str, is_demo: bool
+) -> schemas.SettingsView:
     """Says whether something is set up, never what the key, address or chat is."""
+    uses = _last_uses(store)
     gmail = _state_of(settings.gmail_address, settings.gmail_app_password)
     claude: schemas.IntegrationState = "off"
     if settings.use_claude:
@@ -436,7 +473,12 @@ def settings_view(settings: Settings, version: str, is_demo: bool) -> schemas.Se
             timezone=settings.budget_timezone.key,
         ),
         integrations=[
-            schemas.IntegrationView(name=name, state=state) for name, state in states.items()
+            schemas.IntegrationView(
+                name=name,
+                state=state,
+                last_use=uses.get(name) if state in {"configured", "unverified"} else None,
+            )
+            for name, state in states.items()
         ],
         version=version,
         is_demo=is_demo,
