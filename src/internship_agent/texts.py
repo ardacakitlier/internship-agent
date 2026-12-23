@@ -88,6 +88,12 @@ _TEXTS: dict[str, tuple[str, str]] = {
         "Haftada {needed} saat istiyor, derslerden {free} saat kalıyor",
         "Needs {needed} h a week, your classes leave {free} h",
     ),
+    "hours_depend_on_office": (
+        "Haftada {needed} saat istiyor. Ofis adresi belli değil: yakınsa {most} saatin var, "
+        "merkez kadar uzaksa {free}",
+        "Needs {needed} h a week. The office address is unknown: you have {most} h if it is "
+        "close, {free} h if it is as far as the centre",
+    ),
     "hours_unknown": ("Haftalık saat yazmıyor", "Weekly hours not stated"),
     "language_gap": (
         "{language} {needed} istiyor, sende {have}",
