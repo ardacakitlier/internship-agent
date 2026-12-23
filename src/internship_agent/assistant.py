@@ -52,6 +52,9 @@ The student:
 class Assistant(Protocol):
     def assess(self, job: Job, profile: Profile) -> Assessment: ...
 
+    def recall(self, job: Job, profile: Profile) -> Assessment | None:
+        """What `assess` would return, if that is known and still up to date. Costs nothing."""
+
     def write_letter(
         self,
         job: Job,
@@ -93,19 +96,32 @@ class ClaudeAssistant:
         self._letter_max_tokens = letter_max_tokens
 
     def assess(self, job: Job, profile: Profile) -> Assessment:
-        rules = _ASSESS_RULES.format(
-            language=LANGUAGE_NAMES[profile.message_language], student=profile.for_assistant()
-        )
         return self._ask(
             "assessment",
             Assessment,
             lambda client: client.messages.create,
-            model=self._assess_model,
-            max_tokens=self._assess_max_tokens,
-            system=rules,
-            messages=[{"role": "user", "content": describe(job)}],
-            output_config=_output_config(self._assess_effort, Assessment),
+            **self._assessment_request(job, profile),
         )
+
+    def recall(self, job: Job, profile: Profile) -> Assessment | None:
+        """Builds the request that would be sent now, so an answer to an older one is not found."""
+        request = self._assessment_request(job, profile)
+        saved = self._budget.saved_answer(_key(request), "assessment", self._assess_model)
+        if saved is None or saved.json is None:
+            return None
+        return Assessment.model_validate_json(saved.json)
+
+    def _assessment_request(self, job: Job, profile: Profile) -> dict[str, Any]:
+        rules = _ASSESS_RULES.format(
+            language=LANGUAGE_NAMES[profile.message_language], student=profile.for_assistant()
+        )
+        return {
+            "model": self._assess_model,
+            "max_tokens": self._assess_max_tokens,
+            "system": rules,
+            "messages": [{"role": "user", "content": describe(job)}],
+            "output_config": _output_config(self._assess_effort, Assessment),
+        }
 
     def write_letter(
         self,
@@ -147,9 +163,7 @@ class ClaudeAssistant:
     ) -> T:
         """Answer from memory if this was asked before. Otherwise pay for one request."""
         model, budget = request["model"], self._budget
-        # Hashing the whole request means that nothing which can change the answer is forgotten:
-        # the listing, the profile, the model, the instructions, the effort and the schema.
-        key = hashlib.sha256(json.dumps(request, sort_keys=True).encode()).hexdigest()
+        key = _key(request)
         if saved := budget.saved_answer(key, operation, model):
             if saved.json is None:
                 raise KnownUnusable("Claude could not read this listing before")
@@ -185,6 +199,14 @@ class ClaudeAssistant:
         budget.finish(call, "ok", attempts)
         budget.save_answer(key, answer.model_dump_json())
         return answer
+
+
+def _key(request: dict[str, Any]) -> str:
+    """Names an answer by the whole request, so nothing that can change the answer is forgotten:
+
+    the listing, the profile, the model, the instructions, the effort and the schema.
+    """
+    return hashlib.sha256(json.dumps(request, sort_keys=True).encode()).hexdigest()
 
 
 def _output_config(effort: Effort, form: type[BaseModel]) -> dict[str, Any]:
@@ -310,6 +332,10 @@ class RuleAssistant:
             reasons_for=[", ".join(found + liked)] if found or liked else [],
             reasons_against=[],
         )
+
+    def recall(self, job: Job, profile: Profile) -> Assessment | None:
+        """Nothing: keywords are no answer from the AI, and reading again is free."""
+        return None
 
     def write_letter(
         self,

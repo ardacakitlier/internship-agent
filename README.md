@@ -156,8 +156,13 @@ Listings are read by `claude-haiku-5-5` and letters are written by `claude-opus-
 **Nothing is asked twice.** An answer is kept under a hash of the whole request: the listing, your
 profile, the model, the instructions and the answer's format. If one of them changes, the listing is
 read again. Your timetable, commute and minimum score are not part of it, because Python applies them
-afterwards. This is about listings that are still open for you. One that Claude has read and Python
-then rejected stays rejected, unless the company edits it.
+afterwards, in every search.
+
+This includes good listings that wait because a day already had enough offers. Before one is offered,
+the same check is made. If its answer is outdated and the limit is reached, the rules judge it and the
+card says so, and Claude reads it as soon as a request is left. Offers that you have already seen do
+not change. A listing that Claude has read and Python then rejected stays rejected, unless the company
+edits it.
 
 **When the AI cannot be used**, because the limit is reached, credentials are missing or Claude cannot
 be reached, the search goes on with rules and says so. Good listings are still offered, with a note
@@ -200,6 +205,8 @@ runaway answer can cost. If an answer is cut off, the program says so and names 
 - `agent.db` gets two new tables when a command first opens it. The old file is kept as `agent.db.v1.bak`, or
   `agent.db.v0.bak` for the first release. Offers, drafts and applications stay as they are.
 - Listings that rules rejected in the past stay rejected, unless the company edits them.
+- Good listings that were still waiting to be offered are read once more, within your limits, because
+  older versions did not keep the answers.
 
 ### How much less is that?
 

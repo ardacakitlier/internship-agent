@@ -55,11 +55,12 @@ def test_the_ai_reads_the_most_promising_first(store, profile, three, make_asses
         asked.append(job.title)
         return make_assessment()
 
-    result = run(three, store, profile, Reader(answer))
+    reader = Reader(answer)
+    result = run(three, store, profile, reader)
     assert asked == ["Good Intern", "Unclear Intern"], "no request for a clear conflict"
     assert (len(result.offers), result.undecided, result.not_assessed) == (2, 1, 0)
 
-    run([], store, profile, Reader(answer), read_conflicts=True)
+    run([], store, profile, reader, read_conflicts=True)
     assert asked[2:] == ["Conflict Intern"], "quality mode checks it, last"
 
 

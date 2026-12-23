@@ -35,7 +35,7 @@ class SearchResult:
     found: int = 0
     offers: list[StoredJob] = field(default_factory=list)
     failed_sources: list[str] = field(default_factory=list)
-    undecided: int = 0  # seen for the first time, and the rules alone do not recommend them
+    undecided: int = 0  # not reported before, and the rules alone do not recommend them
     not_assessed: int = 0  # meant for the AI, but read by the rules this time
     assistant_error: str = ""  # why
 
@@ -88,14 +88,16 @@ def search(
 
     rules = RuleAssistant()
     unread: list[tuple[StoredJob, Decision]] = []
-    first_seen: set[int] = set()
+    not_reported: set[int] = set()  # as undecided
     for stored in store.open_jobs():
-        if stored.decision is None:
-            first_seen.add(stored.id)
-        if stored.assessment and _waits_for_a_place(stored):
-            # What the listing says is known. The timetable may have changed, so decide again.
-            record(judge(stored, stored.assessment, by_rules=False))
+        # A listing may have waited since a day with enough offers. The answer stored with it can
+        # be outdated, so only the assistant says whether it still holds. The timetable, commute
+        # and minimum score may have changed in any case, so Python decides again.
+        if known := assistant.recall(stored.job, profile):
+            record(judge(stored, known, by_rules=False))
             continue
+        if stored.decision is None or stored.decision.keep:
+            not_reported.add(stored.id)
         by_rules = judge(stored, rules.assess(stored.job, profile), by_rules=True)
         assert by_rules.decision is not None
         unread.append((by_rules, by_rules.decision))
@@ -122,18 +124,12 @@ def search(
                 record(judge(by_rules, assessment, by_rules=False))
                 continue
         result.not_assessed += needs_ai
-        result.undecided += by_rules.id in first_seen and not decision.keep
+        result.undecided += by_rules.id in not_reported and not decision.keep
         record(by_rules)
 
     good.sort(key=_best_first)
     result.offers = good[: profile.max_offers_per_day]
     return result
-
-
-def _waits_for_a_place(stored: StoredJob) -> bool:
-    """Accepted by the AI on a day that already had enough offers."""
-    decision = stored.decision
-    return decision is not None and decision.keep and not decision.by_rules
 
 
 def _best_first(stored: StoredJob) -> tuple[bool, int]:
