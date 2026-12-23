@@ -1,5 +1,7 @@
 """Sends an approved application from the student's Gmail, or saves it to a file in test mode."""
 
+import hashlib
+import json
 import mimetypes
 import smtplib
 from datetime import datetime
@@ -36,8 +38,12 @@ def attachment_name(profile: Profile, cv: Path) -> str:
 def build_message(
     profile: Profile, recipient: str, subject: str, body: str, cv: Path
 ) -> EmailMessage:
-    if not cv.is_file():
-        raise MailError(f"CV not found: {cv}")
+    try:
+        cv_content = cv.read_bytes()
+    except FileNotFoundError:
+        raise MailError(f"CV not found: {cv}") from None
+    except OSError as error:
+        raise MailError(f"CV could not be read ({type(error).__name__}): {cv}") from error
     message = EmailMessage()
     message["From"] = f"{profile.name} <{profile.email}>"
     message["To"] = recipient
@@ -46,9 +52,27 @@ def build_message(
     kind = mimetypes.guess_type(cv.name)[0] or "application/octet-stream"
     main, sub = kind.split("/", 1)
     message.add_attachment(
-        cv.read_bytes(), maintype=main, subtype=sub, filename=attachment_name(profile, cv)
+        cv_content, maintype=main, subtype=sub, filename=attachment_name(profile, cv)
     )
     return message
+
+
+def body_of(message: EmailMessage) -> str:
+    body = message.get_body(("plain",))
+    return str(body.get_content()) if body else ""
+
+
+def content_hash(message: EmailMessage) -> str:
+    """Identifies everything the recipient gets: addresses, subject, text and attached files.
+
+    The raw email is not used, because Python puts a random separator between its parts.
+    """
+    parts = [str(message[header]) for header in ("From", "To", "Subject")]
+    parts.append(body_of(message))
+    for file in message.iter_attachments():
+        content = hashlib.sha256(file.get_content()).hexdigest()
+        parts += [str(file.get_filename()), file.get_content_type(), content]
+    return hashlib.sha256(json.dumps(parts).encode()).hexdigest()
 
 
 class GmailMailer:

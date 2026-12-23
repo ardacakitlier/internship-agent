@@ -160,3 +160,9 @@ def test_a_newer_database_is_refused(tmp_path: Path) -> None:
     db.close()
     with pytest.raises(StoreError, match="newer version"):
         Store(path)
+
+
+def test_an_old_preview_needs_a_new_one(old_database: Path) -> None:
+    """The first release did not record which CV a preview was made with."""
+    store = Store(old_database)
+    assert store.claim_draft(10, 77, "any") == "changed"

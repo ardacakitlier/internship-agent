@@ -46,6 +46,16 @@ _TEXTS: dict[str, tuple[str, str]] = {
         "⚠️ Gönderilemedi: {error}\nTekrar denemek için Gönder'e bas.",
         "⚠️ Could not send: {error}\nPress Send to try again.",
     ),
+    "cv_problem": (
+        "⚠️ Önizleme hazırlanamadı: {error}\nDüzeltip Başvur'a tekrar bas.",
+        "⚠️ Could not prepare the preview: {error}\nFix it and press Apply again.",
+    ),
+    "content_changed": (
+        "⚠️ Bu önizlemeden sonra CV'n ya da bilgilerin değişmiş. Hiçbir şey göndermedim. "
+        "Yenisi aşağıda, uygunsa oradan gönder.",
+        "⚠️ Your CV or details have changed since this preview. Nothing was sent. "
+        "Check the new one below and send it from there.",
+    ),
     "already_handled": ("Bu zaten işlendi.", "This was already handled."),
     "send_unclear": (
         "⚠️ Gönderim yarıda kalmış, gidip gitmediğini bilmiyorum. "

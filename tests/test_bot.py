@@ -274,3 +274,94 @@ def test_cancel_on_an_old_preview_keeps_the_new_one(world) -> None:
     world.press(f"cancel:{job_id}", old_preview)
     world.press(f"send:{job_id}", new_preview)
     assert len(world.mailer.sent) == 1
+
+
+def sent_files(message) -> list[bytes]:
+    return [file.get_content() for file in message.iter_attachments()]
+
+
+def test_changed_cv_needs_a_new_preview(world, cv: Path) -> None:
+    job_id = world.offer()
+    world.press(f"apply:{job_id}")
+    old_preview = len(world.chat.messages)
+    cv.write_bytes(b"%PDF-1.4 new version")
+
+    world.press(f"send:{job_id}", old_preview)
+    assert world.mailer.sent == []
+    assert "Nothing was sent" in world.chat.messages[-2][0]
+    assert world.chat.actions() == [f"send:{job_id}", f"cancel:{job_id}"]
+    assert "First version" in world.chat.last, "the letter is not written again"
+    assert len(world.writer.languages) == 1
+
+    new_preview = len(world.chat.messages)
+    world.press(f"send:{job_id}", old_preview)
+    assert world.mailer.sent == [], "the old button stays closed"
+    world.press(f"send:{job_id}", new_preview)
+    (message,) = world.mailer.sent
+    assert sent_files(message) == [b"%PDF-1.4 new version"]
+
+
+def test_changed_profile_needs_a_new_preview(world, profile) -> None:
+    """The signature comes from the profile, which can be edited between two starts."""
+    job_id = world.offer()
+    world.press(f"apply:{job_id}")
+    profile.phone = "+48 111 111 111"
+    world.press(f"send:{job_id}")
+    assert world.mailer.sent == []
+    assert "+48 111 111 111" in world.chat.last
+
+
+def test_same_cv_saved_again_is_not_a_change(world, cv: Path) -> None:
+    job_id = world.offer()
+    world.press(f"apply:{job_id}")
+    cv.write_bytes(cv.read_bytes())
+    world.press(f"send:{job_id}")
+    assert len(world.mailer.sent) == 1
+
+
+def test_cv_changed_while_sending_does_not_reach_the_email(world, cv: Path, monkeypatch) -> None:
+    original = cv.read_bytes()
+    claim = world.store.claim_draft
+
+    def change_then_claim(*args):
+        cv.write_bytes(b"%PDF-1.4 changed at the last moment")
+        return claim(*args)
+
+    monkeypatch.setattr(world.store, "claim_draft", change_then_claim)
+    job_id = world.offer()
+    world.press(f"apply:{job_id}")
+    world.press(f"send:{job_id}")
+    (message,) = world.mailer.sent
+    assert sent_files(message) == [original]
+
+
+def test_changed_cv_after_a_failed_send(world, cv: Path) -> None:
+    job_id = world.offer()
+    world.press(f"apply:{job_id}")
+    preview = len(world.chat.messages)
+    world.mailer.error = MailError("no connection")
+    world.press(f"send:{job_id}", preview)
+    world.mailer.error = None
+    cv.write_bytes(b"%PDF-1.4 new version")
+    world.press(f"send:{job_id}", preview)
+    assert world.mailer.sent == []
+
+
+def test_no_letter_is_paid_for_without_a_cv(world, cv: Path) -> None:
+    content = cv.read_bytes()
+    cv.unlink()
+    job_id = world.offer()
+    world.press(f"apply:{job_id}")
+    assert "CV not found" in world.chat.last
+    assert world.writer.languages == []
+    cv.write_bytes(content)
+    world.press(f"apply:{job_id}", 1)
+    world.press(f"send:{job_id}")
+    assert len(world.mailer.sent) == 1
+
+
+def test_a_form_letter_works_without_a_cv(world, cv: Path) -> None:
+    cv.unlink()
+    job_id = world.offer(description="Apply on our site")
+    world.press(f"apply:{job_id}")
+    assert "First version" in world.chat.last

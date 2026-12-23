@@ -16,7 +16,7 @@ from .models import Assessment, Decision, Job, Letter
 
 JobStatus = Literal["new", "rejected", "offered", "skipped", "applied"]
 DraftStatus = Literal["draft", "sending", "sent", "failed", "manual", "cancelled"]
-Claim = Literal["claimed", "unclear", "closed"]
+Claim = Literal["claimed", "changed", "unclear", "closed"]
 
 # Version 0 is the first release, which did not number its databases.
 SCHEMA_VERSION = 1
@@ -44,7 +44,8 @@ _DRAFTS = """CREATE TABLE drafts (
     letter TEXT NOT NULL,
     status TEXT NOT NULL DEFAULT 'draft',
     message_id INTEGER,
-    updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+    updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    content_hash TEXT
 )"""
 _META = "CREATE TABLE meta (key TEXT PRIMARY KEY, value TEXT NOT NULL)"
 
@@ -128,6 +129,8 @@ class Store:
                 "INSERT OR IGNORE INTO listings VALUES (?, ?, ?)",
                 (listing_keys(job)[0], job.source, row["id"]),
             )
+        # Left empty for old drafts, so they need a new preview before they can be sent.
+        self._db.execute("ALTER TABLE drafts ADD COLUMN content_hash TEXT")
         self._db.execute("DROP TABLE jobs")
         self._db.execute("ALTER TABLE jobs_new RENAME TO jobs")
         self._db.execute(_JOBS_INDEX)
@@ -232,7 +235,9 @@ class Store:
         rows = self._db.execute("SELECT status, COUNT(*) AS n FROM jobs GROUP BY status")
         return {row["status"]: row["n"] for row in rows}
 
-    def save_draft(self, job_id: int, recipient: str | None, letter: Letter) -> bool:
+    def save_draft(
+        self, job_id: int, recipient: str | None, letter: Letter, content_hash: str | None
+    ) -> bool:
         """Store a new letter; False when the job is closed or an email may already be out.
 
         Overwriting a draft that is 'sending' would forget that the email may have left, and
@@ -240,13 +245,13 @@ class Store:
         """
         with self._db:
             cursor = self._db.execute(
-                """INSERT INTO drafts (job_id, recipient, letter)
-                   SELECT id, ?, ? FROM jobs WHERE id = ? AND status = 'offered'
+                """INSERT INTO drafts (job_id, recipient, letter, content_hash)
+                   SELECT id, ?, ?, ? FROM jobs WHERE id = ? AND status = 'offered'
                    ON CONFLICT(job_id) DO UPDATE SET recipient = excluded.recipient,
-                       letter = excluded.letter, status = 'draft', message_id = NULL,
-                       updated_at = CURRENT_TIMESTAMP
+                       letter = excluded.letter, content_hash = excluded.content_hash,
+                       status = 'draft', message_id = NULL, updated_at = CURRENT_TIMESTAMP
                    WHERE drafts.status NOT IN ('sending', 'sent')""",
-                (recipient, letter.model_dump_json(), job_id),
+                (recipient, letter.model_dump_json(), content_hash, job_id),
             )
         return cursor.rowcount == 1
 
@@ -266,7 +271,7 @@ class Store:
         ).fetchone()
         return _to_draft(row) if row else None
 
-    def claim_draft(self, job_id: int, message_id: int) -> Claim:
+    def claim_draft(self, job_id: int, message_id: int, content_hash: str) -> Claim:
         """Move a draft to 'sending' exactly once. Only 'claimed' allows an email to leave.
 
         Every condition is in one UPDATE, so nothing can change between checking and claiming:
@@ -274,19 +279,30 @@ class Store:
         - the draft is open, so a double tap cannot send two emails
         - the button belongs to the newest preview, because an older one must not send a text
           that the student has not seen above that button
+        - the email, with its CV, is the one in that preview ('changed' when only this fails)
         """
         with self._db:
             cursor = self._db.execute(
                 """UPDATE drafts SET status = 'sending', updated_at = CURRENT_TIMESTAMP
                    WHERE job_id = ? AND message_id = ? AND status IN ('draft', 'failed')
+                     AND content_hash = ?
                      AND EXISTS (SELECT 1 FROM jobs
                                  WHERE jobs.id = drafts.job_id AND jobs.status = 'offered')""",
-                (job_id, message_id),
+                (job_id, message_id, content_hash),
             )
             if cursor.rowcount == 1:
                 return "claimed"
-            draft = self.draft(job_id)
-        return "unclear" if draft and draft.status == "sending" else "closed"
+            job, draft = self.job(job_id), self.draft(job_id)
+        if draft and draft.status == "sending":
+            return "unclear"
+        is_open = (
+            job is not None
+            and job.status == "offered"
+            and draft is not None
+            and draft.status in {"draft", "failed"}
+            and draft.message_id == message_id
+        )
+        return "changed" if is_open else "closed"
 
     def skip_job(self, job_id: int) -> bool:
         """Close an offer together with its open draft, so no old preview can send it."""

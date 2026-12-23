@@ -2,10 +2,11 @@
 
 import html
 from collections.abc import Callable
+from email.message import EmailMessage
 from pathlib import Path
 
 from .assistant import Assistant, AssistantError
-from .mailer import Mailer, MailError, attachment_name, build_message, sign
+from .mailer import Mailer, MailError, body_of, build_message, content_hash, sign
 from .models import Letter
 from .profile import Profile
 from .store import Store, StoredJob
@@ -103,7 +104,6 @@ class Bot:
             if draft and draft.status == "sending":
                 self._chat.send(self._text("send_unclear"))
                 return
-            self._chat.send(self._text("writing"))
             self._prepare(stored)
         elif name == "skip":
             self._skip(stored, message_id)
@@ -132,45 +132,68 @@ class Bot:
     def _prepare(
         self, stored: StoredJob, previous: Letter | None = None, request: str = ""
     ) -> None:
-        """Write or rewrite the letter, then show exactly what would be sent."""
-        language = self._letter_language(stored)
+        """Write or rewrite the letter, then show it."""
         # The recipient comes from the listing's text, never from the AI model.
         recipient = find_application_email(stored.job.description)
+        if recipient and not self._cv.is_file():
+            # Checked first, because a letter that cannot be sent still costs money.
+            self._chat.send(self._text("cv_problem", error=_esc(f"CV not found: {self._cv}")))
+            return
+        self._chat.send(self._text("writing"))
         try:
             letter = self._assistant.write_letter(
-                stored.job, self._profile, language, previous, request
+                stored.job, self._profile, self._letter_language(stored), previous, request
             )
-            preview = self._preview(letter, language, recipient)
-            if len(preview) > LONGEST_MESSAGE:
-                raise AssistantError("the letter is too long to show in one message")
         except AssistantError as error:
             self._chat.send(self._text("letter_failed", error=_esc(str(error))))
             return
-        if not self._store.save_draft(stored.id, recipient, letter):
-            self._chat.send(self._text("already_handled"))
-            return
+        self._show(stored, recipient, letter)
+
+    def _email(self, stored: StoredJob, recipient: str, letter: Letter) -> EmailMessage:
+        body = sign(letter, self._profile, self._letter_language(stored))
+        return build_message(self._profile, recipient, letter.subject, body, self._cv)
+
+    def _show(self, stored: StoredJob, recipient: str | None, letter: Letter) -> None:
+        """Show exactly what would be sent, and remember it by its hash."""
         if recipient:
+            try:
+                message = self._email(stored, recipient, letter)
+            except MailError as error:
+                self._chat.send(self._text("cv_problem", error=_esc(str(error))))
+                return
+            preview, fingerprint = self._email_preview(message), content_hash(message)
             buttons = [
                 Button(self._text("send"), f"send:{stored.id}"),
                 Button(self._text("cancel"), f"cancel:{stored.id}"),
             ]
         else:
+            body = _esc(sign(letter, self._profile, self._letter_language(stored)))
+            preview, fingerprint = f"{self._text('form_only')}\n\n{body}", None
             buttons = [
                 Button(self._text("open"), url=stored.job.url),
                 Button(self._text("applied_myself"), f"manual:{stored.id}"),
             ]
-        self._store.link_draft_message(stored.id, self._chat.send(preview, [buttons]))
+        preview += f"\n\n<i>{self._text('revise_hint')}</i>"
+        if len(preview) > LONGEST_MESSAGE:
+            error_text = "the letter is too long to show in one message"
+            self._chat.send(self._text("letter_failed", error=error_text))
+        elif not self._store.save_draft(stored.id, recipient, letter, fingerprint):
+            self._chat.send(self._text("already_handled"))
+        else:
+            self._store.link_draft_message(stored.id, self._chat.send(preview, [buttons]))
 
-    def _preview(self, letter: Letter, language: str, recipient: str | None) -> str:
-        body = _esc(sign(letter, self._profile, language))
-        if recipient is None:
-            return f"{self._text('form_only')}\n\n{body}\n\n<i>{self._text('revise_hint')}</i>"
+    def _email_preview(self, message: EmailMessage) -> str:
+        """Built from the finished email, so it cannot show something else than what is sent."""
+        files = [
+            f"{file.get_filename()} ({max(1, round(len(file.get_content()) / 1024))} KB)"
+            for file in message.iter_attachments()
+        ]
         return (
             f"<b>{self._text('preview')}</b>\n"
-            f"{self._text('to')}: {_esc(recipient)}\n"
-            f"{self._text('subject')}: {_esc(letter.subject)}\n"
-            f"{self._text('attachment')}: {_esc(attachment_name(self._profile, self._cv))}\n\n"
-            f"{body}\n\n<i>{self._text('revise_hint')}</i>"
+            f"{self._text('to')}: {_esc(str(message['To']))}\n"
+            f"{self._text('subject')}: {_esc(str(message['Subject']))}\n"
+            f"{self._text('attachment')}: {_esc(', '.join(files))}\n\n"
+            f"{_esc(body_of(message).strip())}"
         )
 
     def _revise(self, message_id: int, request: str) -> None:
@@ -182,22 +205,34 @@ class Bot:
             self._chat.send(self._text("already_handled"))
         else:
             self._chat.remove_buttons(message_id)
-            self._chat.send(self._text("writing"))
             self._prepare(stored, draft.letter, request)
 
     def _send(self, stored: StoredJob, message_id: int) -> None:
         draft = self._store.draft(stored.id)
         if draft is None or draft.recipient is None:
             return
-        claim = self._store.claim_draft(stored.id, message_id)
-        if claim != "claimed":
-            self._chat.send(self._text("send_unclear" if claim == "unclear" else "already_handled"))
+        if stored.status != "offered":
+            self._chat.send(self._text("already_handled"))
             return
         try:
-            body = sign(draft.letter, self._profile, self._letter_language(stored))
-            message = build_message(
-                self._profile, draft.recipient, draft.letter.subject, body, self._cv
-            )
+            # The CV is read once. The bytes that are checked are the bytes that are sent.
+            message = self._email(stored, draft.recipient, draft.letter)
+        except MailError as error:
+            self._chat.send(self._text("send_failed", error=_esc(str(error))))
+            return
+        claim = self._store.claim_draft(stored.id, message_id, content_hash(message))
+        if claim == "changed":
+            self._chat.remove_buttons(message_id)
+            self._chat.send(self._text("content_changed"))
+            self._show(stored, draft.recipient, draft.letter)
+        elif claim == "claimed":
+            self._deliver(stored, message, message_id)
+        else:
+            self._chat.send(self._text("send_unclear" if claim == "unclear" else "already_handled"))
+
+    def _deliver(self, stored: StoredJob, message: EmailMessage, message_id: int) -> None:
+        """Only for a claimed draft."""
+        try:
             saved_to = self._mailer.send(message)
         except MailError as error:
             self._store.set_draft_status(stored.id, "failed")
@@ -210,4 +245,4 @@ class Bot:
             return
         self._store.mark_applied(stored.id, "sent")
         self._chat.remove_buttons(message_id)
-        self._chat.send(self._text("sent", recipient=_esc(draft.recipient)))
+        self._chat.send(self._text("sent", recipient=_esc(str(message["To"]))))
