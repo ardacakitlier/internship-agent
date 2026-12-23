@@ -1,5 +1,11 @@
-"""Answers to every question of the setup wizard, with a few mistakes in between."""
+"""Shared by several tests: the wizard's answers, and a pretend Claude API."""
 
+import json
+
+import anthropic
+import httpx2
+
+# Answers to every question of the setup wizard, with a few mistakes in between.
 ANSWERS = [
     "tr", "Ada Örnek", "ada@example.com", "", "https://github.com/example", "",
     "Example University", "Computer Engineering", "üç", "3", "", "I like tools.",
@@ -7,3 +13,64 @@ ANSWERS = [
     "B2", "Z9", "A2", "C2", "evim", "52.2297, 21.0122", "", "e",
     "08:00-14:00 ders", "sabah", "10:00-12:00 ders, 18:00-19:30 spor", "", "", "",
 ]  # fmt: skip
+
+_Client = anthropic.Anthropic  # tests replace the original name
+
+GOOD_ASSESSMENT = {
+    "is_internship": True,
+    "skill_match": 88,
+    "listing_language": "en",
+    "required_languages": [],
+    "weekly_hours": None,
+    "runs_during_term": None,
+    "office_address": None,
+    "reasons_for": ["Uses Python"],
+    "reasons_against": [],
+}
+
+
+class FakeClaude:
+    """Answers requests inside this process, so no test can reach the paid API."""
+
+    def __init__(self) -> None:
+        self.requests: list[dict] = []
+        self.assessment: dict = dict(GOOD_ASSESSMENT)
+        self.text: str | None = None  # instead of a proper answer
+        self.stop_reason = "end_turn"
+        self.status = 200
+        self.offline = False
+        self.usage: dict = {"input_tokens": 1000, "output_tokens": 200}
+
+    def count(self, form: str) -> int:
+        return sum(1 for request in self.requests if self._form(request) == form)
+
+    @staticmethod
+    def _form(request: dict) -> str:
+        fields = request["output_config"]["format"]["schema"]["properties"]
+        return "assessment" if "skill_match" in fields else "letter"
+
+    def __call__(self, request: httpx2.Request) -> httpx2.Response:
+        body = json.loads(request.content)
+        self.requests.append(body)
+        if self.offline:
+            raise httpx2.ConnectError("no network")
+        if self.status != 200:
+            error = {"type": "api_error", "message": "details"}
+            return httpx2.Response(self.status, json={"type": "error", "error": error})
+        letter = {"subject": "Internship", "body": f"Letter {len(self.requests)}"}
+        answer = self.assessment if self._form(body) == "assessment" else letter
+        text = self.text if self.text is not None else json.dumps(answer)
+        message = {
+            "id": "msg_1", "type": "message", "role": "assistant", "model": body["model"],
+            "content": [{"type": "text", "text": text}],
+            "stop_reason": self.stop_reason, "stop_sequence": None, "usage": self.usage,
+        }  # fmt: skip
+        return httpx2.Response(200, json=message)
+
+    def client(self, **options: object) -> anthropic.Anthropic:
+        """With the library's normal retries, unless the program switches them off."""
+        return _Client(
+            api_key="test-key-123",
+            http_client=anthropic.DefaultHttpxClient(transport=httpx2.MockTransport(self)),
+            **options,
+        )

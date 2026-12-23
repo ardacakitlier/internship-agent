@@ -90,6 +90,22 @@ def title_key(job: Job) -> str:
     return f"{normalize(job.company)}|{normalize(job.title)}" if job.company else ""
 
 
+def has_changed(stored: Job, seen: Job) -> bool:
+    """True when the company edited its own page in a way that can change the answer.
+
+    Only the company's own page gives the whole text. Alerts and search engines cut it differently
+    from day to day, which would look like an edit and cost an AI request every time.
+    """
+    if seen.source != stored.source or seen.source not in FIRST_PARTY or not seen.description:
+        return False
+
+    def content(job: Job) -> tuple[str, str, bool]:
+        text = normalize(f"{job.title} {job.description}")
+        return text, normalize(job.location), job.is_remote
+
+    return content(stored) != content(seen)
+
+
 def _periods(job: Job) -> set[tuple[str, str]]:
     text = normalize(f"{job.title} {job.description}")
     return {(season, year) for season, pattern in _PERIODS for year in pattern.findall(text)}

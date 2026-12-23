@@ -4,8 +4,9 @@ from pathlib import Path
 
 import pytest
 
-from internship_agent.assistant import AssistantError
+from internship_agent.assistant import AssistantError, RuleAssistant
 from internship_agent.bot import Bot
+from internship_agent.errors import BudgetExhausted
 from internship_agent.mailer import FileMailer, MailError
 from internship_agent.models import Decision, Letter
 from internship_agent.telegram import Event
@@ -365,3 +366,63 @@ def test_a_form_letter_works_without_a_cv(world, cv: Path) -> None:
     job_id = world.offer(description="Apply on our site")
     world.press(f"apply:{job_id}")
     assert "First version" in world.chat.last
+
+
+def test_a_template_letter_is_offered_when_the_ai_cannot_write(world) -> None:
+    job_id = world.offer()
+    world.writer.error = BudgetExhausted("day")
+    world.press(f"apply:{job_id}")
+    assert "daily AI limit is reached" in world.chat.last
+    assert "fixed template" in world.chat.last
+    assert "I would like to apply for the Python Intern position" in world.chat.last
+    assert world.mailer.sent == [], "still nothing leaves without a press on Send"
+    world.press(f"send:{job_id}")
+    sent = world.mailer.sent[0].get_body(("plain",)).get_content()
+    assert "daily AI limit" not in sent, "the warning is for the student, not for the company"
+
+
+def test_a_failed_revision_shows_the_unchanged_letter_again(world) -> None:
+    job_id = world.offer()
+    world.press(f"apply:{job_id}")
+    world.writer.error = AssistantError("rate limit")
+    world.bot.handle(Event(message_id=99, text="shorter", reply_to=len(world.chat.messages)))
+    assert "was NOT changed: rate limit" in world.chat.last
+    assert "First version" in world.chat.last
+    assert world.chat.actions() == [f"send:{job_id}", f"cancel:{job_id}"]
+    world.press(f"send:{job_id}")
+    assert "First version" in world.mailer.sent[0].get_body(("plain",)).get_content()
+
+
+def test_free_mode_says_that_the_letter_is_a_template(world, store, profile, cv) -> None:
+    job_id = world.offer()
+    world.bot = Bot(
+        world.chat, store, profile, RuleAssistant(), world.mailer, cv, lambda: None, run_at="08:00"
+    )
+    world.press(f"apply:{job_id}")
+    assert "This is a fixed template" in world.chat.last
+    assert "⚠️" not in world.chat.last, "this is the normal way of working in free mode"
+
+
+def test_usage_command(world, store, profile, cv) -> None:
+    world.bot = Bot(
+        world.chat, store, profile, world.writer, world.mailer, cv, lambda: None,
+        run_at="08:00", usage=lambda: "Listings <read>: 1",
+    )  # fmt: skip
+    for command in ("/usage", "/kullanim", "/KULLANIM"):
+        world.bot.handle(Event(message_id=5, text=command))
+        assert world.chat.last == "Listings &lt;read&gt;: 1"
+
+
+def test_card_says_when_only_the_rules_read_the_listing(world, store) -> None:
+    job_id = world.offer()
+    stored = store.job(job_id)
+    assert "keywords" not in world.bot.card(stored)
+    stored.decision.by_rules = True
+    assert "Judged by keywords, not read by the AI" in world.bot.card(stored)
+
+
+def test_status_counts_undecided_listings(world, store, make_job, make_assessment) -> None:
+    store.add_job(make_job(title="Data Intern"))
+    store.save_evaluation(1, make_assessment(), Decision(keep=False, score=40, by_rules=True))
+    world.bot.handle(Event(message_id=5, text="/status"))
+    assert "Undecided: 1" in world.chat.last

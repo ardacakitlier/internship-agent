@@ -77,12 +77,14 @@ def decide(
     if is_exact and minutes is not None:
         extra = max(0, minutes - _COMFORTABLE_COMMUTE)
         score -= min(_MOST_COMMUTE_POINTS, extra * _POINTS_PER_EXTRA_MINUTE)
+    has_conflict = bool(blockers)
     if score < profile.min_score:
         blockers.append(text("low_score", score=round(score)))
 
     return Decision(
         keep=not blockers,
         score=round(score),
+        has_conflict=has_conflict,
         commute_minutes=minutes,
         commute_is_exact=is_exact,
         pros=pros,

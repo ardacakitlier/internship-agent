@@ -1,10 +1,60 @@
 """Keys and switches, read from .env."""
 
 import os
+import re
 from dataclasses import dataclass
 from pathlib import Path
+from typing import Literal, get_args
+from zoneinfo import ZoneInfo
 
 from dotenv import dotenv_values
+
+AiMode = Literal["free", "economy", "quality"]
+Effort = Literal["low", "medium"]
+
+
+class SettingsError(Exception):
+    """A line in .env cannot be used. Shown without a traceback."""
+
+
+@dataclass(frozen=True)
+class CallLimits:
+    per_day: int
+    per_month: int
+
+
+@dataclass(frozen=True)
+class Price:
+    """US dollars per million tokens."""
+
+    input: float
+    output: float
+    cache_read: float | None = None
+    cache_write: float | None = None
+
+
+# Mode: (listings read by the AI, letters written or changed by the AI) per day.
+_CALLS_PER_DAY: dict[AiMode, tuple[int, int]] = {
+    "free": (0, 0),
+    "economy": (10, 3),
+    "quality": (30, 10),
+}
+# Without its own setting, a month allows 20 full days. New listings do not fill every day, so
+# this only stops a month in which something keeps using up the daily limit.
+_FULL_DAYS_PER_MONTH = 20
+
+
+def default_limits(mode: AiMode) -> tuple[CallLimits, CallLimits]:
+    """For reading listings, and for letters."""
+    assessments, letters = _CALLS_PER_DAY[mode]
+    return (
+        CallLimits(assessments, assessments * _FULL_DAYS_PER_MONTH),
+        CallLimits(letters, letters * _FULL_DAYS_PER_MONTH),
+    )
+
+
+# The Anthropic library refuses more than this without streaming.
+_MOST_OUTPUT_TOKENS = 21_333
 
 
 @dataclass(frozen=True)
@@ -16,9 +66,15 @@ class Settings:
     telegram_chat_id: str
     gmail_address: str
     gmail_app_password: str
-    use_claude: bool
+    ai_mode: AiMode
     assess_model: str
     letter_model: str
+    assess_limits: CallLimits
+    letter_limits: CallLimits
+    assess_max_tokens: int
+    letter_max_tokens: int
+    budget_timezone: ZoneInfo
+    prices: dict[str, Price]
     send_emails: bool
     read_alerts: bool
     run_at: str
@@ -27,9 +83,60 @@ class Settings:
     def private(self) -> Path:
         return self.home / "private"
 
+    @property
+    def database(self) -> Path:
+        return self.private / "agent.db"
+
+    @property
+    def use_claude(self) -> bool:
+        return self.ai_mode != "free"
+
 
 def _is_on(value: str) -> bool:
     return value.strip().lower() in {"1", "true", "yes", "on"}
+
+
+def _ai_mode(chosen: str, use_claude: str) -> AiMode:
+    """AI_MODE decides. USE_CLAUDE is the older switch and counts only when AI_MODE is not set."""
+    if not chosen:
+        return "economy" if _is_on(use_claude) else "free"
+    for mode in get_args(AiMode):
+        if chosen.lower() == mode:
+            return mode  # type: ignore[no-any-return]
+    # Guessing here could start paid calls, or quietly stop them.
+    raise SettingsError(f"AI_MODE={chosen}: use free, economy or quality")
+
+
+def _number(name: str, value: str, lowest: int, highest: int | None = None) -> int:
+    if not value.isascii() or not value.isdigit():
+        raise SettingsError(f"{name}={value}: use a whole number")
+    number = int(value)
+    if number < lowest or (highest is not None and number > highest):
+        allowed = f"{lowest} or more" if highest is None else f"{lowest} to {highest}"
+        raise SettingsError(f"{name}={value}: use {allowed}")
+    return number
+
+
+def _timezone(name: str) -> ZoneInfo:
+    try:
+        return ZoneInfo(name)
+    except (KeyError, ValueError, OSError) as error:
+        raise SettingsError(f"AI_BUDGET_TIMEZONE={name}: this time zone is not known") from error
+
+
+def _prices(value: str) -> dict[str, Price]:
+    """Read 'model:input/output', or 'model:input/output/cache_read/cache_write', with commas."""
+    prices: dict[str, Price] = {}
+    for entry in filter(None, (part.strip() for part in value.split(","))):
+        match = re.fullmatch(r"([\w.-]+)\s*:\s*([\d.]+(?:\s*/\s*[\d.]+)+)", entry)
+        try:
+            numbers = [float(number) for number in match[2].split("/")] if match else []
+        except ValueError:
+            numbers = []
+        if match is None or len(numbers) not in {2, 4}:
+            raise SettingsError(f"AI_PRICES: cannot read {entry!r}, use model:input/output")
+        prices[match[1]] = Price(*numbers)
+    return prices
 
 
 def load_settings(home: Path | None = None) -> Settings:
@@ -45,6 +152,16 @@ def load_settings(home: Path | None = None) -> Settings:
     def get(name: str, default: str = "") -> str:
         return (values.get(name) or default).strip()
 
+    def limits(day_name: str, month_name: str, default: CallLimits) -> CallLimits:
+        day = _number(day_name, get(day_name, str(default.per_day)), 0)
+        month = get(month_name, str(day * _FULL_DAYS_PER_MONTH))
+        return CallLimits(day, _number(month_name, month, 0))
+
+    def output_tokens(name: str, default: int) -> int:
+        return _number(name, get(name, str(default)), 1000, _MOST_OUTPUT_TOKENS)
+
+    ai_mode = _ai_mode(get("AI_MODE"), get("USE_CLAUDE"))
+    assessments, letters = default_limits(ai_mode)
     return Settings(
         home=home,
         adzuna_app_id=get("ADZUNA_APP_ID"),
@@ -53,9 +170,15 @@ def load_settings(home: Path | None = None) -> Settings:
         telegram_chat_id=get("TELEGRAM_CHAT_ID"),
         gmail_address=get("GMAIL_ADDRESS"),
         gmail_app_password=get("GMAIL_APP_PASSWORD").replace(" ", ""),
-        use_claude=_is_on(get("USE_CLAUDE")),
+        ai_mode=ai_mode,
         assess_model=get("ASSESS_MODEL", "claude-haiku-5-5"),
         letter_model=get("LETTER_MODEL", "claude-opus-5-6"),
+        assess_limits=limits("AI_ASSESSMENTS_PER_DAY", "AI_ASSESSMENTS_PER_MONTH", assessments),
+        letter_limits=limits("AI_LETTERS_PER_DAY", "AI_LETTERS_PER_MONTH", letters),
+        assess_max_tokens=output_tokens("ASSESS_MAX_TOKENS", 4000),
+        letter_max_tokens=output_tokens("LETTER_MAX_TOKENS", 8000),
+        budget_timezone=_timezone(get("AI_BUDGET_TIMEZONE", "Europe/Warsaw")),
+        prices=_prices(get("AI_PRICES")),
         send_emails=_is_on(get("SEND_EMAILS")),
         read_alerts=_is_on(get("READ_JOB_ALERTS")),
         run_at=get("RUN_AT", "08:00"),

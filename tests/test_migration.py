@@ -2,6 +2,7 @@
 
 import hashlib
 import sqlite3
+import threading
 from pathlib import Path
 
 import pytest
@@ -166,3 +167,52 @@ def test_an_old_preview_needs_a_new_one(old_database: Path) -> None:
     """The first release did not record which CV a preview was made with."""
     store = Store(old_database)
     assert store.claim_draft(10, 77, "any") == "changed"
+
+
+def test_a_phase_1_database_only_gains_the_ai_tables(tmp_path: Path, make_job) -> None:
+    path = tmp_path / "agent.db"
+    store = Store(path)
+    store.add_job(make_job())
+    store.set_status(1, "offered")
+    store.close()
+    db = sqlite3.connect(path)
+    db.executescript("DROP TABLE ai_calls; DROP TABLE ai_answers; PRAGMA user_version = 1")
+    before = list(db.iterdump())
+    db.close()
+
+    store = Store(path)
+    assert store.job(1).status == "offered"
+    assert store.ai_usage("").requests == 0
+    store.close()
+    db = sqlite3.connect(path)
+    assert db.execute("PRAGMA user_version").fetchone() == (SCHEMA_VERSION,)
+    assert set(before) <= set(db.iterdump())
+    db.close()
+    backup = sqlite3.connect(tmp_path / "agent.db.v1.bak")
+    assert list(backup.iterdump()) == before
+    backup.close()
+
+
+def test_two_commands_can_update_the_database_at_once(old_database: Path) -> None:
+    together = threading.Barrier(4)
+    failures: list[Exception] = []
+
+    def program() -> None:
+        together.wait()
+        try:
+            Store(old_database).close()
+        except Exception as error:
+            failures.append(error)
+
+    threads = [threading.Thread(target=program) for _ in range(4)]
+    for thread in threads:
+        thread.start()
+    for thread in threads:
+        thread.join()
+    assert failures == []
+    backup = sqlite3.connect(old_database.with_name("agent.db.v0.bak"))
+    assert backup.execute("PRAGMA user_version").fetchone() == (0,), "not a copy of the new one"
+    backup.close()
+    store = Store(old_database)
+    assert store.job(10).status == "offered"
+    store.close()

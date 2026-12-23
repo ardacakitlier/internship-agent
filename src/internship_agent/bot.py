@@ -5,7 +5,8 @@ from collections.abc import Callable
 from email.message import EmailMessage
 from pathlib import Path
 
-from .assistant import Assistant, AssistantError
+from .assistant import Assistant, RuleAssistant
+from .errors import AssistantError, explain
 from .mailer import Mailer, MailError, body_of, build_message, content_hash, sign
 from .models import Letter
 from .profile import Profile
@@ -32,6 +33,7 @@ class Bot:
         cv: Path,
         search: Callable[[], None],
         run_at: str,
+        usage: Callable[[], str] | None = None,
     ) -> None:
         self._chat = chat
         self._store = store
@@ -41,6 +43,7 @@ class Bot:
         self._cv = cv
         self._search = search
         self._run_at = run_at
+        self._usage = usage
         self._text = Texts(profile.message_language)
 
     def offer(self, stored: StoredJob) -> None:
@@ -58,6 +61,8 @@ class Bot:
         lines = [f"<b>{_esc(job.title)}</b>", _esc(where)]
         lines.append(f"{self._text('score')}: <b>{decision.score}/100</b>")
         lines.append(self._travel_line(stored))
+        if decision.by_rules:
+            lines.append(self._text("by_rules"))
         lines += [f"➕ {_esc(reason)}" for reason in decision.pros]
         lines += [f"➖ {_esc(reason)}" for reason in decision.cons]
         lines.append(f'<a href="{html.escape(job.url)}">{self._text("open")}</a>')
@@ -90,7 +95,13 @@ class Bot:
         elif text in {"/durum", "/status"}:
             counts = self._store.count_by_status()
             names = ("offered", "applied", "skipped", "rejected")
-            self._chat.send(self._text("status", **{name: counts.get(name, 0) for name in names}))
+            undecided = sum(
+                1 for job in self._store.open_jobs() if job.decision and not job.decision.keep
+            )
+            numbers = {name: counts.get(name, 0) for name in names}
+            self._chat.send(self._text("status", undecided=undecided, **numbers))
+        elif text in {"/kullanim", "/kullanım", "/usage"} and self._usage:
+            self._chat.send(_esc(self._usage()))
         else:
             self._chat.send(self._text("help", run_at=self._run_at))
 
@@ -140,21 +151,31 @@ class Bot:
             self._chat.send(self._text("cv_problem", error=_esc(f"CV not found: {self._cv}")))
             return
         self._chat.send(self._text("writing"))
+        language, warning = self._letter_language(stored), ""
         try:
             letter = self._assistant.write_letter(
-                stored.job, self._profile, self._letter_language(stored), previous, request
+                stored.job, self._profile, language, previous, request
             )
         except AssistantError as error:
-            self._chat.send(self._text("letter_failed", error=_esc(str(error))))
-            return
-        self._show(stored, recipient, letter)
+            reason = explain(error, self._text)
+            if previous:
+                letter, warning = previous, self._text("not_revised", error=reason)
+            else:
+                letter = RuleAssistant().write_letter(stored.job, self._profile, language)
+                warning = self._text("template_used", error=reason)
+        self._show(stored, recipient, letter, warning)
 
     def _email(self, stored: StoredJob, recipient: str, letter: Letter) -> EmailMessage:
         body = sign(letter, self._profile, self._letter_language(stored))
         return build_message(self._profile, recipient, letter.subject, body, self._cv)
 
-    def _show(self, stored: StoredJob, recipient: str | None, letter: Letter) -> None:
-        """Show exactly what would be sent, and remember it by its hash."""
+    def _show(
+        self, stored: StoredJob, recipient: str | None, letter: Letter, warning: str = ""
+    ) -> None:
+        """Show exactly what would be sent, and remember it by its hash.
+
+        A warning stands in the same message, so it cannot be missed before pressing Send.
+        """
         if recipient:
             try:
                 message = self._email(stored, recipient, letter)
@@ -173,7 +194,10 @@ class Bot:
                 Button(self._text("open"), url=stored.job.url),
                 Button(self._text("applied_myself"), f"manual:{stored.id}"),
             ]
-        preview += f"\n\n<i>{self._text('revise_hint')}</i>"
+        if warning:
+            preview = f"{_esc(warning)}\n\n{preview}"
+        can_revise = not isinstance(self._assistant, RuleAssistant)
+        preview += f"\n\n<i>{self._text('revise_hint' if can_revise else 'template_hint')}</i>"
         if len(preview) > LONGEST_MESSAGE:
             error_text = "the letter is too long to show in one message"
             self._chat.send(self._text("letter_failed", error=error_text))

@@ -5,7 +5,37 @@ import pytest
 
 from internship_agent.models import Assessment, Job
 from internship_agent.profile import Profile
+from internship_agent.settings import Settings, load_settings
 from internship_agent.store import Store
+
+_AI_SETTINGS = (
+    "AI_MODE", "USE_CLAUDE", "AI_ASSESSMENTS_PER_DAY", "AI_ASSESSMENTS_PER_MONTH",
+    "AI_LETTERS_PER_DAY", "AI_LETTERS_PER_MONTH", "AI_BUDGET_TIMEZONE", "AI_PRICES",
+    "ASSESS_MODEL", "LETTER_MODEL", "ASSESS_MAX_TOKENS", "LETTER_MAX_TOKENS",
+    "ANTHROPIC_API_KEY", "ANTHROPIC_AUTH_TOKEN",
+)  # fmt: skip
+
+
+@pytest.fixture(autouse=True)
+def no_real_ai(monkeypatch, tmp_path_factory) -> None:
+    """The developer's own keys, sign-in and settings never reach a test."""
+    for name in _AI_SETTINGS:
+        monkeypatch.delenv(name, raising=False)
+    # Nothing listens here, so a request that is not mocked fails and costs nothing.
+    monkeypatch.setenv("ANTHROPIC_BASE_URL", "http://127.0.0.1:9")
+    monkeypatch.setenv("ANTHROPIC_CONFIG_DIR", str(tmp_path_factory.mktemp("no-sign-in")))
+
+
+@pytest.fixture
+def make_settings(tmp_path: Path, monkeypatch) -> Callable[..., Settings]:
+    """Settings as they would be read from .env: make_settings(AI_MODE="economy")."""
+
+    def build(**env: object) -> Settings:
+        for name, value in env.items():
+            monkeypatch.setenv(name, str(value))
+        return load_settings(tmp_path)
+
+    return build
 
 
 @pytest.fixture

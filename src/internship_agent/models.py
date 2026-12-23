@@ -60,6 +60,10 @@ class Letter(BaseModel):
 class Decision(BaseModel):
     keep: bool
     score: int
+    # Something stated in the listing rules it out, not just a low score.
+    has_conflict: bool = False
+    # Made from keywords. Good enough to offer a listing, not to drop one for good.
+    by_rules: bool = False
     commute_minutes: int | None = None
     commute_is_exact: bool = False
     pros: list[str] = []

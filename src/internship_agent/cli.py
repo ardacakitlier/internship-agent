@@ -1,4 +1,4 @@
-"""Command line: setup, check, preview, start, demo."""
+"""Command line: setup, check, preview, start, usage, demo."""
 
 import argparse
 import imaplib
@@ -14,14 +14,16 @@ import yaml
 from pydantic import ValidationError
 
 from .app import App, http_client, serve
-from .demo import ConsoleChat, run_demo
+from .budget import AiBudget, open_ledger
+from .demo import ConsoleChat, print_not_offered, run_demo
 from .filters import passes
 from .profile import Profile, load_profile
-from .settings import Settings, load_settings
+from .settings import Settings, SettingsError, load_settings
 from .sources import SourceError
 from .sources.adzuna import Adzuna
 from .store import Store, StoreError
 from .telegram import TelegramChat, TelegramError
+from .texts import Texts
 from .wizard import run_wizard, wait_for_chat
 
 
@@ -78,6 +80,13 @@ def check(settings: Settings) -> None:
         if not cv.is_file():
             raise SetupProblem(f"{cv} yok / not found")
 
+    def find_model(name: str) -> None:
+        """Asks only whether the model exists, which is free."""
+        try:
+            anthropic.Anthropic().models.retrieve(name)
+        except TypeError as error:  # what the library raises without credentials
+            raise SetupProblem("giriş ya da anahtar yok / no sign-in or key") from error
+
     def log_in_to_gmail() -> None:
         with smtplib.SMTP_SSL("smtp.gmail.com", 465, timeout=30) as server:
             server.login(settings.gmail_address, settings.gmail_app_password)
@@ -98,14 +107,19 @@ def check(settings: Settings) -> None:
             show(
                 f"Claude ({model})",
                 settings.use_claude,
-                lambda model=model: anthropic.Anthropic().models.retrieve(model),  # type: ignore[misc]
+                lambda model=model: find_model(model),  # type: ignore[misc]
             )
+    print(f"AI: {settings.ai_mode}")
     mode = "GERÇEK / REAL" if settings.send_emails else "deneme / test (SEND_EMAILS=false)"
     print(f"Mail: {mode}")
 
 
 def preview(settings: Settings) -> None:
-    """Real listings printed here. Nothing is stored, sent or written to Telegram."""
+    """Real listings printed here. Nothing is sent or written to Telegram.
+
+    The listings are not stored either. AI requests and answers are: they count against the same
+    limits as `start`, and `start` does not have to ask again.
+    """
     profile = _profile(settings)
     with http_client() as client:
         store = Store(":memory:")
@@ -118,12 +132,24 @@ def preview(settings: Settings) -> None:
             chat,
             settings.home / profile.cv_path,
         )
-        app.search_and_offer()
-        print("\nElenenler / Filtered out:")
-        for stored in store.jobs("rejected"):
-            reasons = "; ".join(stored.decision.cons) if stored.decision else ""
-            print(f"  {stored.job.title} ({stored.job.company}): {reasons}")
-        store.close()
+        try:
+            app.search_and_offer()
+            print_not_offered(store)
+            if settings.use_claude:
+                print(f"\n{app.budget.report(Texts(profile.message_language))}")
+        finally:
+            app.close()
+            store.close()
+
+
+def usage(settings: Settings) -> None:
+    text = Texts(_profile(settings).message_language)
+    # Asking what was used must not create a database.
+    ledger = open_ledger(settings) if settings.database.exists() else Store(":memory:")
+    try:
+        print(AiBudget(ledger, settings).report(text))
+    finally:
+        ledger.close()
 
 
 def start(settings: Settings) -> None:
@@ -133,12 +159,13 @@ def start(settings: Settings) -> None:
     if settings.send_emails and not (settings.gmail_address and settings.gmail_app_password):
         raise SetupProblem("SEND_EMAILS=true, ama Gmail ayarlı değil / but Gmail is not set up")
     with http_client() as client:
-        store = Store(settings.private / "agent.db")
+        store = Store(settings.database)
         chat = TelegramChat(client, settings.telegram_token, settings.telegram_chat_id)
         app = App(settings, profile, client, store, chat, settings.home / profile.cv_path)
         try:
             serve(app, chat, store, settings.run_at)
         finally:
+            app.close()
             store.close()
 
 
@@ -147,6 +174,7 @@ _COMMANDS: dict[str, tuple[Callable[[Settings], None], str]] = {
     "check": (check, "test every connection"),
     "preview": (preview, "search now and print the results, without sending anything"),
     "start": (start, "run every day and talk to you on Telegram"),
+    "usage": (usage, "show how much AI was used, and what is left of your limits"),
     "demo": (lambda _: run_demo(), "see the whole flow offline, with made-up data"),
 }
 
@@ -168,7 +196,7 @@ def main() -> None:
     args = parser.parse_args()
     try:
         _COMMANDS[args.command][0](load_settings())
-    except (SetupProblem, StoreError) as problem:
+    except (SetupProblem, SettingsError, StoreError) as problem:
         sys.exit(str(problem))
     except httpx.HTTPError as error:
         sys.exit(f"Network problem: {type(error).__name__}")
