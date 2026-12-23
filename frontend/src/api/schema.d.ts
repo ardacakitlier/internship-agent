@@ -191,7 +191,7 @@ export interface components {
         /** Activity */
         Activity: {
             /** Kind */
-            kind: "search" | ("found" | "offered" | "skipped" | "drafted" | "cancelled" | "failed" | "sent" | "manual");
+            kind: "search" | ("found" | "offered" | "skipped" | "drafted" | "cancelled" | "sending" | "tested" | "failed" | "unconfirmed" | "sent" | "manual" | "answered" | "interview" | "job_offer" | "rejection" | "waiting");
             /**
              * At
              * Format: date-time
@@ -242,7 +242,7 @@ export interface components {
              * State
              * @enum {string}
              */
-            state: "offered" | "draft" | "sending" | "failed" | "cancelled" | "applied" | "skipped";
+            state: "offered" | "draft" | "sending" | "unconfirmed" | "failed" | "cancelled" | "skipped" | "applied" | "interview" | "job_offer" | "rejection";
             /**
              * Channel
              * @description Null until a letter is prepared
@@ -250,6 +250,26 @@ export interface components {
             channel: ("email" | "form") | null;
             /** Changed At */
             changed_at: string | null;
+            /**
+             * Attempted At
+             * @description The last time an email was handed to Gmail. Null when none was, or once sent
+             */
+            attempted_at: string | null;
+            /**
+             * Problem
+             * @description Why the last email did not leave. Null for failures before this was recorded
+             */
+            problem: ("login" | "recipient" | "refused" | "connection" | "file" | "not_in_sent") | null;
+            /**
+             * Is Retry Safe
+             * @description True when the email certainly did not leave, false when it may have. Null when nothing was tried
+             */
+            is_retry_safe: boolean | null;
+            /**
+             * Open Reply
+             * @description What the company's answer seems to say, by local rules. Null once the student has said what it means
+             */
+            open_reply: ("received" | "interview" | "job_offer" | "rejection" | "unclear" | "undelivered") | null;
         };
         /** ApplicationPage */
         ApplicationPage: {
@@ -285,7 +305,7 @@ export interface components {
              * State
              * @enum {string}
              */
-            state: "offered" | "draft" | "sending" | "failed" | "cancelled" | "applied" | "skipped";
+            state: "offered" | "draft" | "sending" | "unconfirmed" | "failed" | "cancelled" | "skipped" | "applied" | "interview" | "job_offer" | "rejection";
             /** Channel */
             channel: ("email" | "form") | null;
             match: components["schemas"]["Match"] | null;
@@ -294,6 +314,42 @@ export interface components {
              * @description Null when it was not recorded
              */
             changed_at: string | null;
+            /**
+             * Open Reply
+             * @description An answer the student has not judged yet
+             */
+            open_reply: ("received" | "interview" | "job_offer" | "rejection" | "unclear" | "undelivered") | null;
+        };
+        /**
+         * Attention
+         * @description What only the student can move on. Each number is the length of that list of applications.
+         */
+        Attention: {
+            /**
+             * Offered
+             * @description Offers without an answer
+             */
+            offered: number;
+            /**
+             * Draft
+             * @description Letters that wait for Send or Cancel
+             */
+            draft: number;
+            /**
+             * Failed
+             * @description Emails that certainly did not leave
+             */
+            failed: number;
+            /**
+             * Unconfirmed
+             * @description Emails that may have left
+             */
+            unconfirmed: number;
+            /**
+             * Replies
+             * @description Applications with an answer the student has not judged yet
+             */
+            replies: number;
         };
         /** Availability */
         Availability: {
@@ -397,10 +453,10 @@ export interface components {
              */
             free_hours: number;
             /**
-             * Counts
-             * @description Long enough to be worth a shift
+             * Counted Hours
+             * @description What it adds to the week: nothing below the shortest shift, and never more than the longest
              */
-            counts: boolean;
+            counted_hours: number;
         };
         /** Discovered */
         Discovered: {
@@ -457,7 +513,7 @@ export interface components {
              * Problem
              * @description Why the last AI request failed
              */
-            problem: string | null;
+            problem: ("sign_in" | "key" | "permission" | "credit" | "model" | "busy" | "connection" | "other") | null;
         };
         /**
          * Fit
@@ -469,6 +525,11 @@ export interface components {
              * @description Left of the week, after classes and this commute
              */
             free_weekly_hours: number;
+            /**
+             * Weekly Hours Before Commute
+             * @description The free hours of the profile page. The commute can take some of them
+             */
+            weekly_hours_before_commute: number;
             /**
              * Hours
              * @description 'maybe' depends on where the office is. Summer internships always fit. Null when the hours are not stated
@@ -500,18 +561,30 @@ export interface components {
              */
             has_database: boolean;
         };
+        /** IntegrationUse */
+        IntegrationUse: {
+            /** Worked */
+            worked: boolean;
+            /**
+             * At
+             * Format: date-time
+             */
+            at: string;
+        };
         /** IntegrationView */
         IntegrationView: {
             /**
              * Name
              * @enum {string}
              */
-            name: "claude" | "telegram" | "gmail" | "job_alerts" | "adzuna";
+            name: "claude" | "telegram" | "gmail" | "replies" | "job_alerts" | "adzuna";
             /**
              * State
              * @enum {string}
              */
-            state: "configured" | "incomplete" | "unverified" | "off";
+            state: "configured" | "incomplete" | "unverified" | "not_configured" | "off";
+            /** @description From the agent's own records. Null when they say nothing about it. The dashboard never tests a connection itself */
+            last_use: components["schemas"]["IntegrationUse"] | null;
         };
         /** JobDetail */
         JobDetail: {
@@ -533,7 +606,7 @@ export interface components {
              */
             status: "new" | "rejected" | "offered" | "skipped" | "applied";
             /** Application */
-            application: ("offered" | "draft" | "sending" | "failed" | "cancelled" | "applied" | "skipped") | null;
+            application: ("offered" | "draft" | "sending" | "unconfirmed" | "failed" | "cancelled" | "skipped" | "applied" | "interview" | "job_offer" | "rejection") | null;
             /** @description Null until the listing is assessed */
             match: components["schemas"]["Match"] | null;
             commute: components["schemas"]["Commute"] | null;
@@ -579,9 +652,19 @@ export interface components {
             reasons_for: string[];
             /** Reasons Against */
             reasons_against: string[];
+            /**
+             * Profile Changed
+             * @description True when the profile changed after score and reasons were written. Null when that is not known
+             */
+            profile_changed: boolean | null;
             application_detail: components["schemas"]["ApplicationDetail"] | null;
             /** History */
             history: components["schemas"]["JobEvent"][];
+            /**
+             * Is History Complete
+             * @description False when it began before events were recorded
+             */
+            is_history_complete: boolean;
         };
         /** JobEvent */
         JobEvent: {
@@ -589,12 +672,17 @@ export interface components {
              * Kind
              * @enum {string}
              */
-            kind: "found" | "offered" | "skipped" | "drafted" | "cancelled" | "failed" | "sent" | "manual";
+            kind: "found" | "offered" | "skipped" | "drafted" | "cancelled" | "sending" | "tested" | "failed" | "unconfirmed" | "sent" | "manual" | "answered" | "interview" | "job_offer" | "rejection" | "waiting";
             /**
              * At
              * Format: date-time
              */
             at: string;
+            /**
+             * Detail
+             * @description Why an email did not leave, how it is known that it did, or what an answer of the company seems to say
+             */
+            detail: ("login" | "recipient" | "refused" | "connection" | "file" | "not_in_sent") | ("received" | "interview" | "job_offer" | "rejection" | "unclear" | "undelivered") | "in_sent" | null;
         };
         /** JobFilterOptions */
         JobFilterOptions: {
@@ -638,7 +726,7 @@ export interface components {
              */
             status: "new" | "rejected" | "offered" | "skipped" | "applied";
             /** Application */
-            application: ("offered" | "draft" | "sending" | "failed" | "cancelled" | "applied" | "skipped") | null;
+            application: ("offered" | "draft" | "sending" | "unconfirmed" | "failed" | "cancelled" | "skipped" | "applied" | "interview" | "job_offer" | "rejection") | null;
             /** @description Null until the listing is assessed */
             match: components["schemas"]["Match"] | null;
             commute: components["schemas"]["Commute"] | null;
@@ -731,12 +819,11 @@ export interface components {
             strong_matches: number;
             /** Strong Match Score */
             strong_match_score: number;
+            attention: components["schemas"]["Attention"];
             /**
-             * Waiting For You
-             * @description Offered, with no answer yet
+             * Applied
+             * @description All submitted applications, whatever the company answered
              */
-            waiting_for_you: number;
-            /** Applied */
             applied: number;
             /** Applied Last 7 Days */
             applied_last_7_days: number;
@@ -1111,7 +1198,8 @@ export interface operations {
             query?: {
                 /** @description Words in the title or company, any accents */
                 q?: string;
-                state?: ("offered" | "draft" | "sending" | "failed" | "cancelled" | "applied" | "skipped")[];
+                state?: ("offered" | "draft" | "sending" | "unconfirmed" | "failed" | "cancelled" | "skipped" | "applied" | "interview" | "job_offer" | "rejection")[];
+                group?: ("submitted" | "open_reply") | null;
                 sort?: "changed" | "score" | "company";
                 order?: "asc" | "desc";
                 page?: number;

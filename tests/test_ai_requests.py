@@ -165,11 +165,17 @@ def test_one_reserved_call_is_one_request(
     assert len(fake.requests) == 2, "a passing outage is not remembered as an answer"
 
 
-@pytest.mark.parametrize("status", [401, 402, 403, 404])
-def test_lasting_problems_are_told_apart(make_assistant, fake, make_job, profile, status) -> None:
+@pytest.mark.parametrize(
+    ("status", "kind"), [(401, "key"), (402, "credit"), (403, "permission"), (404, "model")]
+)
+def test_lasting_problems_are_told_apart(
+    make_assistant, fake, store, make_job, profile, status, kind
+) -> None:
     fake.status = status
-    with pytest.raises(AssistantUnavailable):
+    with pytest.raises(AssistantUnavailable) as caught:
         make_assistant().assess(make_job(), profile)
+    assert caught.value.kind == kind
+    assert store.get_meta("ai_problem_kind") == kind, "the dashboard shows this, not the message"
 
 
 def test_no_connection(make_assistant, fake, usage, make_job, profile) -> None:

@@ -52,7 +52,7 @@ export function SearchField({ label, value, onChange, className }: Props) {
         onChange={(event) => {
           change(event.target.value);
         }}
-        className="h-8 w-full rounded-md border bg-card pr-2.5 pl-8 text-sm transition-colors duration-150 placeholder:text-muted hover:border-border-strong"
+        className="h-8 pointer-coarse:h-10 w-full rounded-md border bg-card pr-2.5 pl-8 text-sm transition-colors duration-150 placeholder:text-muted hover:border-border-strong"
       />
     </label>
   );

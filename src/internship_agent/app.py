@@ -2,7 +2,8 @@
 
 import logging
 import time
-from datetime import datetime
+from collections.abc import Sequence
+from datetime import UTC, date, datetime, timedelta
 from pathlib import Path
 
 import anthropic
@@ -13,15 +14,17 @@ from .assistant import Assistant, ClaudeAssistant, RuleAssistant
 from .bot import Bot
 from .budget import AiBudget, open_ledger
 from .geocode import Geocoder
+from .inbox import InboxError, open_inbox
 from .mailer import FileMailer, GmailMailer, Mailer
 from .pipeline import SearchResult, search
 from .profile import Profile
+from .replies import Reply, find_replies
 from .settings import Settings
 from .sources import Source
 from .sources.adzuna import Adzuna
 from .sources.career_boards import DEFAULT_BOARDS, CareerBoards
 from .sources.email_alerts import EmailAlerts
-from .store import Store
+from .store import REPLIES_FAILED_AT, REPLIES_READ_AT, SentApplication, Store
 from .telegram import Chat, TelegramChat, TelegramError
 from .texts import Texts
 from .transit import WarsawTransit
@@ -31,6 +34,7 @@ log = logging.getLogger(__name__)
 USER_AGENT = f"internship-agent/{__version__} (personal internship search)"
 _POLL_SECONDS = 25
 _RETRY_SECONDS = 15
+_REPLIES_EVERY = timedelta(minutes=30)
 
 
 def http_client() -> httpx.Client:
@@ -76,6 +80,7 @@ class App:
         chat: Chat,
         cv: Path,
     ) -> None:
+        self._settings = settings
         self._profile = profile
         self._client = client
         self._store = store
@@ -141,6 +146,57 @@ class App:
             )
         self._chat.send("\n".join(lines).replace("<", "&lt;"))
 
+    def check_replies(self) -> None:
+        """Look for answers to applications, and ask the student what each of them means."""
+        applications = self._store.sent_applications() if self._settings.read_replies else []
+        if not applications:
+            return
+        now = datetime.now(UTC)
+        address = self._settings.gmail_address
+        try:
+            with open_inbox(address, self._settings.gmail_app_password) as inbox:
+                replies = find_replies(
+                    inbox,
+                    applications,
+                    first_day(applications, self._store.get_meta(REPLIES_READ_AT)),
+                    address,
+                    self._store.knows_reply,
+                    now,
+                )
+        except InboxError as error:
+            log.warning("No answers read: %s", error)
+            if not self._store.get_meta(REPLIES_FAILED_AT):  # Say it once, not every half hour.
+                reason = self._text(f"inbox_{error.problem}")
+                self._chat.send(self._text("replies_failed", error=reason))
+                self._store.set_meta(REPLIES_FAILED_AT, now.isoformat())
+            return
+        self._store.delete_meta(REPLIES_FAILED_AT)
+        if all([self._report(reply) for reply in replies]):
+            self._store.set_meta(REPLIES_READ_AT, now.isoformat())
+
+    def _report(self, reply: Reply) -> bool:
+        """Noted after Telegram has taken the message: told twice is better than never."""
+        jobs = [job for number in reply.job_ids if (job := self._store.job(number))]
+        try:
+            question = self.bot.report_reply(reply.kind, jobs)
+        except TelegramError as error:
+            log.warning("An answer could not be reported, it is tried again: %s", error)
+            return False
+        job_id = jobs[0].id if len(jobs) == 1 else None
+        self._store.add_reply(reply.key, reply.kind, reply.received_at, job_id, question)
+        return True
+
+
+def first_day(applications: Sequence[SentApplication], read_at: str | None) -> date:
+    """Where to start reading. Everything is new for an application that was not open last time."""
+    last = datetime.fromisoformat(read_at) if read_at else None
+    since = min(
+        last if last and application.open_since < last else application.applied_at
+        for application in applications
+    )
+    # Days in the inbox follow the student's time zone, and emails can be late.
+    return (since - timedelta(days=2)).date()
+
 
 def is_due(now: datetime, run_at: str, last_run: str | None) -> bool:
     """Once a day after run_at, also when the computer was asleep at that moment."""
@@ -150,13 +206,22 @@ def is_due(now: datetime, run_at: str, last_run: str | None) -> bool:
 
 def serve(app: App, chat: TelegramChat, store: Store, run_at: str) -> None:
     log.info("Running. Search every day at %s. Stop with Ctrl+C.", run_at)
+    is_first = True
+    next_replies = datetime.now()
     while True:
         try:
+            if is_first:
+                app.bot.ask_about_unconfirmed()
+                is_first = False
             now = datetime.now()
             if is_due(now, run_at, store.get_meta("last_run")):
                 # Saved first: a search that crashes must not repeat, and bill, in a loop.
                 store.set_meta("last_run", now.date().isoformat())
                 app.search_and_offer()
+            if now >= next_replies:
+                # Set first: a failure must not keep the buttons waiting, again and again.
+                next_replies = now + _REPLIES_EVERY
+                app.check_replies()
             for event in chat.events(_POLL_SECONDS):
                 app.bot.handle(event)
         except TelegramError as error:

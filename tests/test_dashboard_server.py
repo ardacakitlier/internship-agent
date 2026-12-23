@@ -20,6 +20,7 @@ from internship_agent.dashboard.api import create_app
 from internship_agent.dashboard.demo import demo_home
 from internship_agent.dashboard.demo_data import LISTINGS
 from internship_agent.store import Store
+from tests_support import WITHOUT_VERSION_5
 
 SRC = Path(__file__).parents[1] / "src"
 
@@ -173,7 +174,11 @@ def test_the_demo_shows_every_state() -> None:
     with demo_home() as settings:
         client = TestClient(create_app(settings, is_demo=True), base_url="http://127.0.0.1")
         overview = client.get("/api/v1/overview").json()
-        assert all(overview["applications"].values()), overview["applications"]
+        # Sending takes seconds, so nothing can stay in that state.
+        assert {name for name, count in overview["applications"].items() if not count} == {
+            "sending"
+        }
+        assert all(overview["attention"].values()), overview["attention"]
         assert overview["ai"]["assessments_today"]["used"] > 0
         assert client.get("/api/v1/health").json()["is_demo"] is True
         assert client.get("/api/v1/profile").json()["name"] == "Mira Halden"
@@ -241,6 +246,7 @@ def test_an_older_database_is_updated_before_the_first_visit(
     settings.private.mkdir()
     store = Store(settings.database)
     store.add_job(make_job())
+    store._db.executescript(WITHOUT_VERSION_5)
     store._db.executescript("DROP TABLE events; DROP TABLE searches; PRAGMA user_version = 2")
     store.close()
     totals: list[int] = []

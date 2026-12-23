@@ -1,3 +1,4 @@
+import { TriangleAlert } from "lucide-react";
 import type { ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import type { Quota, Usage as Data } from "@/api/client";
@@ -57,7 +58,6 @@ function QuotaCell({ name, quota }: { name: string; quota: Quota }) {
             {t("usage.remaining", { count: quota.remaining })}
           </p>
           <Meter
-            label={`${name}: ${used}`}
             value={Math.min(quota.used, quota.limit)}
             max={quota.limit}
             className="mt-2.5"
@@ -106,12 +106,14 @@ function Totals({ data }: { data: Data }) {
         <span className="whitespace-nowrap">≈ {format.usd(usd)}</span>
       )}
       {usd !== null && missing > 0 && (
-        <span className="block font-sans text-xs text-muted">
-          {t("usage.costPartial", { count: missing })}
-        </span>
+        <span className="block font-sans text-sm text-warning">{t("usage.incomplete")}</span>
       )}
     </>
   );
+  const incomplete = [
+    { period: t("usage.today"), cost: today.cost },
+    { period: t("usage.month"), cost: month.cost },
+  ].filter(({ cost: { usd, calls_without_price: missing } }) => usd !== null && missing > 0);
   const rows: { name: string; hint?: string; today: ReactNode; month: ReactNode }[] = [
     {
       name: t("usage.input"),
@@ -163,7 +165,19 @@ function Totals({ data }: { data: Data }) {
           ))}
         </tbody>
       </table>
-      <p className="border-t px-4 py-3 text-xs text-muted">
+      {incomplete.length > 0 && (
+        <div className="flex gap-2 border-t px-4 py-3 text-sm">
+          <TriangleAlert className="mt-0.5 size-4 shrink-0 text-warning" aria-hidden />
+          <div>
+            {incomplete.map(({ period, cost: { calls_without_price: count } }) => (
+              <p key={period}>
+                {period}: {t("usage.costPartial", { count })}
+              </p>
+            ))}
+          </div>
+        </div>
+      )}
+      <p className="border-t px-4 py-3 text-sm text-muted">
         {t(data.has_prices ? "usage.costNote" : "usage.costSetup")}
       </p>
     </Panel>

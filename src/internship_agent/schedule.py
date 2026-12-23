@@ -37,7 +37,12 @@ def longest_free_slot(profile: Profile, day_index: int, travel_minutes: int = 0)
     return best / 60
 
 
+def counted_hours(slot: float) -> float:
+    """What a free stretch adds to the week: too short is nothing, and no shift is endless."""
+    return min(slot, LONGEST_SHIFT_HOURS) if slot >= SHORTEST_SHIFT_HOURS else 0
+
+
 def available_weekly_hours(profile: Profile, travel_minutes: int = 0) -> float:
     """Hours free for work, ignoring gaps too short to be worth a shift."""
     slots = (longest_free_slot(profile, day, travel_minutes) for day in range(len(WEEKDAYS)))
-    return sum(min(slot, LONGEST_SHIFT_HOURS) for slot in slots if slot >= SHORTEST_SHIFT_HOURS)
+    return sum(counted_hours(slot) for slot in slots)

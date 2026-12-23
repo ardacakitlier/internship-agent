@@ -94,7 +94,28 @@ def test_a_known_office_still_counts_travel(make_job, make_assessment, profile) 
     job = make_job(lat=OFFICE[0], lon=OFFICE[1])
     decision = run(job, make_assessment(weekly_hours=28), profile, minutes=40)
     assert not decision.keep
-    assert decision.cons == ["Needs 28 h a week, your classes leave 24 h"]
+    assert decision.cons == ["Needs 28 h a week. The commute leaves only 24 of your 28 free hours"]
+
+
+def test_the_trip_is_named_when_it_costs_hours(make_job, make_assessment, profile) -> None:
+    """The profile page shows 28 free hours, so a bare 24 would look like a mistake."""
+    job = make_job(lat=OFFICE[0], lon=OFFICE[1])
+    near = run(job, make_assessment(weekly_hours=20), profile, minutes=0)
+    far = run(job, make_assessment(weekly_hours=20), profile, minutes=30)
+    assert near.pros == ["Needs 20 h a week, you have 28 h free"]
+    assert far.pros == ["Needs 20 h a week. The commute leaves 24 of your 28 free hours"]
+
+
+def test_a_decision_remembers_which_profile_it_was_made_for(
+    make_job, make_assessment, profile
+) -> None:
+    before = run(make_job(), make_assessment(), profile).profile_key
+    assert before == run(make_job(title="Other"), make_assessment(), profile).profile_key
+    renamed = profile.model_copy(update={"phone": "+48 111", "message_language": "tr"})
+    assert run(make_job(), make_assessment(), renamed).profile_key == before
+    for change in ({"weekly_busy": {}}, {"max_commute_minutes": 20}, {"skills": ["Go"]}):
+        changed = profile.model_copy(update=change)
+        assert run(make_job(), make_assessment(), changed).profile_key != before
 
 
 def test_long_commute_costs_points(make_job, make_assessment, profile) -> None:

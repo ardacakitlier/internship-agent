@@ -17,6 +17,7 @@ from .app import App, http_client, serve
 from .budget import AiBudget, open_ledger
 from .demo import ConsoleChat, print_not_offered, run_demo
 from .filters import passes
+from .inbox import InboxError, open_inbox
 from .profile import Profile, load_profile
 from .settings import Settings, SettingsError, load_settings
 from .sources import SourceError
@@ -66,6 +67,7 @@ def check(settings: Settings) -> None:
         except (
             TelegramError,
             SourceError,
+            InboxError,
             SetupProblem,
             anthropic.AnthropicError,
             imaplib.IMAP4.error,
@@ -91,6 +93,10 @@ def check(settings: Settings) -> None:
         with smtplib.SMTP_SSL("smtp.gmail.com", 465, timeout=30) as server:
             server.login(settings.gmail_address, settings.gmail_app_password)
 
+    def read_inbox() -> None:
+        with open_inbox(settings.gmail_address, settings.gmail_app_password):
+            pass
+
     with http_client() as client:
         telegram = TelegramChat(client, settings.telegram_token, settings.telegram_chat_id)
         adzuna = Adzuna(client, settings.adzuna_app_id, settings.adzuna_app_key)
@@ -98,6 +104,9 @@ def check(settings: Settings) -> None:
         show("CV", True, find_cv)
         show("Telegram", bool(settings.telegram_token), lambda: telegram.call("getMe", {}))
         show("Gmail", bool(settings.gmail_app_password), log_in_to_gmail)
+        show(
+            "Gmail: gelen kutusu / inbox", settings.read_alerts or settings.read_replies, read_inbox
+        )
         show(
             "Adzuna",
             bool(settings.adzuna_app_key),

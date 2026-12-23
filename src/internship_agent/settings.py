@@ -79,6 +79,7 @@ class Settings:
     prices: dict[str, Price]
     send_emails: bool
     read_alerts: bool
+    read_replies: bool
     run_at: str
 
     @property
@@ -191,5 +192,6 @@ def _settings(home: Path, values: Mapping[str, str | None]) -> Settings:
         prices=_prices(get("AI_PRICES")),
         send_emails=_is_on(get("SEND_EMAILS")),
         read_alerts=_is_on(get("READ_JOB_ALERTS")),
+        read_replies=_is_on(get("READ_REPLIES")),
         run_at=get("RUN_AT", "08:00"),
     )

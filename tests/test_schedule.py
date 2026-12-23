@@ -1,7 +1,7 @@
 import pytest
 
 from internship_agent.profile import BusyBlock, Profile
-from internship_agent.schedule import available_weekly_hours, longest_free_slot
+from internship_agent.schedule import available_weekly_hours, counted_hours, longest_free_slot
 
 
 def test_free_day_is_the_whole_window(profile: Profile) -> None:
@@ -22,6 +22,58 @@ def test_weekly_hours_skip_short_gaps(profile: Profile) -> None:
 def test_evening_training_after_work_does_not_matter(profile: Profile) -> None:
     profile.weekly_busy["wed"] = [BusyBlock.parse("18:30-20:00 gym")]
     assert longest_free_slot(profile, day_index=2, travel_minutes=30) == 10
+
+
+def week(profile: Profile, **days: list[str]) -> Profile:
+    blocks = {day: [BusyBlock.parse(text) for text in texts] for day, texts in days.items()}
+    return profile.model_copy(update={"weekly_busy": blocks})
+
+
+@pytest.mark.parametrize(
+    ("slot", "counted"), [(0, 0), (3.99, 0), (4, 4), (6.5, 6.5), (8, 8), (10, 8)]
+)
+def test_a_day_counts_between_its_shortest_and_longest_shift(slot: float, counted: float) -> None:
+    assert counted_hours(slot) == counted
+
+
+def test_the_week_of_the_demo(profile: Profile) -> None:
+    """Free: 6, 5, 2, 6 and 10 hours. Counted: 6, 5, 0, 6 and 8, and a trip takes some of it."""
+    busy = week(
+        profile,
+        mon=["08:00-12:00 lectures"],
+        tue=["13:00-17:00 labs"],
+        wed=["09:00-13:00 lectures", "14:00-16:00 project"],
+        thu=["08:00-12:00 seminar"],
+    )
+    assert [longest_free_slot(busy, day) for day in range(5)] == [6, 5, 2, 6, 10]
+    assert available_weekly_hours(busy) == 25
+    assert available_weekly_hours(busy, travel_minutes=20) == pytest.approx(24)
+
+
+def test_only_the_longest_of_several_free_periods_counts(profile: Profile) -> None:
+    busy = week(profile, mon=["10:00-11:00 a", "15:30-16:30 b"])  # free: 2, 4.5 and 1.5 hours
+    assert longest_free_slot(busy, day_index=0) == 4.5
+
+
+@pytest.mark.parametrize(
+    "blocks",
+    [
+        ["08:00-12:00 a", "10:00-14:00 b"],
+        ["10:00-14:00 b", "08:00-12:00 a"],
+        ["08:00-14:00 a", "09:00-10:00 inside"],
+        ["08:00-14:00 a", "08:00-14:00 twice"],
+    ],
+)
+def test_overlapping_events_are_not_subtracted_twice(profile: Profile, blocks) -> None:
+    assert longest_free_slot(week(profile, mon=blocks), day_index=0) == 4
+
+
+def test_an_empty_week_is_five_long_shifts(profile: Profile) -> None:
+    assert available_weekly_hours(week(profile)) == 40
+    assert available_weekly_hours(week(profile, mon=[], tue=[])) == 40
+    full = ["08:00-18:00 classes"]
+    busy = week(profile, mon=full, tue=full, wed=full, thu=full, fri=full)
+    assert available_weekly_hours(busy) == 0
 
 
 @pytest.mark.parametrize("text", ["8-14", "14:00-08:00 classes", "25:00-26:00", ""])

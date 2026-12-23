@@ -7,13 +7,15 @@ command running at the same time therefore cannot get around a limit.
 from collections.abc import Callable, Sequence
 from dataclasses import dataclass
 from datetime import UTC, date, datetime, time, timedelta
+from typing import get_args
 
-from .errors import BudgetExhausted, Period
+from .errors import AiProblem, BudgetExhausted, Period
 from .settings import CallLimits, Settings
 from .store import AiUsage, CallStatus, Operation, SavedAnswer, Store, Tokens
 from .texts import Texts
 
 _PROBLEM = "ai_problem"
+_PROBLEM_KIND = "ai_problem_kind"
 
 
 @dataclass(frozen=True)
@@ -31,6 +33,7 @@ class Fallback:
     assessments: Period | None  # the limit that is used up
     letters: Period | None
     problem: str | None  # why the last request failed
+    problem_kind: AiProblem | None
 
     @property
     def is_on(self) -> bool:
@@ -92,10 +95,15 @@ class AiBudget:
         """None in free mode, where the rules are not a fallback."""
         if not self._settings.use_claude:
             return None
+        problem = self._store.get_meta(_PROBLEM)
+        kind = self._store.get_meta(_PROBLEM_KIND)
+        kinds: tuple[AiProblem, ...] = get_args(AiProblem)
+        known: AiProblem = next((one for one in kinds if one == kind), "other")
         return Fallback(
             assessments=self._spent_period("assessment"),
             letters=self._spent_period("letter"),
-            problem=self._store.get_meta(_PROBLEM),
+            problem=problem,
+            problem_kind=known if problem else None,
         )
 
     def reserve(self, operation: Operation, model: str) -> int:
@@ -154,12 +162,14 @@ class AiBudget:
             total += count * (per_million or 0) / 1_000_000
         return total
 
-    def set_problem(self, message: str) -> None:
+    def set_problem(self, message: str, kind: AiProblem = "other") -> None:
         """Remember why the last request failed, so that `usage` can show it. '' when it worked."""
         if message:
             self._store.set_meta(_PROBLEM, message)
+            self._store.set_meta(_PROBLEM_KIND, kind)
         else:
             self._store.delete_meta(_PROBLEM)
+            self._store.delete_meta(_PROBLEM_KIND)
 
     def saved_answer(self, key: str, operation: Operation, model: str) -> SavedAnswer | None:
         saved = self._store.saved_answer(key)

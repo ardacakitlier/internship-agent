@@ -32,7 +32,7 @@ export function MultiSelect<T extends string>(props: Props<T>) {
     <Radix.Root>
       <Radix.Trigger
         className={cn(
-          "flex h-8 max-w-full min-w-0 items-center gap-2 rounded-md border bg-card px-2.5 text-sm transition-colors duration-150 hover:border-border-strong hover:bg-hover",
+          "flex h-8 pointer-coarse:h-10 max-w-full min-w-0 items-center gap-2 rounded-md border bg-card px-2.5 text-sm transition-colors duration-150 hover:border-border-strong hover:bg-hover",
           chosen.length > 0 && "border-accent hover:border-accent",
         )}
       >
@@ -58,7 +58,7 @@ export function MultiSelect<T extends string>(props: Props<T>) {
               onSelect={(event) => {
                 event.preventDefault();
               }}
-              className="flex h-8 cursor-pointer items-center gap-2 rounded-md px-2 text-sm outline-none select-none data-highlighted:bg-hover"
+              className="flex h-8 pointer-coarse:h-10 cursor-pointer items-center gap-2 rounded-md px-2 text-sm outline-none select-none data-highlighted:bg-hover"
             >
               <span className="flex size-3.5 shrink-0">
                 <Radix.ItemIndicator>

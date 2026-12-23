@@ -4,35 +4,52 @@
 have an id from the company's own page and another from a search engine. `ai_calls` counts every AI
 request, and `ai_answers` keeps what the AI said about a listing, so it is not asked twice.
 `events` and `searches` remember when something happened. Only the dashboard reads those two.
+`replies` remembers which emails were already recognized as answers, never what they say.
 """
 
 import sqlite3
 from collections import Counter
 from collections.abc import Iterable
 from dataclasses import dataclass
+from datetime import UTC, datetime
 from pathlib import Path
 from typing import Literal
 
 from .identity import FIRST_PARTY, contradict, has_changed, listing_keys, title_key
-from .models import Assessment, Decision, Job, Letter
+from .models import (
+    Assessment,
+    Decision,
+    EventDetail,
+    Job,
+    Letter,
+    MailProblem,
+    ReplyKind,
+    Stage,
+)
 from .settings import CallLimits
 
 JobStatus = Literal["new", "rejected", "offered", "skipped", "applied"]
-DraftStatus = Literal["draft", "sending", "sent", "failed", "manual", "cancelled"]
+# 'unconfirmed' is an email of which nobody knows whether it left. Only the student can tell.
+DraftStatus = Literal["draft", "sending", "unconfirmed", "sent", "failed", "manual", "cancelled"]
 Claim = Literal["claimed", "changed", "unclear", "closed"]
 Operation = Literal["assessment", "letter", "revision"]
 # 'started' stays when the program is closed in the middle of a request.
 # 'unsent' failed before leaving this computer, and 'cached' did not need a request.
 CallStatus = Literal["started", "ok", "failed", "unsent", "cached"]
 # 'sent' is an email that left, and 'manual' an application the student made on the site.
+# 'tested' is an email that test mode saved as a file instead of sending it.
+# 'answered' is an email from the company, and what follows is what the student said about it.
 EventKind = Literal[
-    "found", "offered", "skipped", "drafted", "cancelled", "failed", "sent", "manual"
-]
+    "found", "offered", "skipped", "drafted", "cancelled", "sending", "tested", "failed",
+    "unconfirmed", "sent", "manual", "answered", "interview", "job_offer", "rejection", "waiting",
+]  # fmt: skip
 
 # Version 0 is the first release, which did not number its databases.
 # Version 1 tells openings apart by id. Version 2 adds the two AI tables.
 # Version 3 records when things happen. Nothing is made up for what happened before it.
-SCHEMA_VERSION = 3
+# Version 4 also records why an email did not leave.
+# Version 5 follows an application after it was sent.
+SCHEMA_VERSION = 5
 
 _JOBS = """CREATE TABLE {name} (
     id INTEGER PRIMARY KEY,
@@ -86,7 +103,8 @@ _EVENTS = """CREATE TABLE IF NOT EXISTS events (
     id INTEGER PRIMARY KEY,
     at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
     job_id INTEGER NOT NULL REFERENCES jobs(id),
-    kind TEXT NOT NULL
+    kind TEXT NOT NULL,
+    detail TEXT
 )"""
 _EVENTS_INDEX = "CREATE INDEX IF NOT EXISTS events_by_job ON events(job_id, kind)"
 _SEARCHES = """CREATE TABLE IF NOT EXISTS searches (
@@ -96,6 +114,26 @@ _SEARCHES = """CREATE TABLE IF NOT EXISTS searches (
     offered INTEGER NOT NULL,
     failed_sources INTEGER NOT NULL
 )"""
+# 'open' waits for the student, who has read the email and says what it means. `message_id` is the
+# message that asked for it.
+_REPLIES = """CREATE TABLE replies (
+    key TEXT PRIMARY KEY,
+    job_id INTEGER REFERENCES jobs(id),
+    kind TEXT NOT NULL,
+    received_at TEXT NOT NULL,
+    status TEXT NOT NULL,
+    message_id INTEGER
+)"""
+_REPLIES_INDEX = "CREATE INDEX replies_by_job ON replies(job_id, status)"
+_VERSION_5 = (
+    "ALTER TABLE jobs ADD COLUMN stage TEXT",
+    "ALTER TABLE drafts ADD COLUMN mail_id TEXT",
+    _REPLIES,
+    _REPLIES_INDEX,
+)
+# In `meta`: when the inbox was last read, and since when that fails.
+REPLIES_READ_AT = "replies_read_at"
+REPLIES_FAILED_AT = "replies_failed_at"
 # In `meta`, only when the database is older than its events: since when they are recorded.
 HISTORY_SINCE = "history_since"
 
@@ -104,6 +142,18 @@ _COUNTED = "status IN ('started', 'ok', 'failed')"
 # An opening that no source has shown for this long is probably closed. The search and the
 # dashboard both ask with this condition, so they agree on what is still open.
 STILL_LISTED = "jobs.seen_at >= datetime('now', '-30 days')"
+# An email of which nobody knows whether it left. Sending takes seconds, so after minutes the
+# program was closed in the middle of it, and did not start again to find out.
+UNCONFIRMED = """(drafts.status = 'unconfirmed' OR
+    (drafts.status = 'sending' AND drafts.updated_at < datetime('now', '-5 minutes')))"""
+
+# What a new state of a draft adds to the history.
+_EVENT_OF: dict[DraftStatus, EventKind] = {
+    "sending": "sending",
+    "draft": "tested",
+    "failed": "failed",
+    "unconfirmed": "unconfirmed",
+}
 
 
 class StoreError(Exception):
@@ -117,6 +167,20 @@ class StoredJob:
     status: JobStatus
     assessment: Assessment | None
     decision: Decision | None
+    stage: Stage | None = None  # only for 'applied'
+
+
+@dataclass(frozen=True)
+class SentApplication:
+    """What an answer can be recognized by."""
+
+    job_id: int
+    company: str
+    title: str
+    recipient: str | None
+    mail_id: str | None
+    applied_at: datetime  # when the email left, even if that was confirmed days later
+    open_since: datetime  # since when an answer is looked for
 
 
 @dataclass(frozen=True)
@@ -126,6 +190,11 @@ class Draft:
     letter: Letter
     status: DraftStatus
     message_id: int | None
+
+    @property
+    def may_be_out(self) -> bool:
+        """The bot does one thing at a time, so a draft it finds in 'sending' was interrupted."""
+        return self.status in {"sending", "unconfirmed"}
 
 
 @dataclass(frozen=True)
@@ -198,6 +267,10 @@ class Store:
                 for statement in (_AI_CALLS, _AI_CALLS_INDEX, _AI_ANSWERS):
                     self._db.execute(statement)
             for statement in (_EVENTS, _EVENTS_INDEX, _SEARCHES):
+                self._db.execute(statement)
+            if version == 3:
+                self._db.execute("ALTER TABLE events ADD COLUMN detail TEXT")
+            for statement in _VERSION_5:
                 self._db.execute(statement)
             if has_data:
                 self._db.execute(
@@ -276,9 +349,11 @@ class Store:
         )
         return is_new
 
-    def _note(self, job_id: int, kind: EventKind) -> None:
+    def _note(self, job_id: int, kind: EventKind, detail: EventDetail | None = None) -> None:
         """Remember when it happened. Call it inside the transaction that makes it happen."""
-        self._db.execute("INSERT INTO events (job_id, kind) VALUES (?, ?)", (job_id, kind))
+        self._db.execute(
+            "INSERT INTO events (job_id, kind, detail) VALUES (?, ?, ?)", (job_id, kind, detail)
+        )
 
     def _is_known_listing(self, job: Job) -> bool:
         best, *others = listing_keys(job)
@@ -386,8 +461,8 @@ class Store:
     ) -> bool:
         """Store a new letter; False when the job is closed or an email may already be out.
 
-        Overwriting a draft that is 'sending' would forget that the email may have left, and
-        the next press of Send would send a second one.
+        Overwriting a draft that is 'sending' or 'unconfirmed' would forget that the email may
+        have left, and the next press of Send would send a second one.
         """
         with self._db:
             cursor = self._db.execute(
@@ -396,7 +471,7 @@ class Store:
                    ON CONFLICT(job_id) DO UPDATE SET recipient = excluded.recipient,
                        letter = excluded.letter, content_hash = excluded.content_hash,
                        status = 'draft', message_id = NULL, updated_at = CURRENT_TIMESTAMP
-                   WHERE drafts.status NOT IN ('sending', 'sent')""",
+                   WHERE drafts.status NOT IN ('sending', 'unconfirmed', 'sent')""",
                 (recipient, letter.model_dump_json(), content_hash, job_id),
             )
             if cursor.rowcount == 1:
@@ -419,8 +494,12 @@ class Store:
         ).fetchone()
         return _to_draft(row) if row else None
 
-    def claim_draft(self, job_id: int, message_id: int, content_hash: str) -> Claim:
+    def claim_draft(
+        self, job_id: int, message_id: int, content_hash: str, mail_id: str | None = None
+    ) -> Claim:
         """Move a draft to 'sending' exactly once. Only 'claimed' allows an email to leave.
+
+        `mail_id` is the Message-ID of the email. An answer names it.
 
         Every condition is in one UPDATE, so nothing can change between checking and claiming:
         - the job is still offered, not skipped or applied to
@@ -431,17 +510,18 @@ class Store:
         """
         with self._db:
             cursor = self._db.execute(
-                """UPDATE drafts SET status = 'sending', updated_at = CURRENT_TIMESTAMP
+                """UPDATE drafts SET status = 'sending', updated_at = CURRENT_TIMESTAMP, mail_id = ?
                    WHERE job_id = ? AND message_id = ? AND status IN ('draft', 'failed')
                      AND content_hash = ?
                      AND EXISTS (SELECT 1 FROM jobs
                                  WHERE jobs.id = drafts.job_id AND jobs.status = 'offered')""",
-                (job_id, message_id, content_hash),
+                (mail_id, job_id, message_id, content_hash),
             )
             if cursor.rowcount == 1:
+                self._note(job_id, "sending")
                 return "claimed"
             job, draft = self.job(job_id), self.draft(job_id)
-        if draft and draft.status == "sending":
+        if draft and draft.may_be_out:
             return "unclear"
         is_open = (
             job is not None
@@ -480,7 +560,12 @@ class Store:
         )
         return cursor.rowcount == 1
 
-    def mark_applied(self, job_id: int, draft_status: Literal["sent", "manual"]) -> None:
+    def mark_applied(
+        self,
+        job_id: int,
+        draft_status: Literal["sent", "manual"],
+        detail: Literal["in_sent"] | None = None,
+    ) -> None:
         """Close the draft and the job together, so a crash cannot leave the job open."""
         with self._db:
             self._db.execute(
@@ -488,16 +573,125 @@ class Store:
                 (draft_status, job_id),
             )
             self._db.execute("UPDATE jobs SET status = 'applied' WHERE id = ?", (job_id,))
-            self._note(job_id, draft_status)
+            self._note(job_id, draft_status, detail)
 
-    def set_draft_status(self, job_id: int, status: DraftStatus) -> None:
+    def set_draft_status(
+        self, job_id: int, status: DraftStatus, problem: MailProblem | None = None
+    ) -> None:
         with self._db:
             self._db.execute(
                 "UPDATE drafts SET status = ?, updated_at = CURRENT_TIMESTAMP WHERE job_id = ?",
                 (status, job_id),
             )
-            if status == "failed":
-                self._note(job_id, "failed")
+            if status in _EVENT_OF:
+                self._note(job_id, _EVENT_OF[status], problem)
+
+    def unconfirmed_sends(self) -> list[StoredJob]:
+        """For the start of the program: no email can be on its way then, only interrupted."""
+        for row in self._db.execute("SELECT job_id FROM drafts WHERE status = 'sending'"):
+            self.set_draft_status(row["job_id"], "unconfirmed")
+        rows = self._db.execute(
+            """SELECT jobs.* FROM jobs JOIN drafts ON drafts.job_id = jobs.id
+               WHERE drafts.status = 'unconfirmed' ORDER BY jobs.id"""
+        )
+        return [to_job(row) for row in rows]
+
+    def sent_applications(self) -> list[SentApplication]:
+        """Those that a company may still answer."""
+        rows = self._db.execute(
+            """SELECT jobs.id, drafts.recipient, drafts.mail_id,
+                      COALESCE((SELECT MAX(at) FROM events WHERE job_id = jobs.id
+                          AND kind = 'sending'), drafts.updated_at) AS applied_at,
+                      MAX(drafts.updated_at, COALESCE((SELECT MAX(at) FROM events
+                          WHERE job_id = jobs.id AND kind IN ('interview', 'waiting')), ''))
+                          AS open_since,
+                      json_extract(jobs.job, '$.company') AS company,
+                      json_extract(jobs.job, '$.title') AS title
+               FROM jobs JOIN drafts ON drafts.job_id = jobs.id
+               WHERE jobs.status = 'applied' AND COALESCE(jobs.stage, 'interview') = 'interview'
+                 AND datetime(drafts.updated_at) >= datetime('now', '-180 days')
+               ORDER BY jobs.id"""
+        )
+        return [
+            SentApplication(
+                job_id=row["id"],
+                company=row["company"],
+                title=row["title"],
+                recipient=row["recipient"],
+                mail_id=row["mail_id"],
+                applied_at=datetime.fromisoformat(row["applied_at"]).replace(tzinfo=UTC),
+                open_since=datetime.fromisoformat(row["open_since"]).replace(tzinfo=UTC),
+            )
+            for row in rows
+        ]
+
+    def applied_jobs(self, limit: int) -> list[StoredJob]:
+        """Applications for the student to choose from: open ones first, then the newest."""
+        rows = self._db.execute(
+            """SELECT jobs.* FROM jobs LEFT JOIN drafts ON drafts.job_id = jobs.id
+               WHERE jobs.status = 'applied'
+               ORDER BY COALESCE(jobs.stage, 'interview') != 'interview',
+                        drafts.updated_at DESC, jobs.id DESC LIMIT ?""",
+            (limit,),
+        )
+        return [to_job(row) for row in rows]
+
+    def knows_reply(self, key: str) -> bool:
+        return bool(self._db.execute("SELECT 1 FROM replies WHERE key = ?", (key,)).fetchone())
+
+    def add_reply(
+        self,
+        key: str,
+        kind: ReplyKind,
+        received_at: datetime,
+        job_id: int | None,
+        question: int | None = None,
+    ) -> None:
+        """Remember an answer. Without a job, it was unclear which application it means.
+
+        `question` is the message that asks the student what the answer means. Without one,
+        nothing is open. This never changes the stage of the application.
+        """
+        at = received_at.astimezone(UTC).strftime("%Y-%m-%d %H:%M:%S")
+        with self._db:
+            cursor = self._db.execute(
+                "INSERT OR IGNORE INTO replies VALUES (?, ?, ?, ?, ?, ?)",
+                (key, job_id, kind, at, "open" if question else "settled", question),
+            )
+            if cursor.rowcount == 1 and job_id is not None:
+                self._note(job_id, "answered", kind)
+                self._db.execute(
+                    "UPDATE events SET at = ? WHERE id = (SELECT MAX(id) FROM events)", (at,)
+                )
+
+    def settle_replies(self, job_id: int, message_id: int) -> None:
+        """The student pressed a button of this message, and has not seen a newer question."""
+        with self._db:
+            self._settle_replies(job_id, message_id)
+
+    def _settle_replies(self, job_id: int, message_id: int) -> None:
+        self._db.execute(
+            "UPDATE replies SET status = 'settled' WHERE job_id = ? AND message_id <= ?",
+            (job_id, message_id),
+        )
+
+    def set_stage(self, job_id: int, stage: Stage | None, message_id: int) -> bool:
+        """None: still waiting for an answer. False when there was no application."""
+        with self._db:
+            row = self._db.execute(
+                "SELECT stage FROM jobs WHERE id = ? AND status = 'applied'", (job_id,)
+            ).fetchone()
+            if row is None:
+                return False
+            self._settle_replies(job_id, message_id)
+            if row["stage"] != stage:
+                self._db.execute("UPDATE jobs SET stage = ? WHERE id = ?", (stage, job_id))
+                self._note(job_id, stage or "waiting")
+        return True
+
+    def count_stages(self) -> dict[str, int]:
+        rows = self._db.execute("SELECT stage, COUNT(*) AS n FROM jobs GROUP BY stage")
+        return {row["stage"]: row["n"] for row in rows if row["stage"]}
 
     def reserve_ai_call(
         self,
@@ -637,6 +831,7 @@ def to_job(row: sqlite3.Row) -> StoredJob:
         status=row["status"],
         assessment=Assessment.model_validate_json(row["assessment"]) if row["assessment"] else None,
         decision=Decision.model_validate_json(row["decision"]) if row["decision"] else None,
+        stage=row["stage"],
     )
 
 

@@ -99,7 +99,7 @@ export function Sidebar({ isCollapsed = false, onNavigate }: Props) {
                 aria-label={isCollapsed ? label : undefined}
                 // React Router adds aria-current. A function here would not survive the tooltip.
                 className={cn(
-                  "flex h-8 items-center gap-2.5 rounded-md px-2.5 text-sm font-medium text-muted transition-colors duration-150 hover:bg-selected/50 hover:text-foreground aria-[current=page]:bg-selected aria-[current=page]:text-foreground aria-[current=page]:[&_svg]:text-accent-text",
+                  "flex h-8 pointer-coarse:h-10 items-center gap-2.5 rounded-md px-2.5 text-sm font-medium text-muted transition-colors duration-150 hover:bg-selected/50 hover:text-foreground aria-[current=page]:bg-selected aria-[current=page]:text-foreground aria-[current=page]:[&_svg]:text-accent-text",
                   isCollapsed && "justify-center px-0",
                 )}
               >

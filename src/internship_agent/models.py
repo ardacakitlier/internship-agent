@@ -57,6 +57,19 @@ class Letter(BaseModel):
     body: str = Field(description="Greeting and paragraphs, without a closing signature")
 
 
+# Why an email did not leave. Only this word is stored, never the answer of the mail server.
+MailProblem = Literal["login", "recipient", "refused", "connection", "file", "not_in_sent"]
+# What an answer to an application seems to say. 'received' only confirms that it arrived.
+# 'undelivered' comes from a mail server, and not from the company.
+ReplyKind = Literal[
+    "received", "interview", "job_offer", "rejection", "unclear", "undelivered"
+]  # fmt: skip
+# How far a sent application got. Only the student decides that, and never the program.
+Stage = Literal["interview", "job_offer", "rejection"]
+# 'in_sent': the student found the email in Sent, after the program had lost track of it.
+EventDetail = MailProblem | ReplyKind | Literal["in_sent"]
+
+
 class Decision(BaseModel):
     keep: bool
     score: int
@@ -68,3 +81,5 @@ class Decision(BaseModel):
     commute_is_exact: bool = False
     pros: list[str] = []
     cons: list[str] = []
+    # Which state of the profile this was judged with. Decisions of older versions do not say.
+    profile_key: str | None = None

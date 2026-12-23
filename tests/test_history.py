@@ -10,6 +10,7 @@ from internship_agent.pipeline import SearchResult, collect
 from internship_agent.sources import SourceError
 from internship_agent.sources.career_boards import PartialResult
 from internship_agent.store import HISTORY_SINCE, SCHEMA_VERSION, Store
+from tests_support import WITHOUT_VERSION_5, content, lost
 
 LETTER = Letter(subject="Hello", body="Text")
 
@@ -32,7 +33,18 @@ def test_an_email_application_leaves_its_steps(offered: Store) -> None:
     offered.set_draft_status(1, "failed")
     assert offered.claim_draft(1, 7, "hash") == "claimed"
     offered.mark_applied(1, "sent")
-    assert kinds(offered) == ["found", "offered", "drafted", "failed", "sent"]
+    assert kinds(offered) == [
+        "found", "offered", "drafted", "sending", "failed", "sending", "sent",
+    ]  # fmt: skip
+
+
+def test_a_failure_keeps_its_kind_but_no_text(offered: Store) -> None:
+    offered.save_draft(1, "jobs@example.com", LETTER, "hash")
+    offered.set_draft_status(1, "failed", "login")
+    offered.set_draft_status(1, "unconfirmed")
+    offered.mark_applied(1, "sent", "in_sent")
+    details = [row["detail"] for row in offered._db.execute("SELECT detail FROM events")]
+    assert details == [None, None, None, "login", None, "in_sent"]
 
 
 def test_other_answers_are_recorded_too(offered: Store, make_job) -> None:
@@ -55,8 +67,13 @@ def test_what_did_not_happen_is_not_recorded(offered: Store) -> None:
     assert not offered.cancel_draft(1, 7), "there is no draft"
     assert not offered.skip_job(99)
     assert not offered.save_draft(99, None, LETTER, "hash")
-    offered.set_draft_status(1, "draft")  # test mode: the email was only saved as a file
     assert kinds(offered) == before
+
+
+def test_test_mode_is_recorded_as_a_test(offered: Store) -> None:
+    offered.save_draft(1, "jobs@example.com", LETTER, "hash")
+    offered.set_draft_status(1, "draft")
+    assert kinds(offered)[-1] == "tested"
 
 
 def test_the_same_listing_is_found_once(store: Store, make_job) -> None:
@@ -72,8 +89,9 @@ def test_a_phase_2_database_gets_no_invented_history(tmp_path: Path, make_job) -
     store.reserve_ai_call("assessment", "m", "2026-12-01T10:00:00", ("", ""), _limits())
     store.close()
     db = sqlite3.connect(path)
+    db.executescript(WITHOUT_VERSION_5)
     db.executescript("DROP TABLE events; DROP TABLE searches; PRAGMA user_version = 2")
-    before = list(db.iterdump())
+    before, rows = list(db.iterdump()), content(db)
     db.close()
 
     store = Store(path)
@@ -85,9 +103,35 @@ def test_a_phase_2_database_gets_no_invented_history(tmp_path: Path, make_job) -
     store.close()
     db = sqlite3.connect(path)
     assert db.execute("PRAGMA user_version").fetchone() == (SCHEMA_VERSION,)
-    assert set(before) <= set(db.iterdump())
+    assert lost(rows, content(db)) == []
     db.close()
     backup = sqlite3.connect(tmp_path / "agent.db.v2.bak")
+    assert list(backup.iterdump()) == before
+    backup.close()
+
+
+def test_a_phase_3_database_keeps_its_events(tmp_path: Path, make_job) -> None:
+    path = tmp_path / "agent.db"
+    store = Store(path)
+    store.add_job(make_job())
+    store.set_status(1, "offered")
+    store.save_draft(1, "jobs@example.com", LETTER, "hash")
+    store.set_draft_status(1, "failed")
+    store.close()
+    db = sqlite3.connect(path)
+    db.executescript(WITHOUT_VERSION_5)
+    db.executescript("ALTER TABLE events DROP COLUMN detail; PRAGMA user_version = 3")
+    before = list(db.iterdump())
+    db.close()
+
+    store = Store(path)
+    assert kinds(store) == ["found", "offered", "drafted", "failed"]
+    old = [row["detail"] for row in store._db.execute("SELECT detail FROM events")]
+    assert old == [None] * 4, "the reason of an old failure is not known"
+    store.set_draft_status(1, "failed", "connection")
+    assert store._db.execute("SELECT detail FROM events ORDER BY id DESC").fetchone()[0]
+    store.close()
+    backup = sqlite3.connect(tmp_path / "agent.db.v3.bak")
     assert list(backup.iterdump()) == before
     backup.close()
 

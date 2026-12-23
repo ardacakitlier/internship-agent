@@ -94,18 +94,26 @@
     "draft": "Taslak",
     "sending": "Gönderiliyor",
     "failed": "Gönderilemedi",
-    "cancelled": "Vazgeçildi"
+    "cancelled": "Vazgeçildi",
+    "unconfirmed": "Gönderim belirsiz",
+    "interview": "Görüşme",
+    "job_offer": "İş teklifi",
+    "rejection": "Ret"
   },
   "statusHint": {
     "new": "Bulundu ama önerilmedi: boş yer bekliyor ya da kurallar karar veremiyor.",
     "rejected": "İlandaki bir şey profiline uymuyor.",
     "offered": "Telegram'dan sana gönderildi. Yanıtını bekliyor.",
     "skipped": "Geç düğmesine bastın.",
-    "applied": "Mail gönderildi ya da siteden kendin başvurdun.",
+    "applied": "Mail gönderildi ya da siteden kendin başvurdun. Henüz bir sonuç kaydetmedin.",
     "draft": "Mektup hazır. Telegram'da Gönder'e basana kadar hiçbir şey gitmez.",
-    "sending": "Gönderim başladı ama doğrulanmadı. Yeniden denemeden önce Gmail'de Gönderilenler'e bak.",
-    "failed": "Mail gönderilemedi. Telegram'da yeniden Gönder'e basabilirsin.",
-    "cancelled": "Mektuptan vazgeçtin. Öneri hâlâ açık."
+    "sending": "Mail Gmail'e iletiliyor. Bu birkaç saniye sürer.",
+    "failed": "Mail gitmedi.",
+    "cancelled": "Mektuptan vazgeçtin. Öneri hâlâ açık.",
+    "unconfirmed": "Mail gitmiş olabilir ama Gmail bunu doğrulamadı. Kendiliğinden asla yeniden gönderilmez.",
+    "interview": "Görüşme ya da test daveti aldığını kaydettin.",
+    "job_offer": "İş teklifi aldığını kaydettin. Tebrikler!",
+    "rejection": "Ret cevabı aldığını kaydettin."
   },
   "match": {
     "label": "Uygunluk",
@@ -124,9 +132,6 @@
     "afternoon": "İyi günler",
     "evening": "İyi akşamlar",
     "greeting": "{{greeting}}, {{name}}",
-    "waiting_zero": "Yanıtını bekleyen bir staj yok.",
-    "waiting_one": "Bir staj Telegram'da yanıtını bekliyor.",
-    "waiting_other": "{{count, number}} staj Telegram'da yanıtını bekliyor.",
     "empty": "Henüz staj yok",
     "emptyHint": "Terminalde “internship-agent start” çalıştır. İlk arama bu sayfayı doldurur.",
     "discovered": "Bulunan stajlar",
@@ -134,12 +139,11 @@
     "discoveredWeek_other": "Son 7 günde {{count, number}}",
     "discoveredUnknown": "Haftalık sayı, 7 günlük kayıttan sonra başlar",
     "strong": "Güçlü eşleşmeler",
-    "strongHint": "Hâlâ açık ve puanı en az {{score, number}}",
-    "applied": "Gönderilen başvurular",
+    "strongHint": "Başvuruya açık ve puanı en az {{score, number}}",
+    "applied": "Yapılan başvurular",
     "appliedWeek_one": "Son 7 günde {{count, number}}",
     "appliedWeek_other": "Son 7 günde {{count, number}}",
-    "ai": "Bugünkü yapay zekâ okumaları",
-    "aiHint": "Sınır {{limit, number}}. Mektup: {{letters, number}} / {{letterLimit, number}}",
+    "ai": "Bugünkü yapay zekâ kullanımı",
     "aiFree": "Ücretsiz modda ücretli istek yapılmaz",
     "topMatches": "En uygun ilanlar",
     "topMatchesEmpty": "Şu an önerilen açık bir ilan yok.",
@@ -147,7 +151,7 @@
     "perDay": "Günlük bulunan ilanlar",
     "perDayEmpty": "Bulunma zamanı bundan sonra kaydedilecek. Grafik ilk tam günle başlar.",
     "listings": "İlan",
-    "breakdown": "Duruma göre başvurular",
+    "breakdown": "Duruma göre ilanlar",
     "breakdownEmpty": "Sana henüz bir ilan önerilmedi.",
     "activity": "Son hareketler",
     "activityEmpty": "Öneriler, mektuplar ve yanıtlar burada görünecek.",
@@ -161,7 +165,28 @@
     "scheduleValue": "Program çalışırken her gün {{time}}",
     "assessments": "Değerlendirme",
     "assessedByAi": "En iyi ilanları yapay zekâ okuyor",
-    "assessedByRules": "Bütün ilanları ücretsiz kurallar okuyor"
+    "assessedByRules": "Bütün ilanları ücretsiz kurallar okuyor",
+    "nothingWaits": "Yanıtını bekleyen bir şey yok.",
+    "aiUsed": "{{used, number}} / {{limit, number}}"
+  },
+  "attention": {
+    "title": "Seni bekleyenler",
+    "hint": "Yanıtı Telegram'da verirsin. Her bölüm buradaki listesini açar.",
+    "unconfirmed_one": "{{count, number}} belirsiz gönderim",
+    "unconfirmed_other": "{{count, number}} belirsiz gönderim",
+    "unconfirmedHint": "Önce Gmail'de Gönderilenler'e bak",
+    "failed_one": "{{count, number}} gönderilemeyen mail",
+    "failed_other": "{{count, number}} gönderilemeyen mail",
+    "failedHint": "Nedenini görmek için aç",
+    "draft_one": "{{count, number}} onay bekleyen mektup",
+    "draft_other": "{{count, number}} onay bekleyen mektup",
+    "draftHint": "Gönder ya da vazgeç",
+    "offered_one": "{{count, number}} karar bekleyen öneri",
+    "offered_other": "{{count, number}} karar bekleyen öneri",
+    "offeredHint": "Başvur ya da geç",
+    "replies_one": "{{count, number}} okunacak cevap",
+    "replies_other": "{{count, number}} okunacak cevap",
+    "repliesHint": "Gmail'de oku, sonra ne dediğini işaretle"
   },
   "activity": {
     "search": "Arama bitti: {{found, number}} bulundu, {{offered, number}} önerildi",
@@ -172,7 +197,41 @@
     "cancelled": "Mektuptan vazgeçildi",
     "failed": "Mail gönderilemedi",
     "sent": "Başvuru gönderildi",
-    "manual": "Siteden başvuruldu olarak işaretlendi"
+    "manual": "Siteden başvuruldu olarak işaretlendi",
+    "sending": "Gönderim başladı",
+    "tested": "Deneme modunda dosyaya kaydedildi, gönderilmedi",
+    "unconfirmed": "Gönderim doğrulanamadı",
+    "answered": "Cevap geldi",
+    "interview": "Görüşme kaydettin",
+    "job_offer": "İş teklifi kaydettin",
+    "rejection": "Ret kaydettin",
+    "waiting": "Yeniden cevap bekleniyor olarak işaretledin"
+  },
+  "detail": {
+    "login": "Gmail girişi reddetti",
+    "recipient": "Gmail alıcının adresini reddetti",
+    "refused": "Gmail maili reddetti",
+    "connection": "Gmail'e ulaşılamadı",
+    "file": "Bu bilgisayardaki bir dosya okunamadı veya kaydedilemedi",
+    "not_in_sent": "Gmail'de Gönderilenler'de bulamadın",
+    "in_sent": "Gmail'de Gönderilenler'de buldun",
+    "received": "Başvurunun ulaştığını doğruluyor gibi",
+    "interview": "Görüşme ya da test daveti gibi",
+    "job_offer": "İş teklifi gibi",
+    "rejection": "Ret gibi",
+    "unclear": "Kurallar ne dediğini anlayamadı",
+    "undelivered": "Bir posta sunucusu ulaşmadığını ya da henüz ulaşmadığını yazdı"
+  },
+  "nextStep": {
+    "login": ".env dosyandaki GMAIL_ADDRESS ve GMAIL_APP_PASSWORD değerlerini kontrol edip programı yeniden başlat. Sonra Telegram'da yeniden Gönder'e bas.",
+    "recipient": "Asıl ilandaki adrese bak ya da oradan kendin başvur.",
+    "refused": "Gmail gönderimi sınırlamış olabilir, bir süre bekle. Sonra Telegram'da yeniden Gönder'e bas.",
+    "connection": "İnternet bağlantını kontrol et, sonra Telegram'da yeniden Gönder'e bas.",
+    "file": "CV dosyanın yerinde olduğunu kontrol et, sonra Telegram'da yeniden Gönder'e bas.",
+    "not_in_sent": "Telegram'daki en yeni önizlemede Gönder'e bas.",
+    "unknown": "Telegram'da yeniden Gönder'e bas. Yeni bir hata, nedeniyle birlikte kaydedilir.",
+    "sending": "Biraz bekle. Gmail'in yanıtı burada ve Telegram'da görünür.",
+    "unconfirmed": "Gmail'de Gönderilenler'e bak. Sonra Telegram'daki soruyu yanıtla: orada mı, değil mi."
   },
   "fallback": {
     "title": "Yapay zekânın yerine kurallar çalışıyor",
@@ -182,6 +241,16 @@
     "letters_month": "Bu ayki mektup hakkı bitti. Gelecek aya kadar hazır şablon kullanılır.",
     "problem": "Son yapay zekâ isteği başarısız oldu: {{problem}}",
     "off": "Hiçbir sınır dolmadı ve son istek başarılıydı."
+  },
+  "aiProblem": {
+    "sign_in": "giriş ya da API anahtarı bulunamadı",
+    "key": "Claude API anahtarını reddetti",
+    "permission": "API anahtarı bu modeli kullanamıyor",
+    "credit": "kredi kalmadı ya da ödeme başarısız oldu",
+    "model": ".env dosyandaki model adı yok",
+    "busy": "kısa sürede çok fazla istek, daha sonra yeniden dene",
+    "connection": "Claude'a ulaşılamadı",
+    "other": "nedenini “internship-agent usage” gösterir"
   },
   "discover": {
     "count_one": "{{count, number}} staj",
@@ -194,9 +263,9 @@
     "onSite": "Ofiste",
     "minScore": "Uygunluk",
     "minScoreValue": "En az {{score, number}}",
-    "openMatches": "Açık eşleşmeler",
-    "openMatchesHint": "Önerilen, hâlâ yayında olan, yanıtlanmamış ve gönderilmekte olmayan ilanlar.",
-    "removeOpenMatches": "Açık eşleşmeler: bu filtreyi kaldır",
+    "openMatches": "Başvuruya açık",
+    "openMatchesHint": "Önerilen ve hâlâ yayında olan ilanlar. Başvurmadın, geçmedin ve yolda bir mail yok.",
+    "removeOpenMatches": "Başvuruya açık: bu filtreyi kaldır",
     "sort": {
       "score": "En uygun",
       "found": "En yeni bulunan",
@@ -232,7 +301,7 @@
     "commuteExact": "{{minutes, number}} dk, sınırın {{limit, number}}",
     "commuteOnly": "{{minutes, number}} dk",
     "commuteCentre": "Şehir merkezine yaklaşık {{minutes, number}} dk. Ofis adresi yazmıyor.",
-    "commuteCentreShort": "Merkeze ~{{minutes, number}} dk",
+    "commuteCentreShort": "Merkeze yaklaşık {{minutes, number}} dk",
     "commuteUnknown": "Hesaplanamadı",
     "commuteRemote": "Yok, iş uzaktan",
     "languages": "Diller",
@@ -240,10 +309,10 @@
     "languageMet": "{{language}} {{level}}, sende {{yours}}",
     "languageMissing": "{{language}} {{level}}, profilinde yok",
     "notAssessed": "Program bu ilanı henüz değerlendirmedi.",
-    "for": "Artılar",
-    "against": "Eksiler",
+    "for": "Neden uyuyor",
+    "against": "Neler uymuyor",
     "none": "Kayıt yok",
-    "reasonsNote": "Arama sırasında, Telegram mesajlarının dilinde yazıldı.",
+    "reasonsNote": "Puan ve nedenler arama sırasında, o günkü profiline göre ve Telegram mesajlarının dilinde yazıldı.",
     "facts": "Bilgiler",
     "place": "Yer",
     "office": "Ofis",
@@ -265,15 +334,26 @@
     "description": "Açıklama",
     "noDescription": "Kaynak açıklama vermemiş.",
     "noLink": "Bu ilanın güvenli bir bağlantısı yok.",
-    "telegramNote": "Yanıtını Telegram'da ver. InternOS yalnızca okur, bir şey gönderemez."
+    "telegramNote": "Yanıtını Telegram'da ver. InternOS yalnızca okur, bir şey gönderemez.",
+    "weekFreeTrip": "{{needed, number}} saat gerekli. Yol düşünce {{total, number}} boş saatinden {{free, number}} saat kalıyor.",
+    "weekUnknownTrip": "Saat yazmıyor. Yol düşünce {{total, number}} boş saatinden {{free, number}} saat kalıyor.",
+    "profileChanged": "Güncel değil: profilin o günden sonra değişti. İlan açık kaldıkça sonraki arama yeniden karar verir.",
+    "lastAttempt": "Son deneme",
+    "reason": "Neden",
+    "retry": "Yeniden denemek",
+    "retrySafe": "Güvenli, çünkü mail gitmedi",
+    "retryUnsafe": "Henüz güvenli değil, çünkü mail gitmiş olabilir",
+    "nextStep": "Ne yapmalı",
+    "historyPartial": "Daha önceki adımlar eksik, çünkü o zaman kaydedilmiyordu.",
+    "trackNote": "Sonucu Telegram'da /basvurular ile kaydet. InternOS yalnızca okur, hiçbir şeyi değiştiremez."
   },
   "channel": {
     "email": "E-posta",
     "form": "Sitedeki form"
   },
   "applications": {
-    "count_one": "{{count, number}} başvuru",
-    "count_other": "{{count, number}} başvuru",
+    "count_one": "Takip edilen {{count, number}} ilan",
+    "count_other": "Takip edilen {{count, number}} ilan",
     "search": "Başlık veya şirket ara",
     "state": "Durum",
     "sort": {
@@ -284,11 +364,20 @@
     "position": "Pozisyon",
     "channel": "Kanal",
     "changed": "Son değişiklik",
-    "note": "Mektuplar, alıcılar ve Gönder düğmesi Telegram'da kalır.",
+    "note": "Sana önerilen her ilan burada takip edilir. Başvurusu yapılanlar “Başvuruldu”, “Görüşme”, “İş teklifi” ve “Ret” durumundakilerdir. Mektuplar, alıcılar ve Gönder düğmesi Telegram'da kalır.",
     "empty": "Henüz başvuru yok",
     "emptyHint": "Program sana bir ilan önerince burada görünür.",
     "noMatch": "Bu filtrelere uyan başvuru yok",
-    "noMatchHint": "Başka bir durum seç ya da aramayı temizle."
+    "noMatchHint": "Başka bir durum seç ya da aramayı temizle.",
+    "submitted_one": "Yapılan {{count, number}} başvuru",
+    "submitted_other": "Yapılan {{count, number}} başvuru",
+    "openReply": "Okunacak cevap",
+    "group": {
+      "submitted": "Yapılan başvurular",
+      "submittedRemove": "Yapılan başvurular: bu filtreyi kaldır",
+      "open_reply": "Okunacak cevabı olanlar",
+      "open_replyRemove": "Okunacak cevabı olanlar: bu filtreyi kaldır"
+    }
   },
   "usage": {
     "mode": "Mod",
@@ -316,13 +405,14 @@
     "totals": "Toplamlar",
     "input": "Girdi tokenı",
     "output": "Çıktı tokenı",
-    "cacheHits": "Hafızadan yanıtlanan",
-    "cacheHint": "İstek gerektirmeyen kayıtlı yanıtlar",
+    "cacheHits": "Yeniden kullanılan yanıtlar",
+    "cacheHint": "Yapay zekâ bunu daha önce okuduğu için istek gerekmedi",
     "failed": "Başarısız istekler",
     "cost": "Tahmini maliyet",
+    "incomplete": "Eksik",
     "costNone": "Fiyat yok",
-    "costPartial_one": "Fiyatı bilinmeyen {{count, number}} istek dahil değil",
-    "costPartial_other": "Fiyatı bilinmeyen {{count, number}} istek dahil değil",
+    "costPartial_one": "fiyatı bilinmeyen {{count, number}} istek dahil değil",
+    "costPartial_other": "fiyatı bilinmeyen {{count, number}} istek dahil değil",
     "costNote": ".env dosyandaki fiyatlardan çıkan bir tahmin, fatura değil. Gerçek ödemeyi sağlayıcının kendi paneli gösterir.",
     "costSetup": "Tahmin görmek için .env dosyana AI_PRICES ekle. InternOS fiyatları kendiliğinden bilmez.",
     "fallback": "Yedek mod",
@@ -349,20 +439,21 @@
     "weekTotal": "İşe {{hours, number}} saat boş",
     "weekHint": "{{start}} ile {{end}} arasındaki en uzun boşluk. Bir gün en az {{shortest, number}} saatle, en çok {{longest, number}} saat sayılır.",
     "freeHours": "{{hours, number}} saat boş",
-    "tooShort": "Çok kısa",
+    "tooShort": "çok kısa, sayılmaz",
     "busy": "Dolu",
-    "maxCommute": "En uzun yol",
+    "maxCommute": "En uzun yol süresi",
     "remote": "Uzaktan çalışma",
     "yes": "Evet",
     "no": "Hayır",
     "search": "Arama tercihleri",
-    "minScore": "Önerilen en düşük puan",
+    "minScore": "En düşük uygunluk puanı",
     "maxOffers": "Günlük öneri",
     "cv": "CV",
-    "cvYes": "Eklenmeye hazır",
-    "cvNo": "Dosya bulunamadı",
+    "cvYes": "CV dosyası bulundu",
+    "cvNo": "CV dosyası bulunamadı",
     "cvHint": "InternOS yalnızca dosyanın var olduğuna bakar, içini açmaz.",
-    "nothing": "Eklenmemiş"
+    "nothing": "Eklenmemiş",
+    "countedHours": "{{hours, number}} saat sayılır"
   },
   "settings": {
     "appearance": "Görünüm",
@@ -380,19 +471,21 @@
     "limitValue": "Günde {{day, number}}, ayda {{month, number}}",
     "timezone": "Bütçe saat dilimi",
     "integrations": "Bağlantılar",
-    "integrationsHint": "Bilgilerin girilip girilmediğini gösterir, çalıştığını değil. Bağlantıları “internship-agent check” dener.",
+    "integrationsHint": ".env dosyandan ve programın kendi kayıtlarından. InternOS bağlantıları kendisi denemez, bunu “internship-agent check” yapar.",
     "integration": {
       "claude": "Claude API",
       "telegram": "Telegram botu",
       "gmail": "Gmail",
       "job_alerts": "İlan bildirim mailleri",
-      "adzuna": "Adzuna"
+      "adzuna": "Adzuna",
+      "replies": "Gmail'deki cevaplar"
     },
     "state": {
-      "configured": "Ayarlı",
+      "configured": "Girilmiş, denenmemiş",
       "incomplete": "Eksik",
       "unverified": ".env içinde anahtar yok",
-      "off": "Kapalı"
+      "off": "Kapalı",
+      "not_configured": "Ayarlanmamış"
     },
     "about": "Hakkında",
     "version": "Sürüm",
@@ -401,11 +494,25 @@
     "dataDemo": "Kurgusal, demoyu kapatınca silinir",
     "access": "Erişim",
     "accessValue": "Yalnızca okuma, bu bilgisayardan",
-    "apiDocs": "API belgeleri"
+    "apiDocs": "API belgeleri",
+    "use": {
+      "worked": "{{when}} çalıştı",
+      "failed": "{{when}} başarısız oldu"
+    }
   },
   "notFound": {
     "title": "Sayfa bulunamadı",
     "hint": "Bu adreste bir şey yok.",
     "back": "Genel bakışa git"
+  },
+  "reply": {
+    "received": "Şirket cevap verdi. Başvurunun ulaştığını doğruluyor gibi görünüyor.",
+    "interview": "Şirket cevap verdi. Görüşme ya da test daveti gibi görünüyor.",
+    "job_offer": "Şirket cevap verdi. İş teklifi gibi görünüyor.",
+    "rejection": "Şirket cevap verdi. Ret gibi görünüyor.",
+    "unclear": "Şirket cevap verdi. Kurallar ne dediğini anlayamadı.",
+    "hint": "Bu tahmini bilgisayarındaki kurallar yaptı. Maili Gmail'de oku, sonra Telegram'da doğru olanı seç.",
+    "undelivered": "Bir posta sunucusu mailinin ulaşmadığını ya da henüz ulaşmadığını yazdı.",
+    "undeliveredHint": "Nedenini Gmail'de oku. Adres yanlışsa asıl ilandan kendin başvur."
   }
 }

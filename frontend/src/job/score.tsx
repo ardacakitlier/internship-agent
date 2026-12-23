@@ -12,15 +12,8 @@ const FILL: Record<Match["level"], string> = {
 };
 
 export function ScoreMeter({ match, className }: { match: Match; className?: string }) {
-  const { t } = useTranslation();
   return (
-    <Meter
-      label={`${t("match.label")}: ${t(`match.${match.level}`)}`}
-      value={match.score}
-      max={100}
-      className={className}
-      fillClassName={FILL[match.level]}
-    />
+    <Meter value={match.score} max={100} className={className} fillClassName={FILL[match.level]} />
   );
 }
 

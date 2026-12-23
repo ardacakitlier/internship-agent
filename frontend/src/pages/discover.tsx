@@ -200,8 +200,8 @@ function JobTable({ jobs }: { jobs: JobSummary[] }) {
               <JobLink id={job.id} title={job.title} isRow />
               <span className="block text-muted">{job.company || t("common.noCompany")}</span>
             </td>
-            <td className={cn(cell, "min-w-40 text-muted")}>{job.location || <Unknown />}</td>
-            <td className={cn(cell, "whitespace-nowrap")}>
+            <td className={cn(cell, "text-muted xl:min-w-40")}>{job.location || <Unknown />}</td>
+            <td className={cn(cell, "xl:whitespace-nowrap")}>
               <CommuteText job={job} />
             </td>
             <td className={cn(cell, "hidden text-right whitespace-nowrap xl:table-cell")}>

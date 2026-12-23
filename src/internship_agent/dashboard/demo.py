@@ -21,7 +21,7 @@ from ..models import Assessment, Job, LanguageNeed, Letter
 from ..profile import Profile
 from ..scoring import decide
 from ..settings import Settings, demo_settings
-from ..store import Store, Tokens
+from ..store import REPLIES_READ_AT, Store, Tokens
 from ..text import normalize
 from ..transit import RoughCommute
 from .demo_data import DEMO_PROFILE, LISTINGS, PLACES, ROLES, Listing
@@ -55,6 +55,7 @@ def build_demo(home: Path, now: datetime) -> Settings:
         ADZUNA_APP_ID="demo",
         ADZUNA_APP_KEY="demo",
         READ_JOB_ALERTS="true",
+        READ_REPLIES="true",
         RUN_AT=f"{search_hour:02d}:00",
         AI_BUDGET_TIMEZONE=_TIMEZONE.key,
     )
@@ -94,6 +95,7 @@ class _DemoStore(Store):
                 offered += self._play(listing)
             self._add_finished_search(days_ago, by_day[days_ago], offered)
             self._use_ai(days_ago)
+        self.set_meta(REPLIES_READ_AT, self._at(0, 12).astimezone(UTC).isoformat())
 
     def save_as(self, path: Path) -> None:
         file = Store(path)  # creates the file with the same tables
@@ -123,7 +125,22 @@ class _DemoStore(Store):
             if kind in steps:
                 self._db.execute("UPDATE drafts SET updated_at = ? WHERE job_id = ?", (at, job_id))
         self._db.commit()
+        self._answer(job_id, listing)
         return listing.outcome not in {"new", "rejected"}
+
+    def _answer(self, job_id: int, listing: Listing) -> None:
+        for kind, days in listing.answers:
+            at = self._at(listing.days_ago - days, self._random.uniform(30, 400))
+            is_open = not listing.is_judged and (kind, days) == listing.answers[-1]
+            self.add_reply(f"demo {job_id} {days}", kind, at, job_id, 1 if is_open else None)
+            if is_open or kind in {"received", "unclear", "undelivered"}:
+                continue
+            self.set_stage(job_id, kind, 1)
+            self._db.execute(
+                "UPDATE events SET at = ? WHERE id = (SELECT MAX(id) FROM events)",
+                (_stored(at + timedelta(minutes=self._random.uniform(5, 90))),),
+            )
+            self._db.commit()
 
     def _apply_outcome(self, job_id: int, listing: Listing) -> dict[str, float]:
         """Returns the later steps, each with its delay in minutes."""
@@ -144,16 +161,21 @@ class _DemoStore(Store):
         self.save_draft(job_id, recipient, letter, "demo")
         self.link_draft_message(job_id, job_id)
         steps = {"drafted": reaction}
-        if outcome in {"sending", "failed", "sent"}:
+        answer = reaction + self._random.uniform(4, 40)
+        if outcome in {"unconfirmed", "failed", "sent"}:
             self.claim_draft(job_id, job_id, "demo")
+            steps["sending"] = answer
+            answer += 0.5
         if outcome == "sent" or outcome == "manual":
             self.mark_applied(job_id, outcome)
+        elif outcome == "unconfirmed":
+            self.set_draft_status(job_id, "unconfirmed")
         elif outcome == "failed":
-            self.set_draft_status(job_id, "failed")
+            self.set_draft_status(job_id, "failed", "connection")
         elif outcome == "cancelled":
             self.cancel_draft(job_id, job_id)
-        if outcome in {"sent", "manual", "failed", "cancelled"}:
-            steps[outcome] = reaction + self._random.uniform(4, 40)
+        if outcome != "draft":
+            steps[outcome] = answer
         return steps
 
     def _job(self, listing: Listing) -> Job:

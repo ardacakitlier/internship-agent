@@ -15,7 +15,7 @@ function DemoBadge() {
     <Tooltip label={t("app.demoHint")} side="bottom">
       <button
         type="button"
-        className="flex h-6 shrink-0 cursor-help items-center gap-1.5 rounded-md border border-accent/40 bg-accent/10 px-2 text-xs font-medium text-accent-text"
+        className="flex h-6 shrink-0 cursor-help items-center pointer-coarse:h-10 gap-1.5 rounded-md border border-accent/40 bg-accent/10 px-2 text-xs font-medium text-accent-text"
       >
         <FlaskConical className="size-3.5" aria-hidden />
         {t("app.demo")}
@@ -120,7 +120,7 @@ export function Header(props: Props) {
           type="button"
           onClick={props.onOpenSearch}
           aria-keyshortcuts="Control+K"
-          className="flex h-8 items-center gap-2 rounded-md text-sm text-muted transition-colors duration-150 hover:bg-hover hover:text-foreground max-sm:w-8 max-sm:justify-center sm:w-56 sm:border sm:bg-card sm:px-2.5"
+          className="flex h-8 pointer-coarse:h-10 items-center gap-2 rounded-md text-sm text-muted transition-colors duration-150 hover:bg-hover hover:text-foreground max-sm:w-8 max-sm:pointer-coarse:w-10 max-sm:justify-center sm:w-56 sm:border sm:bg-card sm:px-2.5"
         >
           <Search className="size-4 shrink-0 sm:size-3.5" aria-hidden />
           <span className="truncate max-sm:sr-only">{t("header.search")}</span>

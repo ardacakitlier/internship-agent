@@ -98,6 +98,7 @@ def test_demo_runs_offline(tmp_path: Path) -> None:
     assert done.returncode == 0, done.stderr
     assert "To: jobs@example.com" in done.stdout
     assert "NOT sent" in done.stdout
+    assert "invitation to an interview" in done.stdout
     assert "Senior Python Developer" not in done.stdout
 
 

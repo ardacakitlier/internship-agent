@@ -26,7 +26,7 @@ export function Select({ label, value, options, onChange, isActive = false, clas
       <Radix.Trigger
         aria-label={`${label}: ${options.find((one) => one.value === value)?.label ?? ""}`}
         className={cn(
-          "flex h-8 min-w-0 items-center gap-2 rounded-md border bg-card px-2.5 text-sm transition-colors duration-150 hover:border-border-strong hover:bg-hover",
+          "flex h-8 pointer-coarse:h-10 min-w-0 items-center gap-2 rounded-md border bg-card px-2.5 text-sm transition-colors duration-150 hover:border-border-strong hover:bg-hover",
           isActive && "border-accent hover:border-accent",
           className,
         )}
@@ -51,7 +51,7 @@ export function Select({ label, value, options, onChange, isActive = false, clas
               <Radix.Item
                 key={option.value}
                 value={option.value}
-                className="flex h-8 cursor-pointer items-center gap-2 rounded-md px-2 text-sm outline-none select-none data-highlighted:bg-hover"
+                className="flex h-8 pointer-coarse:h-10 cursor-pointer items-center gap-2 rounded-md px-2 text-sm outline-none select-none data-highlighted:bg-hover"
               >
                 <span className="flex size-3.5 shrink-0">
                   <Radix.ItemIndicator>

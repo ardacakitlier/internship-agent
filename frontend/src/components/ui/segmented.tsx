@@ -44,8 +44,8 @@ export function Segmented<T extends string>(props: Props<T>) {
           aria-label={choice.label}
           title={choice.icon ? choice.label : undefined}
           className={cn(
-            "flex h-6.5 min-w-7 items-center justify-center gap-1.5 rounded-sm px-2 text-xs font-medium whitespace-nowrap text-muted transition-colors duration-150 hover:text-foreground data-[state=on]:bg-selected data-[state=on]:text-foreground [&_svg]:size-3.5",
-            !isVertical && "flex-1",
+            "flex h-6.5 pointer-coarse:h-9 min-w-7 items-center justify-center gap-1.5 rounded-sm px-2 text-xs font-medium whitespace-nowrap text-muted transition-colors duration-150 hover:text-foreground data-[state=on]:bg-selected data-[state=on]:text-foreground [&_svg]:size-3.5",
+            !isVertical && "flex-auto",
           )}
         >
           {choice.icon ?? choice.label}

@@ -183,13 +183,16 @@ def _router(settings: Settings, is_demo: bool, now: Callable[[], datetime]) -> A
         data: Data,
         q: Search = "",
         state: Annotated[list[schemas.ApplicationState], Query()] = [],  # noqa: B006
+        group: schemas.ApplicationGroup | None = None,
         sort: ApplicationSort = "changed",
         order: Order = "desc",
         page: PageNumber = 1,
         page_size: PageSize = 25,
     ) -> schemas.ApplicationPage:
         """Listings that were offered to the student, and how far each one got."""
-        rows, total = data.store.find_applications(Page(page, page_size), q, state, sort, order)
+        rows, total = data.store.find_applications(
+            Page(page, page_size), q, state, sort, order, group
+        )
         describe = views.Jobs(data.profile_or_none())
         return schemas.ApplicationPage(
             items=[describe.application(row) for row in rows],
@@ -211,9 +214,9 @@ def _router(settings: Settings, is_demo: bool, now: Callable[[], datetime]) -> A
         return views.profile_view(data.profile(), settings)
 
     @router.get("/settings", tags=["settings"])
-    def read_settings() -> schemas.SettingsView:
+    def read_settings(data: Data) -> schemas.SettingsView:
         """What is switched on. Never a key, password, token or address."""
-        return views.settings_view(settings, __version__, is_demo)
+        return views.settings_view(data.store, settings, __version__, is_demo)
 
     return router
 

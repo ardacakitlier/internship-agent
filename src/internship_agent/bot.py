@@ -3,19 +3,37 @@
 import html
 from collections.abc import Callable
 from email.message import EmailMessage
+from email.utils import make_msgid
 from pathlib import Path
 
 from .assistant import Assistant, RuleAssistant
 from .errors import AssistantError, explain
-from .mailer import Mailer, MailError, body_of, build_message, content_hash, sign
-from .models import Letter
+from .mailer import (
+    DeliveryUnknown,
+    Mailer,
+    MailError,
+    body_of,
+    build_message,
+    content_hash,
+    sign,
+)
+from .models import Letter, ReplyKind, Stage
 from .profile import Profile
+from .replies import is_news
 from .store import Store, StoredJob
 from .telegram import LONGEST_MESSAGE, Button, Chat, Event
 from .text import find_application_email
 from .texts import Texts
 
 _POLISH_LETTER_LEVEL = 4  # B2: below that, a Polish letter would promise too much
+_MOST_CHOICES = 20
+# What each button records. None: the company has not decided yet.
+_STAGES: dict[str, Stage | None] = {
+    "interview": "interview",
+    "joboffer": "job_offer",
+    "rejection": "rejection",
+    "waiting": None,
+}
 
 
 def _esc(value: str) -> str:
@@ -99,22 +117,39 @@ class Bot:
                 1 for job in self._store.open_jobs() if job.decision and not job.decision.keep
             )
             numbers = {name: counts.get(name, 0) for name in names}
-            self._chat.send(self._text("status", undecided=undecided, **numbers))
+            stages = self._store.count_stages()
+            self._chat.send(
+                self._text(
+                    "status",
+                    undecided=undecided,
+                    interviews=stages.get("interview", 0),
+                    job_offers=stages.get("job_offer", 0),
+                    rejections=stages.get("rejection", 0),
+                    **numbers,
+                )
+            )
+        elif text in {"/basvurular", "/başvurular", "/applications"}:
+            applied = self._store.applied_jobs(_MOST_CHOICES)
+            self._choose(applied, self._text("track_list" if applied else "track_none"))
         elif text in {"/kullanim", "/kullanım", "/usage"} and self._usage:
             self._chat.send(_esc(self._usage()))
         else:
             self._chat.send(self._text("help", run_at=self._run_at))
 
     def _press(self, name: str, stored: StoredJob, message_id: int) -> None:
-        if name == "send":
+        draft = self._store.draft(stored.id)
+        may_be_out = draft is not None and draft.may_be_out
+        if name in _STAGES or name in {"track", "noted"}:
+            self._track(name, stored, message_id)
+        elif name in {"insent", "notsent"}:
+            self._settle(stored, is_sent=name == "insent", message_id=message_id)
+        elif may_be_out and name in {"send", "apply", "skip"}:
+            self._ask_if_sent(stored)
+        elif name == "send":
             self._send(stored, message_id)
         elif stored.status != "offered":
             self._chat.send(self._text("already_handled"))
         elif name == "apply":
-            draft = self._store.draft(stored.id)
-            if draft and draft.status == "sending":
-                self._chat.send(self._text("send_unclear"))
-                return
             self._prepare(stored)
         elif name == "skip":
             self._skip(stored, message_id)
@@ -244,23 +279,34 @@ class Bot:
         except MailError as error:
             self._chat.send(self._text("send_failed", error=_esc(str(error))))
             return
-        claim = self._store.claim_draft(stored.id, message_id, content_hash(message))
+        # An answer names this id. The library would take the name of this computer into it.
+        message["Message-ID"] = make_msgid(domain=self._profile.email.rpartition("@")[2])
+        claim = self._store.claim_draft(
+            stored.id, message_id, content_hash(message), message["Message-ID"]
+        )
         if claim == "changed":
             self._chat.remove_buttons(message_id)
             self._chat.send(self._text("content_changed"))
             self._show(stored, draft.recipient, draft.letter)
         elif claim == "claimed":
             self._deliver(stored, message, message_id)
+        elif claim == "unclear":
+            self._ask_if_sent(stored)
         else:
-            self._chat.send(self._text("send_unclear" if claim == "unclear" else "already_handled"))
+            self._chat.send(self._text("already_handled"))
 
     def _deliver(self, stored: StoredJob, message: EmailMessage, message_id: int) -> None:
         """Only for a claimed draft."""
         try:
             saved_to = self._mailer.send(message)
         except MailError as error:
-            self._store.set_draft_status(stored.id, "failed")
+            self._store.set_draft_status(stored.id, "failed", error.problem)
             self._chat.send(self._text("send_failed", error=_esc(str(error))))
+            return
+        except DeliveryUnknown:
+            self._store.set_draft_status(stored.id, "unconfirmed")
+            self._chat.remove_buttons(message_id)
+            self._ask_if_sent(stored)
             return
         if saved_to:
             # Test mode: keep the draft, so it can still be sent for real later.
@@ -270,3 +316,100 @@ class Bot:
         self._store.mark_applied(stored.id, "sent")
         self._chat.remove_buttons(message_id)
         self._chat.send(self._text("sent", recipient=_esc(str(message["To"]))))
+
+    def report_reply(self, kind: ReplyKind, jobs: list[StoredJob]) -> int | None:
+        """Says which application was answered and what the answer looks like, not what it says.
+
+        Returns the message when it asks the student for the new stage of one application.
+        """
+        first = jobs[0]
+        company = _esc(first.job.company or first.job.source)
+        if len(jobs) > 1:
+            self._choose(jobs, self._text("reply_which", company=company))
+            return None
+        about = {"title": _esc(first.job.title), "company": company}
+        change = Button(self._text("stage_change"), f"track:{first.id}")
+        nothing = Button(self._text("nothing_new"), f"noted:{first.id}")
+        if not is_news(kind, first.stage):
+            stage = self._text(f"stage_{first.stage}")
+            self._chat.send(self._text("reply_more", **about, stage=stage), [[change]])
+            return None
+        if kind == "received":
+            self._chat.send(self._text("reply_received", **about), [[change]])
+            return None
+        if kind == "undelivered":
+            return self._chat.send(self._text("reply_undelivered", **about), [[nothing]])
+        text = self._text("reply", **about, guess=self._text(f"reply_{kind}"))
+        return self._chat.send(text, [*self._stage_buttons(first), [nothing]])
+
+    def _choose(self, jobs: list[StoredJob], question: str) -> None:
+        def label(stored: StoredJob) -> str:
+            return " · ".join(part for part in (stored.job.title, stored.job.company) if part)
+
+        self._chat.send(question, [[Button(label(job), f"track:{job.id}")] for job in jobs])
+
+    def _stage_buttons(self, stored: StoredJob) -> list[list[Button]]:
+        return [
+            [
+                Button(self._text("stage_interview"), f"interview:{stored.id}"),
+                Button(self._text("stage_job_offer"), f"joboffer:{stored.id}"),
+                Button(self._text("stage_rejection"), f"rejection:{stored.id}"),
+            ]
+        ]
+
+    def _track(self, name: str, stored: StoredJob, message_id: int) -> None:
+        """How an application went on. Only a press of the student changes that."""
+        title = _esc(stored.job.title)
+        if stored.status != "applied":
+            self._chat.send(self._text("already_handled"))
+        elif name == "track":
+            waiting = Button(self._text("stage_waiting"), f"waiting:{stored.id}")
+            text = self._text(
+                "track_one",
+                title=title,
+                company=_esc(stored.job.company or stored.job.source),
+                stage=self._text(f"stage_{stored.stage or 'waiting'}"),
+            )
+            self._chat.send(text, [*self._stage_buttons(stored), [waiting]])
+        elif name == "noted":
+            self._store.settle_replies(stored.id, message_id)
+            self._chat.remove_buttons(message_id)
+            self._chat.send(self._text("noted"))
+        else:
+            stage = _STAGES[name]
+            self._store.set_stage(stored.id, stage, message_id)
+            self._chat.remove_buttons(message_id)
+            change = Button(self._text("stage_change"), f"track:{stored.id}")
+            text = self._text(
+                "stage_saved", title=title, stage=self._text(f"stage_{stage or 'waiting'}")
+            )
+            self._chat.send(text, [[change]])
+
+    def ask_about_unconfirmed(self) -> None:
+        """At every start, until the student has answered."""
+        for stored in self._store.unconfirmed_sends():
+            self._ask_if_sent(stored)
+
+    def _ask_if_sent(self, stored: StoredJob) -> None:
+        draft = self._store.draft(stored.id)
+        recipient = (draft.recipient if draft else None) or "?"
+        buttons = [
+            Button(self._text("is_in_sent"), f"insent:{stored.id}"),
+            Button(self._text("not_in_sent"), f"notsent:{stored.id}"),
+        ]
+        text = self._text("send_unclear", title=_esc(stored.job.title), recipient=_esc(recipient))
+        self._chat.send(text, [buttons])
+
+    def _settle(self, stored: StoredJob, is_sent: bool, message_id: int) -> None:
+        """The student looked into Sent. Even if nothing is there, only a new press sends."""
+        draft = self._store.draft(stored.id)
+        self._chat.remove_buttons(message_id)
+        if draft is None or not draft.may_be_out:
+            self._chat.send(self._text("already_handled"))
+        elif is_sent:
+            self._store.mark_applied(stored.id, "sent", "in_sent")
+            self._chat.send(self._text("confirmed_sent"))
+        else:
+            self._store.set_draft_status(stored.id, "failed", "not_in_sent")
+            self._chat.send(self._text("confirmed_unsent"))
+            self._show(stored, draft.recipient, draft.letter)

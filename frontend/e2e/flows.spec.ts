@@ -3,6 +3,7 @@ import {
   expect,
   expectAccessible,
   expectNothingCutOff,
+  jobIn,
   PATHS,
   test,
   visit,
@@ -15,7 +16,7 @@ test("finds an internship, reads it, and comes back to the same list", async ({ 
   await page.getByRole("searchbox").fill("DATA");
   await expect(page).toHaveURL(/q=DATA/);
   await page.getByRole("button", { name: /^Status/ }).click();
-  await page.getByRole("menuitemcheckbox", { name: /Offered/ }).click();
+  await page.getByRole("menuitemcheckbox", { name: /Suggested/ }).click();
   await page.keyboard.press("Escape");
   await expect(page).toHaveURL(/status=offered/);
   await page.getByRole("combobox", { name: /^Sort by/ }).click();
@@ -61,9 +62,9 @@ test("clears filters and moves between pages", async ({ page }) => {
 });
 
 test("lists as many strong matches as the overview counts", async ({ page, request }) => {
-  // The demo has a strong match that is being sent, which is no longer open.
-  const sending = await request.get("/api/v1/applications?state=sending");
-  const { items } = (await sending.json()) as { items: { title: string; match: object }[] };
+  // The demo has a strong match whose email may have left, so it is no longer open.
+  const unconfirmed = await request.get("/api/v1/applications?state=unconfirmed");
+  const { items } = (await unconfirmed.json()) as { items: { title: string; match: object }[] };
   expect(items).toEqual([
     expect.objectContaining({ match: expect.objectContaining({ level: "strong" }) }),
   ]);
@@ -77,21 +78,21 @@ test("lists as many strong matches as the overview counts", async ({ page, reque
     await expect(page.getByText(`${count} internships`, { exact: true })).toBeVisible();
     await expect(page.getByRole("row", { name: /^\d+/ })).toHaveCount(count);
     await expect(page.getByRole("row", { name: items[0]?.title ?? "" })).toHaveCount(0);
-    await expect(page.getByRole("button", { name: /^Open matches/ })).toBeVisible();
+    await expect(page.getByRole("button", { name: /^Open to apply/ })).toBeVisible();
   };
   await expectTheSameListings();
   await expect(page.getByRole("combobox", { name: "Match: 80 or more" })).toBeVisible();
   await page.reload();
   await expectTheSameListings();
 
-  await page.getByRole("button", { name: /^Open matches/ }).click();
+  await page.getByRole("button", { name: /^Open to apply/ }).click();
   await expect(page).toHaveURL(/\/discover\?min_score=80$/);
   await expect(page.getByRole("row", { name: items[0]?.title ?? "" })).toBeVisible();
 });
 
 for (const [figure, unit] of [
   ["Internships found", "internships"],
-  ["Applications sent", "applications"],
+  ["Submitted applications", "submitted applications"],
 ] as const) {
   test(`"${figure}" on the overview is the length of the list behind it`, async ({ page }) => {
     await visit(page, "/");
@@ -102,11 +103,128 @@ for (const [figure, unit] of [
   });
 }
 
+test("counts what waits for the student, and opens exactly those lists", async ({ page }) => {
+  await visit(page, "/");
+  const panel = page.getByRole("region", { name: "Needs your attention" });
+  const parts = await panel.getByRole("link").allInnerTexts();
+  expect(parts).toHaveLength(5);
+  for (const part of parts) {
+    const count = /^\d+/.exec(part)?.[0] ?? "none";
+    await panel.getByRole("link", { name: part.split("\n")[0] ?? "" }).click();
+    const unit = count === "1" ? "opportunity" : "opportunities";
+    await expect(page.getByText(`${count} tracked ${unit}`, { exact: true })).toBeVisible();
+    await page.goBack();
+  }
+});
+
+test("explains an email that may have left, without a way to send it again", async ({ page }) => {
+  await visit(page, `/applications?job=${await jobIn(page, "unconfirmed")}`);
+  const panel = page.getByRole("dialog");
+  await expect(panel.getByText("Delivery unconfirmed").first()).toBeVisible();
+  await expect(panel.getByText(/^Not safe yet/)).toBeVisible();
+  await expect(panel.getByRole("button")).toHaveText([""]); // only the cross that closes it
+  const steps = await panel.getByRole("listitem").allInnerTexts();
+  const order = ["Found", "Suggested to you", "Letter prepared", "Sending started"];
+  expect(
+    steps.filter((step) => /\n.*2\d{3}/.test(step)).map((step) => step.split("\n")[0]),
+  ).toEqual([...order, "Delivery not confirmed"]);
+});
+
+test("says what an answer seems to mean, and leaves the decision to the student", async ({
+  page,
+}) => {
+  await visit(page, "/");
+  await page.getByRole("link", { name: /^1 answer to read/ }).click();
+  const row = page.getByRole("row", { name: /Answer to read/ });
+  await expect(row).toHaveCount(1);
+  await expect(row).toContainText("Applied");
+  await row.getByRole("link").click();
+  const panel = page.getByRole("dialog");
+  await expect(panel.getByText(/It seems to be an invitation to an interview/)).toBeVisible();
+  await expect(panel.getByText(/choose in Telegram what it means/)).toBeVisible();
+  await expect(panel.getByRole("button")).toHaveText([""]);
+});
+
+test("shows the way of an application to a job offer", async ({ page }) => {
+  await visit(page, `/applications?job=${await jobIn(page, "job_offer")}`);
+  const steps = await page.getByRole("dialog").getByRole("listitem").allInnerTexts();
+  expect(steps.map((step) => step.split("\n")[0]).slice(-5)).toEqual([
+    "Application sent",
+    "An answer arrived",
+    "You recorded an interview",
+    "An answer arrived",
+    "You recorded a job offer",
+  ]);
+});
+
+test("shows the same free hours on the profile and in a listing", async ({ page }) => {
+  await visit(page, "/profile");
+  const total = await page.getByText(/^\d+ h free for work$/).innerText();
+  const counted = await page.getByText(/^\d+ h counted$/).allInnerTexts();
+  const sum = counted.reduce((all, text) => all + parseInt(text), 0);
+  expect(sum).toBe(parseInt(total));
+  await visit(page, "/");
+  await page.getByRole("link", { name: "Backend Engineering Intern (Python)" }).first().click();
+  const week = page.getByRole("dialog").getByText(/h needed\. The commute leaves/);
+  await expect(week).toContainText(`of your ${sum} free hours`);
+});
+
+test("goes back to the first page when a filter changes", async ({ page }) => {
+  await visit(page, "/discover?page=2");
+  await expect(page.getByText("Page 2 of 2")).toBeVisible();
+  await page.getByRole("combobox", { name: /^Work/ }).click();
+  await page.getByRole("option", { name: "Remote" }).click();
+  await expect(page).toHaveURL(/\/discover\?work=remote$/);
+  await expect(page.getByRole("row", { name: /Remote/ }).first()).toBeVisible();
+});
+
+test("follows the theme of the computer", async ({ page }) => {
+  await page.emulateMedia({ colorScheme: "dark" });
+  await visit(page, "/settings");
+  await expect(page.locator("html")).toHaveAttribute("data-theme", "dark");
+  await page.emulateMedia({ colorScheme: "light" });
+  await expect(page.locator("html")).toHaveAttribute("data-theme", "light");
+});
+
+test.describe("on a touch screen", () => {
+  test.use({ viewport: phone, hasTouch: true, isMobile: true });
+
+  test("has controls that a finger can hit", async ({ page }) => {
+    for (const path of ["/discover", "/applications", "/settings"]) {
+      await visit(page, path);
+      const controls = page
+        .locator("main button, main input, header button")
+        .filter({ visible: true });
+      for (const control of await controls.all()) {
+        const box = await control.boundingBox();
+        expect(box?.height, `${path}: ${await control.innerText()}`).toBeGreaterThanOrEqual(36);
+      }
+    }
+  });
+
+  test("shows score, state and date of an application", async ({ page }) => {
+    await visit(page, "/applications");
+    const card = page.getByRole("listitem").filter({ hasText: "Data Engineering Intern" });
+    await expect(card).toContainText("92");
+    await expect(card).toContainText("Delivery unconfirmed");
+    await expect(card).toContainText(/[2-4] days ago/);
+  });
+
+  test("names every class of the week in full", async ({ page }) => {
+    await visit(page, "/profile");
+    const name = page.getByText("project, 14:00–16:00");
+    await expect(name).toBeVisible();
+    expect(await name.evaluate((one) => one.scrollWidth <= one.clientWidth)).toBe(true);
+  });
+});
+
 test("filters applications by state", async ({ page }) => {
   await visit(page, "/applications");
-  await page.getByRole("button", { name: /^Applied/ }).click();
-  await expect(page.getByText("9 applications")).toBeVisible();
-  await expect(page.getByRole("row", { name: /Applied/ })).toHaveCount(9);
+  await page.getByRole("button", { name: /^Interview/ }).click();
+  await expect(page.getByText(/^\d tracked opportunit/)).toBeVisible();
+  const rows = page.getByRole("row", { name: /Interview/ });
+  expect(await rows.count()).toBeGreaterThan(0);
+  await expect(page.getByRole("row")).toHaveCount((await rows.count()) + 1);
 });
 
 test("remembers theme and language, without a flash of the wrong theme", async ({

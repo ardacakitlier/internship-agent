@@ -1,5 +1,7 @@
 """The student's own details, kept in private/profile.yaml and never committed."""
 
+import hashlib
+import json
 import re
 from datetime import time
 from pathlib import Path
@@ -110,6 +112,18 @@ class Profile(StrictModel):
 
     def speaks(self, code: str, level: Cefr) -> bool:
         return self.language_level(code) > CEFR_ORDER.index(level)
+
+    def judging_key(self) -> str:
+        """Another key when the profile changed in a way that can change the view of a listing."""
+        parts = self.model_dump(
+            mode="json",
+            include={
+                "education", "about", "skills", "interests", "projects", "languages", "home",
+                "max_commute_minutes", "weekly_busy", "work_start", "work_end", "min_score",
+            },
+            exclude={"weekly_busy": {"__all__": {"__all__": {"label"}}}},
+        )  # fmt: skip
+        return hashlib.sha256(json.dumps(parts, sort_keys=True).encode()).hexdigest()[:16]
 
     def for_assistant(self) -> str:
         """What the AI model may see: no surname, contact details, home or timetable."""

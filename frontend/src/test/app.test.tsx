@@ -1,8 +1,19 @@
 import { screen, waitFor, within } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
+import type { ApplicationDetail } from "@/api/client";
 import { PAGES } from "@/layout/navigation";
+import { language } from "@/lib/preferences";
 import { openApp } from "./app";
-import { emptyOverview, jobDetail, jobPage, job, overview, settings, usage } from "./data";
+import {
+  applications,
+  emptyOverview,
+  jobDetail,
+  jobPage,
+  job,
+  overview,
+  settings,
+  usage,
+} from "./data";
 import { setScreen } from "./screen";
 
 /** The page without the navigation around it. */
@@ -82,17 +93,52 @@ describe("overview", () => {
     openApp("/");
     expect(await screen.findByText("1,234")).toBeInTheDocument();
     expect(screen.getByText("24 in the last 7 days")).toBeInTheDocument();
-    expect(screen.getByText("2 internships wait for your answer in Telegram.")).toBeInTheDocument();
-    expect(screen.getByText("of 10, and 1 of 3 letters")).toBeInTheDocument();
+    expect(screen.queryByText("Nothing waits for your answer.")).not.toBeInTheDocument();
+    const usage = screen.getByRole("link", { name: /^AI usage today/ });
+    expect(usage).toHaveTextContent("Readings 6 / 10");
+    expect(usage).toHaveTextContent("Letters 1 / 3");
     expect(screen.getByText("Every day at 08:30, while the agent runs")).toBeInTheDocument();
     expect(screen.getByText("1 source could not be read completely")).toBeInTheDocument();
     expect(screen.getByText("Application sent")).toBeInTheDocument();
+  });
+
+  it("says exactly what waits for the student, and where to find it", async () => {
+    const attention = { offered: 7, draft: 1, failed: 0, unconfirmed: 1, replies: 2 };
+    const app = openApp("/", { overview: { ...overview, attention } });
+    const panel = within(await screen.findByRole("region", { name: "Needs your attention" }));
+    const links = panel.getAllByRole("link");
+    expect(links.map((link) => link.textContent)).toEqual([
+      "1 unconfirmed deliveryLook in Sent in Gmail first",
+      "2 answers to readRead it in Gmail, then say what it means",
+      "1 letter to approveSend it or cancel it",
+      "7 suggestions to decide onApply or skip",
+    ]);
+    await app.user.click(links[0] as HTMLElement);
+    await screen.findByRole("table");
+    expect(app.lastQuery("applications")?.getAll("state")).toEqual(["unconfirmed"]);
+  });
+
+  it("opens the applications with an answer to read, and can leave that list", async () => {
+    const page = {
+      ...applications,
+      items: [{ ...applications.items[0], open_reply: "interview" }],
+    };
+    const app = openApp("/", { applications: page });
+    await app.user.click(await screen.findByRole("link", { name: /^1 answer to read/ }));
+    const row = await screen.findByRole("row", { name: /Python Intern/ });
+    expect(within(row).getByText("Answer to read")).toBeInTheDocument();
+    expect(app.lastQuery("applications")?.get("group")).toBe("open_reply");
+    await app.user.click(screen.getByRole("button", { name: /^With an answer to read/ }));
+    await waitFor(() => {
+      expect(app.lastQuery("applications")?.has("group")).toBe(false);
+    });
   });
 
   it("invites to start when there is nothing yet, without made-up numbers", async () => {
     openApp("/", { overview: emptyOverview });
     expect(await screen.findByText("No internships yet")).toBeInTheDocument();
     expect(screen.getByText("Nothing waits for your answer.")).toBeInTheDocument();
+    expect(screen.queryByText("Needs your attention")).not.toBeInTheDocument();
     expect(screen.getByText("Weekly numbers start after 7 recorded days")).toBeInTheDocument();
     expect(screen.getByText("None recorded yet")).toBeInTheDocument();
     expect(screen.getByText("Free mode makes no paid requests")).toBeInTheDocument();
@@ -119,6 +165,7 @@ describe("discover", () => {
   it("lists what is known and names what is not", async () => {
     openApp("/discover");
     const known = await screen.findByRole("row", { name: /Python Intern/ });
+    expect(known).toHaveAccessibleName(/^87 Python Intern/); // once, and not "87 87"
     expect(within(known).getByText("87")).toBeInTheDocument();
     expect(within(known).getByText("Draft")).toBeInTheDocument();
     const unknown = screen.getByRole("row", { name: /Mystery Trainee/ });
@@ -170,12 +217,12 @@ describe("discover", () => {
       expect(app.lastQuery("jobs")?.get("q")).toBe("data");
     });
     expect(app.lastQuery("jobs")?.get("open_match")).toBe("true");
-    await app.user.click(screen.getByRole("button", { name: /^Open matches/ }));
+    await app.user.click(screen.getByRole("button", { name: /^Open to apply/ }));
     await waitFor(() => {
       expect(app.lastQuery("jobs")?.has("open_match")).toBe(false);
     });
     expect(app.address()).toBe("/discover?min_score=80&work=remote&q=data");
-    expect(screen.queryByRole("button", { name: /^Open matches/ })).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /^Open to apply/ })).not.toBeInTheDocument();
   });
 
   it("opens all top matches from the overview", async () => {
@@ -212,11 +259,11 @@ describe("discover", () => {
     await screen.findByRole("table");
     screen.getByRole("button", { name: /^Status/ }).focus();
     await app.user.keyboard("{Enter}");
-    await app.user.click(await screen.findByRole("menuitemcheckbox", { name: /Offered/ }));
+    await app.user.click(await screen.findByRole("menuitemcheckbox", { name: /Suggested/ }));
     await waitFor(() => {
       expect(app.lastQuery("jobs")?.get("status")).toBe("offered");
     });
-    expect(screen.getByRole("menuitemcheckbox", { name: /Offered/ })).toBeChecked();
+    expect(screen.getByRole("menuitemcheckbox", { name: /Suggested/ })).toBeChecked();
   });
 
   it("moves between pages", async () => {
@@ -248,7 +295,10 @@ describe("internship panel", () => {
     await app.user.click(await screen.findByRole("link", { name: "Python Intern" }));
     expect(app.address()).toBe("/discover?q=python&job=1");
     const panel = within(await screen.findByRole("dialog", { name: /Python Intern/ }));
-    expect(panel.getByText("20 h needed, 24 h free")).toBeInTheDocument();
+    expect(
+      panel.getByText("20 h needed. The commute leaves 24 of your 25 free hours."),
+    ).toBeInTheDocument();
+    expect(panel.queryByText(/^Outdated/)).not.toBeInTheDocument();
     expect(panel.getByText("25 min, your limit is 45")).toBeInTheDocument();
     expect(panel.getByText("English B2, you have C1")).toBeInTheDocument();
     expect(panel.getByText("German B1, not in your profile")).toBeInTheDocument();
@@ -261,6 +311,75 @@ describe("internship panel", () => {
     });
     expect(app.address()).toBe("/discover?q=python");
     expect(screen.getByRole("link", { name: "Python Intern" })).toHaveFocus();
+  });
+
+  it("says when the commute costs no hours, and when the assessment is outdated", async () => {
+    const fit = { ...jobDetail.fit, free_weekly_hours: 25 };
+    openApp("/?job=1", { "jobs/1": { ...jobDetail, fit, profile_changed: true } });
+    const panel = within(await screen.findByRole("dialog", { name: /Python Intern/ }));
+    expect(panel.getByText("20 h needed, 25 h free")).toBeInTheDocument();
+    expect(panel.getByText(/^Outdated: your profile has changed since/)).toBeInTheDocument();
+    expect(panel.getByText("Python is used daily")).toBeInTheDocument();
+  });
+
+  const attempt = {
+    channel: "email",
+    changed_at: "2026-12-21T09:00:00Z",
+    attempted_at: "2026-12-21T09:00:00Z",
+  };
+
+  it("explains a failed email and what to do", async () => {
+    const at = "2026-12-21T09:00:00Z";
+    openApp("/applications?job=1", {
+      "jobs/1": {
+        ...jobDetail,
+        application: "failed",
+        application_detail: { ...attempt, state: "failed", problem: "login", is_retry_safe: true },
+        history: [
+          { kind: "sending", at, detail: null },
+          { kind: "failed", at, detail: "login" },
+        ],
+        is_history_complete: false,
+      },
+    });
+    const panel = within(await screen.findByRole("dialog", { name: /Python Intern/ }));
+    expect(panel.getAllByText("Gmail refused the sign-in")).toHaveLength(2);
+    expect(panel.getByText("Safe, because the email did not leave")).toBeInTheDocument();
+    expect(panel.getByText(/^Check GMAIL_ADDRESS and GMAIL_APP_PASSWORD/)).toBeInTheDocument();
+    expect(panel.getByText("Sending started")).toBeInTheDocument();
+    expect(panel.getByText(/^Earlier steps are missing/)).toBeInTheDocument();
+  });
+
+  it("invents no reason for an old failure", async () => {
+    openApp("/applications?job=1", {
+      "jobs/1": {
+        ...jobDetail,
+        application_detail: { ...attempt, state: "failed", problem: null, is_retry_safe: true },
+      },
+    });
+    const panel = within(await screen.findByRole("dialog", { name: /Python Intern/ }));
+    expect(panel.getByText("Reason").nextSibling).toHaveTextContent("Not recorded");
+  });
+
+  it("never calls an unconfirmed email failed, or safe to repeat", async () => {
+    openApp("/applications?job=1", {
+      "jobs/1": {
+        ...jobDetail,
+        application: "unconfirmed",
+        application_detail: {
+          ...attempt,
+          state: "unconfirmed",
+          problem: null,
+          is_retry_safe: false,
+        },
+      },
+    });
+    const panel = within(await screen.findByRole("dialog", { name: /Python Intern/ }));
+    expect(panel.getAllByText("Delivery unconfirmed").length).toBeGreaterThan(0);
+    expect(panel.getByText(/^Not safe yet/)).toBeInTheDocument();
+    expect(panel.getByText(/^Look in Sent in Gmail/)).toBeInTheDocument();
+    expect(panel.queryByText("Reason")).not.toBeInTheDocument();
+    expect(panel.queryByText(/could not be sent|did not leave/)).not.toBeInTheDocument();
   });
 
   it("shows a stranger's description as text, and opens the listing safely", async () => {
@@ -318,10 +437,63 @@ describe("applications", () => {
     expect(within(row).getByText("Form on the site")).toBeInTheDocument();
     expect(within(row).getByText("Not recorded")).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "All 3" })).toHaveAttribute("aria-pressed", "true");
-    await app.user.click(screen.getByRole("button", { name: "Offered 2" }));
+    expect(screen.getByText("1 tracked opportunity")).toBeInTheDocument();
+    await app.user.click(screen.getByRole("button", { name: "Suggested 2" }));
     await waitFor(() => {
       expect(app.lastQuery("applications")?.getAll("state")).toEqual(["offered"]);
     });
+    expect(screen.queryByRole("button", { name: /^Rejection/ })).not.toBeInTheDocument();
+  });
+
+  it("keeps a chosen state without applications, so that it can be left again", async () => {
+    openApp("/applications?state=rejection");
+    expect(await screen.findByRole("button", { name: "Rejection 0" })).toHaveAttribute(
+      "aria-pressed",
+      "true",
+    );
+  });
+
+  it("calls only submitted applications submitted", async () => {
+    const app = openApp("/applications?group=submitted");
+    expect(await screen.findByText("1 submitted application")).toBeInTheDocument();
+    expect(app.lastQuery("applications")?.get("group")).toBe("submitted");
+    expect(screen.getByRole("button", { name: "All 3" })).toHaveAttribute("aria-pressed", "false");
+    await app.user.click(screen.getByRole("button", { name: "Suggested 2" }));
+    expect(await screen.findByText("1 tracked opportunity")).toBeInTheDocument();
+    expect(app.lastQuery("applications")?.has("group")).toBe(false);
+  });
+
+  it("calls an answer a guess until the student has read it", async () => {
+    openApp("/applications?job=1", {
+      "jobs/1": {
+        ...jobDetail,
+        status: "applied",
+        application: "applied",
+        application_detail: {
+          ...(jobDetail.application_detail as ApplicationDetail),
+          state: "applied",
+          open_reply: "rejection",
+        },
+        history: [{ kind: "answered", at: "2026-12-21T09:00:00Z", detail: "rejection" }],
+      },
+    });
+    const panel = within(await screen.findByRole("dialog", { name: /Python Intern/ }));
+    expect(panel.getByText(/It seems to be a rejection/)).toBeInTheDocument();
+    expect(panel.getByText(/Rules on your computer guessed this/)).toBeInTheDocument();
+    expect(panel.getByText("An answer arrived")).toBeInTheDocument();
+    expect(panel.getByText("Seems to be a rejection")).toBeInTheDocument();
+    expect(panel.getByText(/with \/applications/)).toBeInTheDocument();
+    expect(panel.getAllByText("Applied").length).toBeGreaterThan(0);
+    expect(panel.queryByText("Rejection")).not.toBeInTheDocument();
+  });
+
+  it("keeps the match score on a narrow screen", async () => {
+    setScreen({ isWide: false });
+    openApp("/applications");
+    const link = await (await main()).findByRole("link", { name: "Python Intern" });
+    const card = within(link.closest("li") as HTMLElement);
+    expect(card.getByText("87")).toBeInTheDocument();
+    expect(card.getByText("Applied")).toBeInTheDocument();
   });
 });
 
@@ -331,10 +503,16 @@ describe("AI usage", () => {
     expect((await screen.findAllByText("4 left")).length).toBe(2);
     expect(screen.getAllByText("12,345")).toHaveLength(2);
     expect(screen.getByText("≈ $0.034")).toBeInTheDocument();
-    expect(screen.getByText("1 request without a price is not included")).toBeInTheDocument();
+    const cost = screen.getByRole("row", { name: /^Estimated cost/ });
+    expect(cost).toHaveAccessibleName(/≈ \$0.034 ?Incomplete ≈ \$1.50$/);
+    expect(
+      screen.getByText("Today: 1 request without a price is not included"),
+    ).toBeInTheDocument();
     expect(screen.getByText(/not a bill/)).toBeInTheDocument();
     expect(screen.getByText(/Today's letters are used up/)).toBeInTheDocument();
-    expect(screen.getByText("The last AI request failed: no connection")).toBeInTheDocument();
+    expect(
+      screen.getByText("The last AI request failed: Claude could not be reached"),
+    ).toBeInTheDocument();
     expect(screen.getByText(/midnight in Europe\/Warsaw/)).toBeInTheDocument();
   });
 
@@ -367,9 +545,11 @@ describe("profile and settings", () => {
     openApp("/profile");
     expect(await screen.findByText("8 h free for work")).toBeInTheDocument();
     expect(screen.getByText("10 h free")).toBeInTheDocument();
-    expect(screen.getByText("Too short")).toBeInTheDocument();
+    expect(screen.getByText("8 h counted")).toBeInTheDocument();
+    expect(screen.getByText("1 h free")).toBeInTheDocument();
+    expect(screen.getByText("too short to count")).toBeInTheDocument();
     expect(screen.getByText("labs, 09:00–17:00")).toBeInTheDocument();
-    expect(screen.getByText("File not found")).toBeInTheDocument();
+    expect(screen.getByText("CV file not found")).toBeInTheDocument();
     expect(screen.getByText("Nothing added")).toBeInTheDocument();
   });
 
@@ -382,7 +562,8 @@ describe("profile and settings", () => {
 
   it("shows what is configured, and no value of it", async () => {
     openApp("/settings", { settings: { ...settings, is_demo: true } });
-    expect(await (await main()).findByText("Configured")).toBeInTheDocument();
+    expect(await (await main()).findByText("Filled in, not checked")).toBeInTheDocument();
+    expect(screen.getByText("Not configured")).toBeInTheDocument();
     expect(screen.getByText("Incomplete")).toBeInTheDocument();
     expect(screen.getByText("Test mode: saved as files, never sent")).toBeInTheDocument();
     expect(screen.getByText("10 a day, 200 a month")).toBeInTheDocument();
@@ -390,6 +571,17 @@ describe("profile and settings", () => {
       "href",
       "/api-docs/index.html",
     );
+  });
+
+  it("tells a recorded success from a recorded failure", async () => {
+    const at = new Date(Date.now() - 2 * 3_600_000).toISOString();
+    const integrations = [
+      { name: "telegram", state: "configured", last_use: { worked: true, at } },
+      { name: "gmail", state: "configured", last_use: { worked: false, at } },
+    ];
+    openApp("/settings", { settings: { ...settings, integrations } });
+    expect(await (await main()).findByText("Worked 2 hours ago")).toBeInTheDocument();
+    expect(screen.getByText("Failed 2 hours ago")).toBeInTheDocument();
   });
 
   it("marks the demo clearly", async () => {
@@ -458,6 +650,42 @@ describe("command palette", () => {
     await app.user.keyboard("{Control>}k{/Control}");
     await app.user.type(await screen.findByRole("combobox"), "turkce{Enter}");
     expect(await screen.findByRole("heading", { level: 1, name: "Profil" })).toBeInTheDocument();
+  });
+});
+
+describe("texts", () => {
+  const PATHS = ["/", "/discover", "/applications", "/usage", "/profile", "/settings"];
+  const empty = {
+    overview: emptyOverview,
+    jobs: jobPage([]),
+    applications: { ...applications, items: [], total: 0, pages: 0, states: {} },
+    usage: { ...usage, mode: "free", history: [], fallback: null, has_prices: false },
+    profile: [404, "profile_missing"] as [number, string],
+  };
+  const broken = Object.fromEntries(
+    ["overview", "jobs", "applications", "usage", "profile", "settings"].map((name) => [
+      name,
+      [503, "database_unavailable"] as [number, string],
+    ]),
+  );
+  /** Words of the English pages that are not a name, a product or a word in both languages. */
+  const ENGLISH = /\b(the|your|you|is|are|not|yet|found|with|this|here|and|no)\b/i;
+
+  it.each(
+    Object.entries({ filled: {}, empty, broken }).flatMap(([kind, answers]) =>
+      PATHS.map((path) => [kind, path, answers] as const),
+    ),
+  )("are all there and Turkish: %s %s", async (_kind, path, answers) => {
+    language.set("tr");
+    openApp(path, answers);
+    const page = await screen.findByRole("main");
+    await waitFor(() => {
+      expect(within(page).queryByRole("status")).not.toBeInTheDocument();
+    });
+    const texts = page.innerHTML.replace(/<[^>]*>/g, "\n");
+    expect(texts).not.toMatch(/\b[a-z]+\.[a-z][a-zA-Z_]+\b(?<!\.yaml|\.env)/); // a missing key
+    const untranslated = texts.split("\n").filter((text) => ENGLISH.test(text));
+    expect(untranslated).toEqual([]);
   });
 });
 

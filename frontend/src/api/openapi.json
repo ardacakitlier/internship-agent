@@ -474,15 +474,39 @@
                   "offered",
                   "draft",
                   "sending",
+                  "unconfirmed",
                   "failed",
                   "cancelled",
+                  "skipped",
                   "applied",
-                  "skipped"
+                  "interview",
+                  "job_offer",
+                  "rejection"
                 ],
                 "type": "string"
               },
               "default": [],
               "title": "State"
+            }
+          },
+          {
+            "name": "group",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "enum": [
+                    "submitted",
+                    "open_reply"
+                  ],
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Group"
             }
           },
           {
@@ -782,9 +806,17 @@
                   "skipped",
                   "drafted",
                   "cancelled",
+                  "sending",
+                  "tested",
                   "failed",
+                  "unconfirmed",
                   "sent",
-                  "manual"
+                  "manual",
+                  "answered",
+                  "interview",
+                  "job_offer",
+                  "rejection",
+                  "waiting"
                 ]
               }
             ],
@@ -945,10 +977,14 @@
               "offered",
               "draft",
               "sending",
+              "unconfirmed",
               "failed",
               "cancelled",
+              "skipped",
               "applied",
-              "skipped"
+              "interview",
+              "job_offer",
+              "rejection"
             ],
             "title": "State"
           },
@@ -979,13 +1015,82 @@
               }
             ],
             "title": "Changed At"
+          },
+          "attempted_at": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Attempted At",
+            "description": "The last time an email was handed to Gmail. Null when none was, or once sent"
+          },
+          "problem": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "login",
+                  "recipient",
+                  "refused",
+                  "connection",
+                  "file",
+                  "not_in_sent"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Problem",
+            "description": "Why the last email did not leave. Null for failures before this was recorded"
+          },
+          "is_retry_safe": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Is Retry Safe",
+            "description": "True when the email certainly did not leave, false when it may have. Null when nothing was tried"
+          },
+          "open_reply": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "received",
+                  "interview",
+                  "job_offer",
+                  "rejection",
+                  "unclear",
+                  "undelivered"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Open Reply",
+            "description": "What the company's answer seems to say, by local rules. Null once the student has said what it means"
           }
         },
         "type": "object",
         "required": [
           "state",
           "channel",
-          "changed_at"
+          "changed_at",
+          "attempted_at",
+          "problem",
+          "is_retry_safe",
+          "open_reply"
         ],
         "title": "ApplicationDetail"
       },
@@ -1023,10 +1128,14 @@
                 "offered",
                 "draft",
                 "sending",
+                "unconfirmed",
                 "failed",
                 "cancelled",
+                "skipped",
                 "applied",
-                "skipped"
+                "interview",
+                "job_offer",
+                "rejection"
               ]
             },
             "type": "object",
@@ -1069,10 +1178,14 @@
               "offered",
               "draft",
               "sending",
+              "unconfirmed",
               "failed",
               "cancelled",
+              "skipped",
               "applied",
-              "skipped"
+              "interview",
+              "job_offer",
+              "rejection"
             ],
             "title": "State"
           },
@@ -1113,6 +1226,26 @@
             ],
             "title": "Changed At",
             "description": "Null when it was not recorded"
+          },
+          "open_reply": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "received",
+                  "interview",
+                  "job_offer",
+                  "rejection",
+                  "unclear",
+                  "undelivered"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Open Reply",
+            "description": "An answer the student has not judged yet"
           }
         },
         "type": "object",
@@ -1124,9 +1257,49 @@
           "state",
           "channel",
           "match",
-          "changed_at"
+          "changed_at",
+          "open_reply"
         ],
         "title": "ApplicationSummary"
+      },
+      "Attention": {
+        "properties": {
+          "offered": {
+            "type": "integer",
+            "title": "Offered",
+            "description": "Offers without an answer"
+          },
+          "draft": {
+            "type": "integer",
+            "title": "Draft",
+            "description": "Letters that wait for Send or Cancel"
+          },
+          "failed": {
+            "type": "integer",
+            "title": "Failed",
+            "description": "Emails that certainly did not leave"
+          },
+          "unconfirmed": {
+            "type": "integer",
+            "title": "Unconfirmed",
+            "description": "Emails that may have left"
+          },
+          "replies": {
+            "type": "integer",
+            "title": "Replies",
+            "description": "Applications with an answer the student has not judged yet"
+          }
+        },
+        "type": "object",
+        "required": [
+          "offered",
+          "draft",
+          "failed",
+          "unconfirmed",
+          "replies"
+        ],
+        "title": "Attention",
+        "description": "What only the student can move on. Each number is the length of that list of applications."
       },
       "Availability": {
         "properties": {
@@ -1360,10 +1533,10 @@
             "title": "Free Hours",
             "description": "Longest stretch between work_start and work_end"
           },
-          "counts": {
-            "type": "boolean",
-            "title": "Counts",
-            "description": "Long enough to be worth a shift"
+          "counted_hours": {
+            "type": "number",
+            "title": "Counted Hours",
+            "description": "What it adds to the week: nothing below the shortest shift, and never more than the longest"
           }
         },
         "type": "object",
@@ -1371,7 +1544,7 @@
           "day",
           "busy",
           "free_hours",
-          "counts"
+          "counted_hours"
         ],
         "title": "DayPlan"
       },
@@ -1509,7 +1682,17 @@
           "problem": {
             "anyOf": [
               {
-                "type": "string"
+                "type": "string",
+                "enum": [
+                  "sign_in",
+                  "key",
+                  "permission",
+                  "credit",
+                  "model",
+                  "busy",
+                  "connection",
+                  "other"
+                ]
               },
               {
                 "type": "null"
@@ -1531,9 +1714,14 @@
       "Fit": {
         "properties": {
           "free_weekly_hours": {
-            "type": "integer",
+            "type": "number",
             "title": "Free Weekly Hours",
             "description": "Left of the week, after classes and this commute"
+          },
+          "weekly_hours_before_commute": {
+            "type": "number",
+            "title": "Weekly Hours Before Commute",
+            "description": "The free hours of the profile page. The commute can take some of them"
           },
           "hours": {
             "anyOf": [
@@ -1576,6 +1764,7 @@
         "type": "object",
         "required": [
           "free_weekly_hours",
+          "weekly_hours_before_commute",
           "hours",
           "max_commute_minutes",
           "commute"
@@ -1613,6 +1802,25 @@
         ],
         "title": "Health"
       },
+      "IntegrationUse": {
+        "properties": {
+          "worked": {
+            "type": "boolean",
+            "title": "Worked"
+          },
+          "at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "At"
+          }
+        },
+        "type": "object",
+        "required": [
+          "worked",
+          "at"
+        ],
+        "title": "IntegrationUse"
+      },
       "IntegrationView": {
         "properties": {
           "name": {
@@ -1621,6 +1829,7 @@
               "claude",
               "telegram",
               "gmail",
+              "replies",
               "job_alerts",
               "adzuna"
             ],
@@ -1632,15 +1841,28 @@
               "configured",
               "incomplete",
               "unverified",
+              "not_configured",
               "off"
             ],
             "title": "State"
+          },
+          "last_use": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/IntegrationUse"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "From the agent's own records. Null when they say nothing about it. The dashboard never tests a connection itself"
           }
         },
         "type": "object",
         "required": [
           "name",
-          "state"
+          "state",
+          "last_use"
         ],
         "title": "IntegrationView"
       },
@@ -1689,10 +1911,14 @@
                   "offered",
                   "draft",
                   "sending",
+                  "unconfirmed",
                   "failed",
                   "cancelled",
+                  "skipped",
                   "applied",
-                  "skipped"
+                  "interview",
+                  "job_offer",
+                  "rejection"
                 ]
               },
               {
@@ -1850,6 +2076,18 @@
             "type": "array",
             "title": "Reasons Against"
           },
+          "profile_changed": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Profile Changed",
+            "description": "True when the profile changed after score and reasons were written. Null when that is not known"
+          },
           "application_detail": {
             "anyOf": [
               {
@@ -1866,6 +2104,11 @@
             },
             "type": "array",
             "title": "History"
+          },
+          "is_history_complete": {
+            "type": "boolean",
+            "title": "Is History Complete",
+            "description": "False when it began before events were recorded"
           }
         },
         "type": "object",
@@ -1892,8 +2135,10 @@
           "fit",
           "reasons_for",
           "reasons_against",
+          "profile_changed",
           "application_detail",
-          "history"
+          "history",
+          "is_history_complete"
         ],
         "title": "JobDetail"
       },
@@ -1907,9 +2152,17 @@
               "skipped",
               "drafted",
               "cancelled",
+              "sending",
+              "tested",
               "failed",
+              "unconfirmed",
               "sent",
-              "manual"
+              "manual",
+              "answered",
+              "interview",
+              "job_offer",
+              "rejection",
+              "waiting"
             ],
             "title": "Kind"
           },
@@ -1917,12 +2170,48 @@
             "type": "string",
             "format": "date-time",
             "title": "At"
+          },
+          "detail": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "login",
+                  "recipient",
+                  "refused",
+                  "connection",
+                  "file",
+                  "not_in_sent"
+                ]
+              },
+              {
+                "type": "string",
+                "enum": [
+                  "received",
+                  "interview",
+                  "job_offer",
+                  "rejection",
+                  "unclear",
+                  "undelivered"
+                ]
+              },
+              {
+                "type": "string",
+                "const": "in_sent"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Detail",
+            "description": "Why an email did not leave, how it is known that it did, or what an answer of the company seems to say"
           }
         },
         "type": "object",
         "required": [
           "kind",
-          "at"
+          "at",
+          "detail"
         ],
         "title": "JobEvent"
       },
@@ -2040,10 +2329,14 @@
                   "offered",
                   "draft",
                   "sending",
+                  "unconfirmed",
                   "failed",
                   "cancelled",
+                  "skipped",
                   "applied",
-                  "skipped"
+                  "interview",
+                  "job_offer",
+                  "rejection"
                 ]
               },
               {
@@ -2314,14 +2607,13 @@
             "type": "integer",
             "title": "Strong Match Score"
           },
-          "waiting_for_you": {
-            "type": "integer",
-            "title": "Waiting For You",
-            "description": "Offered, with no answer yet"
+          "attention": {
+            "$ref": "#/components/schemas/Attention"
           },
           "applied": {
             "type": "integer",
-            "title": "Applied"
+            "title": "Applied",
+            "description": "All submitted applications, whatever the company answered"
           },
           "applied_last_7_days": {
             "type": "integer",
@@ -2336,10 +2628,14 @@
                 "offered",
                 "draft",
                 "sending",
+                "unconfirmed",
                 "failed",
                 "cancelled",
+                "skipped",
                 "applied",
-                "skipped"
+                "interview",
+                "job_offer",
+                "rejection"
               ]
             },
             "type": "object",
@@ -2390,7 +2686,7 @@
           "discovered",
           "strong_matches",
           "strong_match_score",
-          "waiting_for_you",
+          "attention",
           "applied",
           "applied_last_7_days",
           "applications",
