@@ -6,7 +6,7 @@ with the weekday and the month in words, so that a mistake is easy to see.
 
 import re
 from dataclasses import dataclass
-from datetime import date, datetime, timedelta
+from datetime import UTC, date, datetime, timedelta
 from typing import Literal
 
 from .agenda import WARSAW
@@ -82,10 +82,10 @@ def read_when(text: str, now: datetime) -> When:
             start = _at(day.replace(year=day.year + 1), clock["hour"], clock["minute"])
             if start - now > _FURTHEST:
                 raise WhenError("past")
-        end = start + _USUAL_LENGTH
+        end = (start.astimezone(UTC) + _USUAL_LENGTH).astimezone(WARSAW)
         if clock["end_hour"]:
             end = _at(start.date(), clock["end_hour"], clock["end_minute"])
-    except ValueError:  # 31.02 or 25:00
+    except ValueError:  # 31.02, 25:00 or an hour that does not exist
         raise WhenError("unclear") from None
     if start <= now:
         raise WhenError("past")
@@ -96,7 +96,10 @@ def read_when(text: str, now: datetime) -> When:
 
 
 def _at(day: date, hour: str, minute: str) -> datetime:
-    return datetime(day.year, day.month, day.day, int(hour), int(minute), tzinfo=WARSAW)
+    moment = datetime(day.year, day.month, day.day, int(hour), int(minute), tzinfo=WARSAW)
+    if moment.astimezone(UTC).astimezone(WARSAW).hour != moment.hour:
+        raise ValueError("the clock skips this hour in March")
+    return moment
 
 
 def _day(found: re.Match[str], today: date) -> tuple[date, bool]:

@@ -4,6 +4,7 @@ USOS, Google, Outlook and Apple all export this format. A calendar file is text 
 its size and the number of its events are limited.
 """
 
+import time
 from collections.abc import Iterable
 from datetime import UTC, date, datetime, timedelta
 from typing import Any, Literal
@@ -18,7 +19,8 @@ _PAST, _FUTURE = timedelta(days=30), timedelta(days=365)
 _MOST_BYTES = 5_000_000
 _MOST_EVENTS = 5_000
 _LONGEST_TITLE, _LONGEST_PLACE = 200, 300
-_MOST_SERIES = 1_000
+_MOST_SECONDS = 20
+_MOST_REDIRECTS = 5
 # An invitation from a stranger can be in the calendar too, and must not keep the program busy.
 _FREQUENCIES = {"DAILY", "WEEKLY", "MONTHLY", "YEARLY"}
 _WITHIN_A_DAY = ("BYHOUR", "BYMINUTE", "BYSECOND")
@@ -47,21 +49,25 @@ def download(client: httpx.Client, address: str) -> bytes:
     """A calendar from its secret address, such as the one in the settings of Google Calendar."""
     if address.startswith("webcal://"):
         address = f"https://{address.removeprefix('webcal://')}"
-    if not address.startswith("https://"):
-        raise CalendarError("address")
     content = bytearray()
     try:
-        with client.stream("GET", address) as response:
-            response.raise_for_status()
-            if response.url.scheme != "https":
+        for _ in range(_MOST_REDIRECTS):
+            # One step at a time, because the next address can contain the secret as well.
+            if not address.startswith("https://"):
                 raise CalendarError("address")
-            for part in response.iter_bytes():
-                content += part
-                if len(content) > _MOST_BYTES:
-                    raise CalendarError("size")
+            with client.stream("GET", address, follow_redirects=False) as response:
+                if response.next_request:
+                    address = str(response.next_request.url)
+                    continue
+                response.raise_for_status()
+                for part in response.iter_bytes():
+                    content += part
+                    if len(content) > _MOST_BYTES:
+                        raise CalendarError("size")
+                return bytes(content)
     except (httpx.HTTPError, httpx.InvalidURL):
-        raise CalendarError("connection") from None  # httpx names the address
-    return bytes(content)
+        pass
+    raise CalendarError("connection")  # not from httpx, whose errors name the address
 
 
 def read_calendar(content: bytes, now: datetime) -> list[CalendarEvent]:
@@ -74,21 +80,40 @@ def read_calendar(content: bytes, now: datetime) -> list[CalendarEvent]:
         raise CalendarError("file") from None
     if not calendars or any(calendar.name != "VCALENDAR" for calendar in calendars):
         raise CalendarError("file")
-    found = []
+    found: list[CalendarEvent] = []
+    started = time.monotonic()
     for calendar in calendars:
-        # One event with a mistake must not hide all the others.
-        calendar.subcomponents = [part for part in calendar.subcomponents if _is_usable(part)]
-        if sum("RRULE" in part for part in calendar.subcomponents) > _MOST_SERIES:
-            raise CalendarError("size")
-        query = recurring_ical_events.of(calendar, components=["VEVENT"], skip_bad_series=True)
-        try:
-            parts = query.between(now - _PAST, now + _FUTURE)
-        except Exception:
-            raise CalendarError("file") from None
-        found += [_event(part) for part in parts if not _says(part, "STATUS", "CANCELLED")]
+        for group in _groups(calendar):
+            # Counted between the groups, because one series alone can fill a year.
+            if len(found) > _MOST_EVENTS or time.monotonic() - started > _MOST_SECONDS:
+                raise CalendarError("size")
+            calendar.subcomponents = group
+            query = recurring_ical_events.of(calendar, components=["VEVENT"], skip_bad_series=True)
+            try:
+                parts = query.between(now - _PAST, now + _FUTURE)
+            except Exception:
+                raise CalendarError("file") from None
+            found += [_event(part) for part in parts if not _says(part, "STATUS", "CANCELLED")]
     if len(found) > _MOST_EVENTS:
         raise CalendarError("size")
     return sorted(found, key=lambda event: (event.start, event.end, event.title))
+
+
+def _groups(calendar: icalendar.Component) -> list[list[icalendar.Component]]:
+    """The events in parts that can be read one after another: each series with its exceptions,
+    and all single events together."""
+    events = [part for part in calendar.subcomponents if part.name == "VEVENT"]
+    usable = [part for part in events if _is_usable(part)]  # one mistake must not hide the others
+    if events and not usable:
+        raise CalendarError("file")
+    zones = [part for part in calendar.subcomponents if part.name == "VTIMEZONE"]
+    series: dict[str, list[icalendar.Component]] = {
+        str(part.get("UID")): [] for part in usable if "RRULE" in part
+    }
+    single: list[icalendar.Component] = []
+    for part in usable:
+        series.get(str(part.get("UID")), single).append(part)
+    return [[*zones, *group] for group in (single, *series.values()) if group]
 
 
 def _event(part: icalendar.Event) -> CalendarEvent:
@@ -106,7 +131,7 @@ def _event(part: icalendar.Event) -> CalendarEvent:
 
 def _is_usable(part: icalendar.Component) -> bool:
     if not isinstance(part, icalendar.Event):
-        return part.name == "VTIMEZONE"
+        return False
     try:
         _moment(part.start), _moment(part.end)
         rules = part.get("RRULE") or []

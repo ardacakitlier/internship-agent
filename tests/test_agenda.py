@@ -61,6 +61,14 @@ def test_a_class_that_was_also_imported_is_there_once(profile) -> None:
     assert [(one.kind, one.title) for one in found] == [("event", "Algorithms")]
 
 
+def test_an_event_that_blocks_nothing_does_not_hide_a_class(profile) -> None:
+    monday = date(2027, 1, 11)
+    (own,) = entries(profile.weekly_busy, [], [], monday, 1)
+    idea = CalendarEvent("Idea", own.start, own.end, is_busy=False)
+    found = entries(profile.weekly_busy, [idea], [], monday, 1)
+    assert sorted(one.kind for one in found) == ["class", "event"]
+
+
 def test_an_interview_that_came_back_from_google_is_no_conflict(profile) -> None:
     planned = interview(13, "10:00", "11:00")
     copy = event("Python Intern · Acme", 13, "10:00", "11:00")

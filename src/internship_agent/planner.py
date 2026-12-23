@@ -13,6 +13,7 @@ from .agenda import (
     entries,
     free_stretches,
     midnight,
+    shortest_notice,
 )
 from .ics import google_link
 from .profile import WEEKDAYS, Profile
@@ -25,6 +26,7 @@ log = logging.getLogger(__name__)
 
 _DAYS_SHOWN = 7
 _LONGEST_NAME = 80
+_MOST_CLASHES = 5  # more would not fit into one message
 
 
 def _esc(value: str) -> str:
@@ -46,10 +48,9 @@ class Planner:
     def show(self, stored: StoredJob) -> None:
         """The interview of this application, or the question when it is."""
         now = datetime.now(UTC)
-        planned = [one for one in self._store.interviews(now) if one.job_id == stored.id]
-        if planned:
-            self._show_interview(planned[0], self._text("planned"))
+        if self._show_planned(stored.id, now):
             return
+        self._store.expect_interview(stored.id)
         text = self._text(
             "ask_time",
             title=_esc(stored.job.title),
@@ -57,46 +58,52 @@ class Planner:
         )
         self._store.ask_time(stored.id, self._chat.send(text))
 
+    def _show_planned(self, job_id: int, now: datetime) -> bool:
+        planned = [one for one in self._store.interviews(now) if one.job_id == job_id]
+        for interview in planned:
+            self._show_interview(interview, self._text("planned"), now)
+        return bool(planned)
+
     def answer(self, message_id: int, text: str) -> bool:
         """Read a reply to the question. False when that message asked for something else."""
-        job_id = self._store.asked_about(message_id)
-        if job_id is None:
+        asked = self._store.asked_about(message_id)
+        if asked is None:
             return False
+        job_id, shown = asked
         now = datetime.now(UTC)
         try:
             when = read_when(text, now)
         except WhenError as error:
             # An answer to this message counts too.
-            self._store.ask_time(job_id, self._chat.send(self._text(f"time_{error.problem}")))
+            again = self._chat.send(self._text(f"time_{error.problem}"))
+            self._store.ask_time(job_id, again, shown)
             return True
-        interview = self._store.plan_interview(job_id, when.start, when.end, when.place, now)
-        if interview is None:  # The application went on in the meantime.
+        interview = self._store.plan_interview(job_id, when.start, when.end, when.place, now, shown)
+        if interview is None:  # The application went on, or this was the message of another round.
             self._chat.send(self._text("already_handled"))
+            self._show_planned(job_id, now)
         else:
-            self._show_interview(interview, self._text("planned"))
+            self._show_interview(interview, self._text("planned"), now)
         return True
 
-    def cancel(self, stored: StoredJob, message_id: int) -> None:
-        is_dropped = self._store.drop_interview(stored.id, datetime.now(UTC))
+    def cancel(self, message_id: int) -> None:
+        is_dropped = self._store.drop_interview(message_id, datetime.now(UTC))
         self._chat.remove_buttons(message_id)
         self._chat.send(self._text("unplanned" if is_dropped else "already_handled"))
 
     def remind(self, now: datetime) -> None:
         for interview in self._store.interviews(now):
-            hours = due_reminder(interview, now)
-            if hours is None:
+            if due_reminder(interview, now) is None:
                 continue
             left = self._text("time_left", left=self._duration(interview.start - now))
             try:
-                self._show_interview(interview, left)
+                self._show_interview(interview, left, now)
             except TelegramError as error:
                 # The next round tries again. Until then the buttons must keep working.
                 log.warning("A reminder could not be sent: %s", error)
-                return
-            self._store.set_reminded(interview.id, hours)
 
-    def _show_interview(self, interview: Interview, heading: str) -> None:
-        """An answer to this message moves the interview."""
+    def _show_interview(self, interview: Interview, heading: str, now: datetime) -> None:
+        """An answer to this message moves the interview. It counts as the notice that is due."""
         lines = [
             heading,
             f"<b>{_esc(interview.title)}</b>, {_esc(interview.company)}".removesuffix(", "),
@@ -111,7 +118,12 @@ class Planner:
             [Button(self._text("to_google"), url=google_link(interview))],
             [Button(self._text("unplan"), f"unplan:{interview.job_id}")],
         ]
-        self._store.ask_time(interview.job_id, self._chat.send("\n".join(lines), buttons))
+        message_id = self._chat.send("\n".join(lines), buttons)
+        self._store.ask_time(interview.job_id, message_id, interview.id)
+        # Only now: a message that did not arrive has reminded nobody.
+        notice = shortest_notice(interview.start, now)
+        if notice is not None:
+            self._store.set_reminded(interview.id, notice)
 
     def show_days(self) -> None:
         """What the next days bring, and the free time in them."""
@@ -119,12 +131,12 @@ class Planner:
         first = now.astimezone(WARSAW).date()
         found = self._entries(first, _DAYS_SHOWN)
         messages = [self._text("days_heading", count=_DAYS_SHOWN)]
-        for day in (first + timedelta(days=number) for number in range(_DAYS_SHOWN)):
-            part = self._day(day, found, now)
-            if part and len(messages[-1]) + len(part) + 2 > LONGEST_MESSAGE:
-                messages.append(part)
-            elif part:
-                messages[-1] += f"\n\n{part}"
+        for number in range(_DAYS_SHOWN):
+            for line in self._day(first + timedelta(days=number), found, now):
+                if len(messages[-1]) + len(line) + 1 > LONGEST_MESSAGE:
+                    messages.append(line)
+                else:
+                    messages[-1] += f"\n{line}"
         open_jobs = self._store.interviews_without_time()
         buttons = [
             [Button(self._text("set_time", title=job.job.title), f"plan:{job.id}")]
@@ -134,7 +146,7 @@ class Planner:
             self._chat.send(message)
         self._chat.send(messages[-1], buttons or None)
 
-    def _day(self, day: date, found: list[Entry], now: datetime) -> str:
+    def _day(self, day: date, found: list[Entry], now: datetime) -> list[str]:
         start, end = midnight(day), midnight(day + timedelta(days=1))
         today = [one for one in found if one.start < end and start < one.end and one.end > now]
         free = []
@@ -144,8 +156,8 @@ class Planner:
                 for begins, ends in free_stretches(self._profile, found, day, now)
             ]
         if not today and not free:
-            return ""
-        lines = [f"<b>{self._text.day(day)}</b>"]
+            return []
+        lines = ["", f"<b>{self._text.day(day)}</b>"]
         for one in today:
             if one.is_all_day:
                 lines.append(f"• {self._title(one)}")
@@ -158,7 +170,7 @@ class Planner:
                 lines += self._clashes(one, found)
         if free:
             lines.append(self._text("free_hours", hours=", ".join(free)))
-        return "\n".join(lines)
+        return lines
 
     def _entries(self, first: date, days: int) -> list[Entry]:
         events = self._store.calendar_events(midnight(first), midnight(first + timedelta(days)))
@@ -170,10 +182,11 @@ class Planner:
 
     def _clashes(self, interview: Interview | Entry, others: list[Entry]) -> list[str]:
         found = conflicts(interview.start, interview.end, others, interview.job_id)
+        more = [f"… +{len(found) - _MOST_CLASHES}"] if len(found) > _MOST_CLASHES else []
         return [
             self._text("clash", hours=f"{one.start:%H:%M}–{one.end:%H:%M}", title=self._title(one))
-            for one in found
-        ]
+            for one in found[:_MOST_CLASHES]
+        ] + more
 
     def _duration(self, left: timedelta) -> str:
         hours, minutes = divmod(max(1, round(left.total_seconds() / 60)), 60)

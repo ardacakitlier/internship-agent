@@ -1,6 +1,6 @@
 """The student writes when an interview is, in Turkish or English."""
 
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 
 import pytest
 
@@ -62,6 +62,16 @@ def test_the_clock_is_the_one_in_warsaw_in_summer_and_winter() -> None:
     winter = read_when("26.03.2027 10:00", NOW).start
     summer = read_when("29.03.2027 10:00", NOW).start
     assert (winter.astimezone(UTC).hour, summer.astimezone(UTC).hour) == (9, 8)
+
+
+def test_an_hour_that_the_clock_skips_is_asked_about() -> None:
+    now = datetime(2027, 3, 1, 12, tzinfo=UTC)
+    for text in ("28.03.2027 02:30", "28.03.2027 01:00-02:30"):
+        with pytest.raises(WhenError) as caught:
+            read_when(text, now)
+        assert caught.value.problem == "unclear"
+    when = read_when("28.03.2027 01:30", now)
+    assert when.end.astimezone(UTC) - when.start.astimezone(UTC) == timedelta(hours=1)
 
 
 def test_a_leap_day_without_a_year_is_not_a_crash() -> None:

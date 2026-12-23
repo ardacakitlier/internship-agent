@@ -17,7 +17,7 @@ from datetime import UTC, datetime
 from pathlib import Path
 from typing import Literal
 
-from .agenda import CalendarEvent, Interview, shortest_notice
+from .agenda import CalendarEvent, Interview
 from .identity import FIRST_PARTY, contradict, has_changed, listing_keys, title_key
 from .models import (
     Assessment,
@@ -132,18 +132,21 @@ _REPLIES = """CREATE TABLE replies (
 )"""
 _REPLIES_INDEX = "CREATE INDEX replies_by_job ON replies(job_id, status)"
 # Times are UTC, as everywhere here. `reminded` is the shortest notice that was given, in hours.
+# An id is never used again, because other calendars recognize the interview by it.
 _INTERVIEWS = """CREATE TABLE interviews (
-    id INTEGER PRIMARY KEY,
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
     job_id INTEGER NOT NULL REFERENCES jobs(id),
     starts_at TEXT NOT NULL,
     ends_at TEXT NOT NULL,
     place TEXT NOT NULL,
     reminded INTEGER
 )"""
-# The messages that asked for the time of an interview. An answer to one of them gives it.
+# The messages that asked for the time of an interview, or showed the one with `interview_id`. An
+# answer to one of them gives the time.
 _TIME_QUESTIONS = """CREATE TABLE time_questions (
     message_id INTEGER PRIMARY KEY,
-    job_id INTEGER NOT NULL REFERENCES jobs(id)
+    job_id INTEGER NOT NULL REFERENCES jobs(id),
+    interview_id INTEGER
 )"""
 _CALENDARS = """CREATE TABLE calendars (
     name TEXT PRIMARY KEY,
@@ -158,6 +161,10 @@ _CALENDAR_EVENTS = """CREATE TABLE calendar_events (
     is_all_day INTEGER NOT NULL,
     is_busy INTEGER NOT NULL
 )"""
+# What happened last to the interviews of a job. After 'planned' the time is known.
+_LAST_PLAN = """SELECT kind FROM events
+    WHERE job_id = jobs.id AND kind IN ('interview', 'planned', 'unplanned')
+    ORDER BY id DESC LIMIT 1"""
 _VERSION_6 = (
     _INTERVIEWS,
     _TIME_QUESTIONS,
@@ -326,7 +333,7 @@ class Store:
                     self._db.execute(statement)
             for statement in _VERSION_6:
                 self._db.execute(statement)
-            if has_data:
+            if has_data and version < 3:
                 self._db.execute(
                     "INSERT OR IGNORE INTO meta VALUES (?, CURRENT_TIMESTAMP)", (HISTORY_SINCE,)
                 )
@@ -747,23 +754,41 @@ class Store:
 
     # --- The calendar ---
 
-    def ask_time(self, job_id: int, message_id: int) -> None:
+    def ask_time(self, job_id: int, message_id: int, interview_id: int | None = None) -> None:
         with self._db:
             self._db.execute(
-                "INSERT OR REPLACE INTO time_questions VALUES (?, ?)", (message_id, job_id)
+                "INSERT OR REPLACE INTO time_questions VALUES (?, ?, ?)",
+                (message_id, job_id, interview_id),
             )
 
-    def asked_about(self, message_id: int) -> int | None:
-        """The application whose interview this message asked about."""
+    def asked_about(self, message_id: int) -> tuple[int, int | None] | None:
+        """The application whose interview this message asked about, and which one it showed."""
         row = self._db.execute(
-            "SELECT job_id FROM time_questions WHERE message_id = ?", (message_id,)
+            "SELECT job_id, interview_id FROM time_questions WHERE message_id = ?", (message_id,)
         ).fetchone()
-        return row["job_id"] if row else None
+        return (row["job_id"], row["interview_id"]) if row else None
+
+    def expect_interview(self, job_id: int) -> None:
+        """Another round was announced, after one whose time was known."""
+        with self._db:
+            last = self._db.execute(f"SELECT ({_LAST_PLAN}) FROM jobs WHERE id = ?", (job_id,))
+            if last.fetchone()[0] == "planned":
+                self._note(job_id, "interview")
 
     def plan_interview(
-        self, job_id: int, start: datetime, end: datetime, place: str, now: datetime
+        self,
+        job_id: int,
+        start: datetime,
+        end: datetime,
+        place: str,
+        now: datetime,
+        shown: int | None = None,
     ) -> Interview | None:
-        """Set or move the next interview. None when the application has no interview to come."""
+        """Set or move the next interview.
+
+        None when the application has no interview to come, or when the student answered a message
+        that showed another round (`shown`).
+        """
         with self._db:
             row = self._db.execute("SELECT stage FROM jobs WHERE id = ?", (job_id,)).fetchone()
             if row is None or row["stage"] != "interview":
@@ -773,28 +798,43 @@ class Store:
             planned = self._db.execute(
                 "SELECT id FROM interviews WHERE job_id = ? AND ends_at > ?", (job_id, _utc(now))
             ).fetchone()
-            # What is said now counts as the notice for the time that is left.
+            if planned and shown not in {None, planned["id"]}:
+                return None
             cursor = self._db.execute(
-                "INSERT OR REPLACE INTO interviews (id, job_id, starts_at, ends_at, place, "
-                "reminded) VALUES (?, ?, ?, ?, ?, ?)",
-                (planned["id"] if planned else None, job_id, _utc(start), _utc(end), place,
-                 shortest_notice(start, now)),
-            )  # fmt: skip
+                "INSERT OR REPLACE INTO interviews (id, job_id, starts_at, ends_at, place) "
+                "VALUES (?, ?, ?, ?, ?)",
+                (planned["id"] if planned else None, job_id, _utc(start), _utc(end), place),
+            )
+            self._db.execute(
+                "UPDATE time_questions SET interview_id = ? "
+                "WHERE job_id = ? AND interview_id IS NULL",
+                (cursor.lastrowid, job_id),
+            )
             self._note(job_id, "planned")
         return next(one for one in self.interviews() if one.id == cursor.lastrowid)
 
-    def drop_interview(self, job_id: int, now: datetime) -> bool:
-        """The next interview does not take place. False when there was none."""
-        with self._db:
-            return self._drop_interview(job_id, now)
+    def drop_interview(self, message_id: int, now: datetime) -> bool:
+        """The interview that this message showed does not take place. False when it is over.
 
-    def _drop_interview(self, job_id: int, now: datetime) -> bool:
+        By the message, because a button of the first round must not cancel the second one.
+        """
+        with self._db:
+            row = self._db.execute(
+                """SELECT interviews.job_id FROM time_questions
+                   JOIN interviews ON interviews.id = interview_id
+                   WHERE message_id = ? AND ends_at > ?""",
+                (message_id, _utc(now)),
+            ).fetchone()
+            if row:
+                self._drop_interview(row["job_id"], now)
+        return row is not None
+
+    def _drop_interview(self, job_id: int, now: datetime) -> None:
         cursor = self._db.execute(
             "DELETE FROM interviews WHERE job_id = ? AND ends_at > ?", (job_id, _utc(now))
         )
         if cursor.rowcount:
             self._note(job_id, "unplanned")
-        return cursor.rowcount > 0
 
     def interviews(self, after: datetime | None = None) -> list[Interview]:
         """By time. With `after`, only those that are not over then."""
@@ -822,8 +862,8 @@ class Store:
     def interviews_without_time(self) -> list[StoredJob]:
         """Applications that led to an interview whose time the student has not entered."""
         rows = self._db.execute(
-            """SELECT * FROM jobs WHERE stage = 'interview'
-               AND id NOT IN (SELECT job_id FROM interviews) ORDER BY id DESC"""
+            f"""SELECT * FROM jobs WHERE stage = 'interview'
+                AND ({_LAST_PLAN}) IS NOT 'planned' ORDER BY id DESC"""
         )
         return [to_job(row) for row in rows]
 

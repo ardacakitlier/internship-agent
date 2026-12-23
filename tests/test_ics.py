@@ -122,11 +122,29 @@ def test_an_old_series_is_read_quickly() -> None:
     assert time.perf_counter() - started < 5
 
 
-def test_too_many_series_are_refused() -> None:
-    one = "DTSTART:20261005T061500Z\nDURATION:PT1H\nRRULE:FREQ=DAILY;UNTIL=20261006T000000Z"
+def test_too_many_repetitions_are_refused_before_all_are_counted(monkeypatch) -> None:
+    content = calendar(*["DTSTART:20261005T061500Z\nDURATION:PT1H\nRRULE:FREQ=DAILY"] * 1000)
+    counted = []
+    one_event = ics._event
+    monkeypatch.setattr(ics, "_event", lambda part: counted.append(1) or one_event(part))
     with pytest.raises(CalendarError) as caught:
-        read_calendar(calendar(*[one] * 1001), NOW)
+        read_calendar(content, NOW)
     assert caught.value.problem == "size"
+    assert len(counted) < 6_000
+
+
+def test_a_calendar_that_takes_too_long_is_refused(monkeypatch) -> None:
+    monkeypatch.setattr(ics, "_MOST_SECONDS", -1)
+    with pytest.raises(CalendarError) as caught:
+        read_calendar(calendar("DTSTART:20261005T061500Z"), NOW)
+    assert caught.value.problem == "size"
+
+
+def test_a_file_with_nothing_but_mistakes_is_no_empty_calendar() -> None:
+    with pytest.raises(CalendarError) as caught:
+        read_calendar(calendar("SUMMARY:No start", "DTSTART:2026-10-05"), NOW)
+    assert caught.value.problem == "file"
+    assert read_calendar(calendar(), NOW) == [], "but a calendar can be empty"
 
 
 def test_long_and_strange_titles_are_one_short_line() -> None:
@@ -165,7 +183,7 @@ def test_a_failed_download_does_not_name_the_address(status: int) -> None:
         download(client, SECRET)
     assert error.value.problem == "connection"
     assert "calendar.example.com" not in str(error.value)
-    assert error.value.__suppress_context__, "a traceback would show the address"
+    assert error.value.__context__ is None, "a traceback would show the address"
 
 
 def test_the_calendar_is_only_asked_for_safely() -> None:
@@ -182,6 +200,28 @@ def test_the_calendar_is_only_asked_for_safely() -> None:
         with pytest.raises(CalendarError):
             download(client, address)
     assert asked == [SECRET]
+
+
+def test_a_redirect_must_be_safe_as_well() -> None:
+    ways = {
+        SECRET: "https://calendar.example.com/new",
+        "https://calendar.example.com/new": "http://calendar.example.com/private-0123456789",
+        "https://calendar.example.com/round": "https://calendar.example.com/round",
+    }
+    asked = []
+
+    def answer(request: httpx.Request) -> httpx.Response:
+        asked.append(str(request.url))
+        return httpx.Response(302, headers={"Location": ways[asked[-1]]})
+
+    client = httpx.Client(transport=httpx.MockTransport(answer), follow_redirects=True)
+    with pytest.raises(CalendarError) as caught:
+        download(client, SECRET)
+    assert caught.value.problem == "address"
+    assert asked == [SECRET, "https://calendar.example.com/new"], "never asked without encryption"
+    with pytest.raises(CalendarError) as caught:
+        download(client, "https://calendar.example.com/round")
+    assert caught.value.problem == "connection"
 
 
 INTERVIEW = Interview(

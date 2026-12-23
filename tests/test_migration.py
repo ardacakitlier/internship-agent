@@ -9,7 +9,7 @@ from pathlib import Path
 import pytest
 
 from internship_agent.models import Letter
-from internship_agent.store import SCHEMA_VERSION, Store, StoreError
+from internship_agent.store import HISTORY_SINCE, SCHEMA_VERSION, Store, StoreError
 from internship_agent.text import normalize
 from tests_support import WITHOUT_VERSION_5, WITHOUT_VERSION_6, content, lost
 
@@ -238,6 +238,17 @@ def test_a_version_5_database_gets_a_calendar_and_keeps_the_rest(tmp_path: Path,
     assert store.plan_interview(1, now + timedelta(days=1), now + timedelta(days=2), "", now)
     store.close()
     assert (tmp_path / "agent.db.v5.bak").exists()
+
+
+def test_a_complete_history_stays_complete_after_an_update(tmp_path: Path) -> None:
+    path = tmp_path / "agent.db"
+    Store(path).close()
+    db = sqlite3.connect(path)
+    db.executescript(f"{WITHOUT_VERSION_6} PRAGMA user_version = 5")
+    db.close()
+    store = Store(path)
+    assert store.get_meta(HISTORY_SINCE) is None, "only an update from before the history sets it"
+    store.close()
 
 
 def test_two_commands_can_update_the_database_at_once(old_database: Path) -> None:

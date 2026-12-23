@@ -86,7 +86,7 @@ def entries(
         for event in events
         if not any(_is_copy(event, interview) for interview in interviews)
     ]  # fmt: skip
-    taken = {(entry.start, entry.end) for entry in imported}
+    taken = {(entry.start, entry.end) for entry in imported if entry.is_busy}
     # A class that is in the profile and in an imported timetable is one class.
     own = [one for one in _on_days(classes, first, days) if (one.start, one.end) not in taken]
     planned = [

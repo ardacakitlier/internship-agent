@@ -262,9 +262,13 @@ copy.
 
 - **A class is what repeats.** An event on the same weekday at the same time, at least three times
   around today, counts as a class of your usual week, like those in your profile. From then on it takes
-  hours away from listings too. Everything else blocks only its own day.
+  hours away from listings too, and the dashboard shows it in your profile. Everything else blocks
+  only its own day.
 - **Free time** is what stays of your working hours from Monday to Friday, in pieces of half an hour or
   more. All-day events and events marked as free block nothing, and cancelled ones are left out.
+- **A calendar can contain anything,** also invitations from strangers. Events that make no sense are
+  left out. A file with nothing but such events, more than 5,000 events or a redirect to an address
+  without encryption is refused, and the last copy stays.
 - **All times are in Warsaw.** Files with other time zones are converted, and the days when the clock
   changes are tested.
 - **It stays on your computer.** Imported events are copied into `private/agent.db`. The AI never

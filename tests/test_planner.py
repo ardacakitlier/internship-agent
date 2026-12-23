@@ -161,6 +161,53 @@ def test_a_second_round_keeps_the_first(world, clock) -> None:
     assert [one.start.day for one in world.store.interviews()] == [12, 20]
 
 
+def test_messages_of_the_first_round_do_not_touch_the_second(world, clock) -> None:
+    job_id = world.applied()
+    world.press(f"interview:{job_id}")
+    question = len(world.chat.messages)
+    world.reply("12.01 10:00")
+    shown = len(world.chat.messages)
+    clock.moment = NOW + timedelta(days=3)
+    world.press(f"plan:{job_id}")
+    world.reply("20.01 10:00")
+    for message in (question, shown):
+        world.reply("21.01 09:00", to=message)
+        assert "20 January 2027" in world.chat.last, "it shows the one that can be moved"
+    world.bot.handle(Event(shown, action=f"unplan:{job_id}"))
+    assert "already handled" in world.chat.last
+    assert [one.start.day for one in world.store.interviews()] == [12, 20]
+
+
+def test_a_second_round_without_a_time_is_not_forgotten(world, clock) -> None:
+    def waiting() -> list[int]:
+        return [job.id for job in world.store.interviews_without_time()]
+
+    job_id = world.applied()
+    world.press(f"interview:{job_id}")
+    assert waiting() == [job_id]
+    world.reply("12.01 10:00")
+    clock.moment = NOW + timedelta(days=3)
+    assert waiting() == [], "the first one is over, and nobody spoke of another"
+    world.press(f"interview:{job_id}")
+    assert waiting() == [job_id]
+    world.reply("20.01 10:00")
+    assert waiting() == []
+    world.press(f"unplan:{job_id}")
+    assert waiting() == [job_id]
+
+
+def test_the_number_of_an_interview_is_never_used_again(world) -> None:
+    job_id = world.applied()
+    world.press(f"interview:{job_id}")
+    world.reply("14.01 10:00")
+    (first,) = world.store.interviews()
+    world.press(f"unplan:{job_id}")
+    world.press(f"plan:{job_id}")
+    world.reply("15.01 10:00")
+    (second,) = world.store.interviews()
+    assert second.id != first.id, "another calendar would take it for the same"
+
+
 def test_an_interview_can_be_taken_out(world) -> None:
     job_id = world.applied()
     world.press(f"interview:{job_id}")
@@ -289,6 +336,50 @@ def test_a_reminder_that_telegram_refuses_comes_later(world, monkeypatch) -> Non
     assert "⏰ Your interview is in 3 h" in world.chat.last
 
 
+def test_a_time_that_telegram_did_not_confirm_is_still_reminded_of(world, monkeypatch) -> None:
+    job_id = world.applied()
+    world.press(f"interview:{job_id}")
+    send = world.chat.send
+
+    def refuse(*_: object) -> int:
+        raise TelegramError("sendMessage failed")
+
+    monkeypatch.setattr(world.chat, "send", refuse)
+    with pytest.raises(TelegramError):
+        world.reply("bugün 08:30")
+    monkeypatch.setattr(world.chat, "send", send)
+    world.bot.planner.remind(NOW + timedelta(minutes=1))
+    assert "⏰ Your interview is in 1 h 29 min" in world.chat.last
+
+
+def test_one_refused_reminder_does_not_hold_back_the_others(world, monkeypatch) -> None:
+    for number, title in enumerate(["Backend Intern", "Data Intern"], 1):
+        world.press(f"interview:{world.applied(number, title=title, company=title)}")
+        world.reply(f"13.01 1{number}:00")
+    world.chat.messages.clear()
+    send = world.chat.send
+
+    def refuse(text: str, *more: object) -> int:
+        if "Backend" in text.splitlines()[1]:
+            raise TelegramError("sendMessage failed")
+        return send(text, *more)
+
+    monkeypatch.setattr(world.chat, "send", refuse)
+    world.bot.planner.remind(NOW + timedelta(days=2))
+    assert ["Data Intern" in text for text, _ in world.chat.messages] == [True]
+
+
+def test_a_reminder_with_many_clashes_fits_into_a_message(world) -> None:
+    start = datetime(2027, 1, 14, 9, tzinfo=UTC)
+    world.store.save_calendar(
+        "full", [CalendarEvent("&" * 200, start, start + timedelta(hours=1))] * 30
+    )
+    world.press(f"interview:{world.applied()}")
+    world.reply("14.01 10:00")
+    assert len(world.chat.last) < 4096
+    assert "… +25" in world.chat.last
+
+
 # --- The linked calendar ---
 
 ADDRESS = "https://calendar.example.com/private-0123456789/basic.ics"
@@ -339,6 +430,39 @@ def test_a_link_that_was_taken_out_leaves_nothing(linked, store) -> None:
     app.read_linked_calendar()
     assert [calendar.name for calendar in store.calendars()] == ["uni"]
     app.close()
+
+
+def test_a_calendar_full_of_mistakes_does_not_replace_the_copy(linked, store) -> None:
+    app = linked.app()
+    app.read_linked_calendar()
+    events = store.calendar_events()
+    broken = TIMETABLE.replace(b"20270113T101500", b"tomorrow")
+    linked.answer = httpx.Response(200, content=broken)
+    app.read_linked_calendar()
+    assert events and store.calendar_events() == events
+    app.close()
+
+
+def test_a_link_that_was_taken_out_is_in_no_reminder(linked, store, make_job, monkeypatch) -> None:
+    start = datetime.now(UTC) + timedelta(hours=1)
+    store.add_job(make_job())
+    store.mark_applied(1, "sent")
+    store.set_stage(1, "interview", 1)
+    now = start - timedelta(days=2)
+    assert store.plan_interview(1, start, start + timedelta(hours=1), "", now)
+    secret = CalendarEvent("Doctor", start, start + timedelta(hours=1))
+    store.save_calendar(LINKED_CALENDAR, [secret])
+    store.set_meta("last_run", datetime.now().date().isoformat())
+    app = linked.app(address="")
+
+    def stop(_: int) -> list[Event]:
+        raise KeyboardInterrupt
+
+    monkeypatch.setattr(linked.chat, "events", stop, raising=False)
+    with pytest.raises(KeyboardInterrupt):
+        app_module.serve(app, linked.chat, store, "00:00")
+    assert "⏰" in linked.chat.last
+    assert "Doctor" not in linked.chat.last
 
 
 @pytest.mark.parametrize("address", ["http://calendar.example.com/secret", "C:/secret.ics"])

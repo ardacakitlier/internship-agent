@@ -245,10 +245,10 @@ def serve(app: App, chat: TelegramChat, store: Store, run_at: str) -> None:
                 app.bot.ask_about_unconfirmed()
                 is_first = False
             now = datetime.now()
-            app.bot.planner.remind(datetime.now(UTC))
-            if now >= next_calendar:  # before the search, which looks at the timetable
+            if now >= next_calendar:  # first, because everything below looks at the timetable
                 next_calendar = now + _CALENDAR_EVERY
                 app.read_linked_calendar()
+            app.bot.planner.remind(datetime.now(UTC))
             if is_due(now, run_at, store.get_meta("last_run")):
                 # Saved first: a search that crashes must not repeat, and bill, in a loop.
                 store.set_meta("last_run", now.date().isoformat())

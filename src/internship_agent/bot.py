@@ -149,7 +149,7 @@ class Bot:
         elif name == "plan":
             self.planner.show(stored)
         elif name == "unplan":
-            self.planner.cancel(stored, message_id)
+            self.planner.cancel(message_id)
         elif name in {"insent", "notsent"}:
             self._settle(stored, is_sent=name == "insent", message_id=message_id)
         elif may_be_out and name in {"send", "apply", "skip"}:
