@@ -27,6 +27,7 @@ import { useJobPanel } from "./use-job-panel";
 
 type Verdict = "yes" | "maybe" | "no" | "unknown";
 type Judged = [Verdict, string];
+type Need = NonNullable<JobDetail["skills"]>[number];
 
 const VERDICTS: Record<Verdict, { icon: LucideIcon; color: string }> = {
   yes: { icon: Check, color: "text-success" },
@@ -114,6 +115,86 @@ function useFitRows(job: JobDetail): { name: string; items: Judged[] }[] {
   ];
 }
 
+/** A listing that wants 'Java or Kotlin' is content with either one. */
+function SkillNeeds({ needs, title }: { needs: Need[]; title?: string }) {
+  const { t } = useTranslation();
+  if (needs.length === 0) return null;
+  return (
+    <div>
+      {title && <p className="text-sm text-muted">{title}</p>}
+      <ul className="flex flex-wrap gap-x-4 gap-y-1">
+        {needs.map(({ options, yours, is_optional: isOptional }) => {
+          const Icon = yours ? Check : isOptional ? Minus : X;
+          const color = yours ? "text-success" : isOptional ? "text-muted" : "text-error";
+          return (
+            <li key={options.join()} className="flex gap-1.5 text-sm">
+              <Icon className={cn("mt-0.5 size-4 shrink-0", color)} aria-hidden />
+              <span>
+                {options.join(t("job.or"))}
+                <span className="sr-only">, {t(yours ? "skills.yours" : "skills.missing")}</span>
+              </span>
+            </li>
+          );
+        })}
+      </ul>
+    </div>
+  );
+}
+
+function SkillsRow({ needs }: { needs: Need[] }) {
+  const { t } = useTranslation();
+  return (
+    <div className="grid grid-cols-[5.5rem_1fr] gap-x-3 py-2">
+      <dt className="text-sm text-muted">{t("job.skills")}</dt>
+      <dd className="space-y-2">
+        {needs.length === 0 && <p className="text-sm text-muted">{t("job.skillsNone")}</p>}
+        <SkillNeeds needs={needs.filter((need) => !need.is_optional)} />
+        <SkillNeeds needs={needs.filter((need) => need.is_optional)} title={t("skills.optional")} />
+      </dd>
+    </div>
+  );
+}
+
+/** The sum that the agent worked out, one line for each part. */
+function ScoreParts({ job }: { job: JobDetail }) {
+  const { t } = useTranslation();
+  const format = useFormat();
+  const { score, match } = job;
+  if (!score || !match) return null;
+  const { keywords } = score;
+  const lists = keywords && {
+    skills: keywords.skills.join(", ") || t("job.scoreNone"),
+    interests: keywords.interests.join(", ") || t("job.scoreNone"),
+  };
+  return (
+    <Section title={t("job.score")}>
+      <Facts className="-mx-4 -my-2.5">
+        <Fact name={t("job.scoreSkills")}>{format.number(score.skills)}</Fact>
+        <Fact name={t("job.scoreTrip")}>
+          {score.commute > 0
+            ? t("commute.pointsOff", { count: score.commute })
+            : t("commute.noPoints")}
+        </Fact>
+        <Fact name={t("match.label")}>{format.number(match.score)}</Fact>
+        <Fact name={t("job.scoreMinimum")}>{format.number(score.minimum)}</Fact>
+      </Facts>
+      <p className="mt-4 text-sm text-muted">
+        {match.assessed_by === "ai" && t("job.scoreByAi")}
+        {match.assessed_by === "rules" &&
+          (keywords
+            ? t("job.scoreByRules", {
+                start: keywords.start,
+                perSkill: keywords.per_skill,
+                perInterest: keywords.per_interest,
+                most: keywords.most,
+                ...lists,
+              })
+            : t("job.scoreOutdated"))}
+      </p>
+    </Section>
+  );
+}
+
 interface ReasonsProps {
   title: string;
   icon: LucideIcon;
@@ -157,6 +238,7 @@ function Assessment({ job }: { job: JobDetail }) {
         {rows.map((row) => (
           <FitRow key={row.name} {...row} />
         ))}
+        {job.skills && <SkillsRow needs={job.skills} />}
       </dl>
       <div className="mt-5 grid gap-5 sm:grid-cols-2">
         <Reasons title={t("job.for")} icon={Plus} reasons={job.reasons_for} />
@@ -363,6 +445,7 @@ function Listing({ job }: { job: JobDetail }) {
         </div>
       </div>
       <Assessment job={job} />
+      <ScoreParts job={job} />
       <Application job={job} />
       <Details job={job} />
       <Section title={t("job.description")}>

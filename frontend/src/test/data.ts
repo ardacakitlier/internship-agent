@@ -2,6 +2,7 @@ import type {
   ApplicationPage,
   CalendarWeek,
   CommuteView,
+  SkillsView,
   JobDetail,
   JobPage,
   JobSummary,
@@ -69,6 +70,12 @@ export const jobDetail: JobDetail = {
     max_commute_minutes: 45,
     commute: "yes",
   },
+  skills: [
+    { options: ["Python"], is_optional: false, yours: "Python" },
+    { options: ["Java", "Kotlin"], is_optional: false, yours: null },
+    { options: ["Docker"], is_optional: true, yours: null },
+  ],
+  score: { skills: 91, commute: 4, minimum: 60, keywords: null },
   reasons_for: ["Python is used daily"],
   reasons_against: ["Needs German"],
   profile_changed: false,
@@ -98,6 +105,8 @@ export const unknownDetail: JobDetail = {
   season: null,
   languages: null,
   fit: null,
+  skills: null,
+  score: null,
   reasons_for: [],
   reasons_against: [],
   profile_changed: null,
@@ -480,3 +489,43 @@ export const settings: SettingsView = {
   version: "0.3.0",
   is_demo: false,
 };
+
+export const skills: SkillsView = {
+  jobs: 5,
+  without_skills: 1,
+  nothing_missing: 2,
+  wanted: [
+    wanted("Python", "language", "Python", [1, 2, 3], []),
+    wanted("Docker", "infrastructure", null, [1], [2]),
+    wanted("JavaScript", "language", "TypeScript", [], [3]),
+  ],
+  learn: [
+    {
+      name: "Docker",
+      kind: "infrastructure",
+      missing_in: 1,
+      optional_in: 1,
+      completes: [1],
+      alternatives: ["Podman"],
+      builds_on: ["Linux"],
+      project: "Trailmark",
+    },
+  ],
+  not_asked_for: ["Fusion 360"],
+  listings: [
+    { job_id: 1, title: "Python Intern", company: "Quillstack" },
+    { job_id: 2, title: "Data Intern", company: "" },
+    { job_id: 3, title: "Web Intern", company: "Lumenleaf" },
+  ],
+};
+
+function wanted(
+  name: string,
+  kind: SkillsView["wanted"][number]["kind"],
+  yours: string | null,
+  required: number[],
+  optional: number[],
+): SkillsView["wanted"][number] {
+  const jobs = required.length + optional.length;
+  return { name, kind, yours, jobs, required_in: required, optional_in: optional };
+}

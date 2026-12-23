@@ -3,6 +3,7 @@
 import html
 import re
 import unicodedata
+from collections.abc import Callable, Iterator
 
 _BLOCK_TAGS = re.compile(r"</?(p|div|li|ul|ol|br|h[1-6]|tr|td)\b[^>]*>", re.IGNORECASE)
 _TAGS = re.compile(r"<[^>]+>")
@@ -37,6 +38,16 @@ _ABOUT_THE_JOB = re.compile(
     r"godzin\w*|staz\w*|praktyk\w*|biur\w*|znajomosc\w*|angielsk\w*|polsk\w*)\b"
 )
 
+_OPTIONAL = re.compile(
+    r"\b(?:nice[ -]to[ -]haves?|(?:a|is|big|strong|additional) plus|bonus|preferred|advantage\w*|"
+    r"asset|optional\w*|welcome|not required|mile widzian\w*|atut\w*|nie wymaga\w*)\b"
+)
+_REQUIRED = re.compile(r"\b(?:require\w*|must[ -]haves?|wymaga\w*|oczekuj\w*|oczekiwan\w*)\b")
+_CLAUSE_END = re.compile(r",\s+|\s+(?:but|ale)\s+", re.IGNORECASE)
+_LONGEST_HEADING = 40
+# 'min. 20 h' and 'np. Python' go on after the full stop.
+_SENTENCE_END = re.compile(r"[\n;]|(?<!\bmin)(?<!\be\.g)(?<!\bnp)\.\s", re.IGNORECASE)
+
 
 def normalize(text: str) -> str:
     """Lowercase without accents, so 'Staż' and 'staz' compare equal."""
@@ -51,6 +62,46 @@ def html_to_text(markup: str) -> str:
     text = _TAGS.sub("", _BLOCK_TAGS.sub("\n", markup))
     lines = (" ".join(line.split()) for line in html.unescape(text).splitlines())
     return "\n".join(line for line in lines if line)
+
+
+def sentences(
+    description: str, names_something: Callable[[str], bool]
+) -> Iterator[tuple[str, bool]]:
+    """Every sentence or line, and whether it is only about what would be nice to have.
+
+    'What would be a plus' is a heading and says so about the lines below. 'Docker is a plus' names
+    something, and only speaks for itself.
+    """
+    is_optional_part = False
+    for line in _SENTENCE_END.split(description):
+        for sentence in _clauses(line):
+            text = normalize(sentence)
+            is_optional, is_short = bool(_OPTIONAL.search(text)), len(text) < _LONGEST_HEADING
+            if text.endswith(":") or (is_optional and is_short and not names_something(sentence)):
+                is_optional_part = is_optional and is_short
+            elif is_short and _demands(text):
+                is_optional_part = False
+            yield sentence, is_optional_part or is_optional
+
+
+def _demands(text: str) -> bool:
+    return bool(_REQUIRED.search(_OPTIONAL.sub("", text)))  # 'not required' is no demand
+
+
+def _clauses(sentence: str) -> list[str]:
+    """'Python is required, Docker is a plus' says two things. Most sentences say one."""
+    text = normalize(sentence)
+    if not (_OPTIONAL.search(text) and _demands(text)):
+        return [sentence]
+    clauses: list[list[str]] = [[]]
+    for part in _CLAUSE_END.split(sentence):
+        clauses[-1].append(part)
+        text = normalize(part)
+        if _OPTIONAL.search(text) or _demands(text):
+            clauses.append([])
+    if rest := clauses.pop():
+        clauses[-1] += rest  # 'nice to have: Docker, AWS'
+    return [", ".join(clause) for clause in clauses]
 
 
 def without_legal_notices(text: str) -> str:

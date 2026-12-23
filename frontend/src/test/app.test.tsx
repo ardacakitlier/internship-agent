@@ -8,6 +8,7 @@ import {
   applications,
   calendar,
   commute,
+  skills,
   emptyCalendar,
   emptyOverview,
   interview,
@@ -649,6 +650,126 @@ describe("commute", () => {
     const interviews = [{ ...first, travel_minutes: 25, leave_at: "14:55" }];
     openApp("/calendar", { calendar: { ...calendar, interviews } });
     expect(await screen.findByText(/^About 25 min from home\. Leave at 14:55/)).toBeInTheDocument();
+  });
+});
+
+describe("skills", () => {
+  it("counts what listings ask for, and shows where", async () => {
+    const app = openApp("/skills");
+    const page = await main();
+    expect(await page.findByText(/^5 open listings are within your languages/)).toHaveTextContent(
+      "In 2 of them, you have every technology they require.",
+    );
+    const wanted = within(page.getByRole("region", { name: "What listings ask for" }));
+    const names = wanted.getAllByRole("button", { expanded: false }).map((one) => one.textContent);
+    expect(names).toEqual([
+      "Python, In your profile,3 listings",
+      "Docker, Not in your profile,2 listings",
+      "JavaScript, In your profile,1 listing",
+    ]);
+    await app.user.click(wanted.getByRole("button", { name: /^Docker/ }));
+    expect(wanted.getByRole("button", { name: /^Docker/, expanded: true })).toBeInTheDocument();
+    expect(wanted.getByText("Required in").parentElement).toHaveTextContent("Python Intern");
+    const liked = wanted.getByText("Nice to have in").parentElement;
+    expect(liked).toHaveTextContent("Data Intern Company not stated");
+    await app.user.click(wanted.getByRole("link", { name: "Python Intern" }));
+    expect(app.address()).toBe("/skills?job=1");
+  });
+
+  it("says which skill covers another, and which nobody asks for", async () => {
+    const app = openApp("/skills");
+    const wanted = within(await screen.findByRole("region", { name: "What listings ask for" }));
+    await app.user.click(wanted.getByRole("button", { name: /^JavaScript/ }));
+    expect(wanted.getByText(/Covered by TypeScript in your profile/)).toBeInTheDocument();
+    expect(wanted.getByText(/in none of these listings: Fusion 360\./)).toBeInTheDocument();
+    expect(wanted.getByText("1 listing names no technology.")).toBeInTheDocument();
+  });
+
+  it("keeps the choice of missing skills in the address", async () => {
+    const app = openApp("/skills");
+    const wanted = within(await screen.findByRole("region", { name: "What listings ask for" }));
+    await app.user.click(wanted.getByRole("radio", { name: "Missing" }));
+    expect(app.address()).toBe("/skills?show=missing");
+    expect(wanted.getByRole("button", { name: /^Docker/ })).toBeInTheDocument();
+    expect(wanted.queryByRole("button", { name: /^Python/ })).not.toBeInTheDocument();
+  });
+
+  it("shows a long list in two steps", async () => {
+    const [first] = skills.wanted;
+    if (!first) throw new Error("the sample changed");
+    const many = Array.from({ length: 14 }, (_, index) => ({ ...first, name: `Skill ${index}` }));
+    const app = openApp("/skills", { skills: { ...skills, wanted: many } });
+    const wanted = within(await screen.findByRole("region", { name: "What listings ask for" }));
+    expect(wanted.getAllByRole("button", { name: /^Skill/ })).toHaveLength(12);
+    await app.user.click(wanted.getByRole("button", { name: "Show all 14" }));
+    expect(wanted.getAllByRole("button", { name: /^Skill/ })).toHaveLength(14);
+  });
+
+  it("gives reasons for the next thing to learn", async () => {
+    openApp("/skills");
+    const learn = within(await screen.findByRole("region", { name: "Worth learning next" }));
+    const step = learn.getByRole("heading", { name: /^Docker/ }).closest("li");
+    for (const reason of [
+      "Missing for 1 listing. Nice to have in 1 more.",
+      "Podman would do as well.",
+      "You have a head start with Linux.",
+      "Nothing else would be missing inPython Intern Quillstack",
+      "get your project Trailmark running with Docker",
+    ]) {
+      expect(step).toHaveTextContent(reason);
+    }
+  });
+
+  it("explains itself without listings, without gaps and without a profile", async () => {
+    const none = { wanted: [], learn: [], listings: [] };
+    const empty = openApp("/skills", { skills: { ...skills, ...none } });
+    expect(await screen.findByText("No skills to compare yet")).toBeInTheDocument();
+    empty.unmount();
+    const complete = openApp("/skills", { skills: { ...skills, learn: [] } });
+    expect(await screen.findByText("Nothing is missing")).toBeInTheDocument();
+    complete.unmount();
+    openApp("/skills", { skills: [404, "profile_missing"] });
+    expect(await screen.findByText(/internship-agent setup/)).toBeInTheDocument();
+  });
+
+  it("compares the skills in a listing", async () => {
+    openApp("/discover?job=1");
+    const panel = within(await screen.findByRole("dialog"));
+    const row = (await panel.findByText("Skills", { selector: "dt" })).parentElement;
+    expect(row).toHaveTextContent(
+      "Python, In your profileJava or Kotlin, Not in your profile" +
+        "Nice to haveDocker, Not in your profile",
+    );
+  });
+
+  it("explains a score that the AI gave, one from words, and an outdated one", async () => {
+    const byAi = openApp("/discover?job=1");
+    const title = { name: "How the score came about" };
+    const parts = async () => (await screen.findByRole("heading", title)).parentElement;
+    expect(await parts()).toHaveTextContent("Skills and interests91Long trip4 points less");
+    expect(await parts()).toHaveTextContent("The AI judged skills and interests");
+    byAi.unmount();
+
+    const keywords = {
+      start: 40,
+      skills: ["Python", "SQL"],
+      per_skill: 12,
+      interests: [],
+      per_interest: 8,
+      most: 95,
+    };
+    const match = { score: 64, level: "good", assessed_by: "rules" };
+    const score = { skills: 64, commute: 0, minimum: 60, keywords };
+    const byRules = openApp("/discover?job=1", { "jobs/1": { ...jobDetail, match, score } });
+    expect(await parts()).toHaveTextContent("Long tripNot lowered");
+    expect(await parts()).toHaveTextContent(
+      "40 to begin with, 12 for each skill (Python, SQL) and 8 for each interest (none), up to 95.",
+    );
+    byRules.unmount();
+
+    const outdated = { ...score, keywords: null };
+    openApp("/discover?job=1", { "jobs/1": { ...jobDetail, match, score: outdated } });
+    expect(await parts()).toHaveTextContent("with an earlier profile or earlier rules");
   });
 });
 

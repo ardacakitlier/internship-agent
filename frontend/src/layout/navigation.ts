@@ -2,6 +2,7 @@ import {
   CalendarDays,
   Compass,
   Gauge,
+  GraduationCap,
   House,
   type LucideIcon,
   Route,
@@ -18,6 +19,7 @@ export interface PageLink {
     | "applications"
     | "calendar"
     | "commute"
+    | "skills"
     | "usage"
     | "profile"
     | "settings";
@@ -31,6 +33,7 @@ export const PAGES: PageLink[] = [
   { path: "/applications", name: "applications", icon: Send },
   { path: "/calendar", name: "calendar", icon: CalendarDays },
   { path: "/commute", name: "commute", icon: Route },
+  { path: "/skills", name: "skills", icon: GraduationCap },
   { path: "/usage", name: "usage", icon: Gauge },
   { path: "/profile", name: "profile", icon: UserRound },
   { path: "/settings", name: "settings", icon: Settings2 },

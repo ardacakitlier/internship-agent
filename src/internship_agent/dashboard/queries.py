@@ -63,6 +63,8 @@ _COLUMNS = f"""jobs.*, {_STATE} AS state, {_FOUND_AT} AS found_at, {_CHANGED_AT}
 _OPEN_MATCH = f"""jobs.status IN ('new', 'offered') 
     AND COALESCE(drafts.status, '') NOT IN ('sending', 'unconfirmed')
     AND json_extract(jobs.decision, '$.keep') = 1 AND {STILL_LISTED}"""
+_POSSIBLE = f"""jobs.status != 'skipped' AND jobs.decision IS NOT NULL
+    AND COALESCE(json_extract(jobs.decision, '$.has_conflict'), 0) = 0 AND {STILL_LISTED}"""
 
 _MOST_OPEN = 500  # on one page, which nobody would read to the end
 # As `place_of` in workplace.py.
@@ -119,6 +121,9 @@ class Page:
     size: int
 
 
+_EVERYTHING = Page(1, -1)  # SQLite reads a negative limit as none
+
+
 class ReadOnlyStore(Store):
     """The agent's database, opened so that it cannot be changed or created."""
 
@@ -171,6 +176,10 @@ class ReadOnlyStore(Store):
 
     def open_matches(self) -> list[JobRow]:
         return self.find_jobs(Page(1, _MOST_OPEN), only_open_matches=True)[0]
+
+    def possible_jobs(self) -> list[JobRow]:
+        """Still listed, not skipped, and ruled out by nothing but perhaps the score."""
+        return self._page([_POSSIBLE], [], _SCORE, "desc", _EVERYTHING)[0]
 
     def find_applications(
         self,

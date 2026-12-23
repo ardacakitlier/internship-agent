@@ -218,6 +218,29 @@ test("leads from the comparison and the map to the listings", async ({ page }) =
   await expect(page.getByRole("button", { name: /^Open to apply/ })).toBeVisible();
 });
 
+test("leads from a missing skill to the listings that ask for it", async ({ page }) => {
+  await visit(page, "/skills");
+  const learn = page.getByRole("region", { name: "Worth learning next" });
+  const first = learn.getByRole("listitem").first();
+  await expect(first).toContainText("your project Trailmark");
+  const skill = await first.locator("h3 > span").first().innerText();
+
+  await page.getByRole("radio", { name: "Missing" }).click();
+  await expect(page).toHaveURL(/\/skills\?show=missing$/);
+  const wanted = page.getByRole("region", { name: "What listings ask for" });
+  await wanted.getByRole("button", { name: /^Show all/ }).click();
+  const row = wanted.getByRole("button", {
+    name: new RegExp(`^${skill}\\s*, Not in your profile`),
+  });
+  await row.click();
+  await expect(row).toHaveAttribute("aria-expanded", "true");
+  await wanted.getByText("Required in").locator("..").getByRole("link").first().click();
+
+  const listing = page.getByRole("dialog");
+  await expect(listing.getByText(skill).first()).toBeVisible();
+  await expect(listing.getByText("How the score came about")).toBeVisible();
+});
+
 test("shows the same free hours on the profile and in a listing", async ({ page }) => {
   await visit(page, "/profile");
   const total = await page.getByText(/^\d+ h free for work$/).innerText();
@@ -394,7 +417,8 @@ test("respects reduced motion", async ({ page }) => {
 test("shows charts as bars and as a table", async ({ page }) => {
   await visit(page, "/usage");
   const chart = page.getByRole("region", { name: "Requests per day" });
-  await chart.locator(".recharts-bar-rectangle").last().hover();
+  // Right after midnight, today has no request yet, and a bar of 0 is not drawn.
+  await chart.locator(".recharts-bar-rectangle path").last().hover();
   await expect(chart.getByText(/2026|2027/)).toBeVisible();
   await chart.getByRole("button", { name: /Show as table/ }).click();
   await expect(chart.getByRole("row")).toHaveCount(31);

@@ -14,8 +14,10 @@ from .errors import AssistantError, AssistantUnavailable, KnownUnusable
 from .models import Assessment, Job, LanguageNeed, Letter
 from .profile import Profile
 from .settings import Effort
+from .skills import keywords, wishes
 from .store import Operation, Tokens
 from .text import normalize, without_legal_notices
+from .texts import Texts
 
 LANGUAGE_NAMES = {"en": "English", "pl": "Polish", "tr": "Turkish"}
 
@@ -283,22 +285,15 @@ _REQUIRED_LANGUAGE = {
     code: re.compile(rf"\b{_FLUENT}\b{_BETWEEN}\b{name}\b|\b{name}\b{_BETWEEN}\b{_FLUENT}\b")
     for code, name in _LANGUAGES.items()
 }
-_OPTIONAL = re.compile(
-    r"\b(?:nice[ -]to[ -]haves?|(?:a|is|big|strong|additional) plus|bonus|preferred|advantage\w*|"
-    r"asset|optional\w*|welcome|not required|mile widzian\w*|atut\w*|nie wymaga\w*)\b"
-)
 
 
 def _required_languages(description: str) -> list[LanguageNeed]:
     """Languages the listing clearly demands. A wrong one here would hide the listing."""
     found: list[str] = []
-    is_optional_part = False
-    for sentence in re.split(r"[\n;]|(?<!min)\.\s", description):
-        text = normalize(sentence)
-        if _OPTIONAL.search(text) or text.endswith(":"):
-            is_optional_part = bool(_OPTIONAL.search(text)) and len(text) < 40
-        if is_optional_part or _OPTIONAL.search(text):
+    for sentence, is_optional in wishes(description):
+        if is_optional:
             continue
+        text = normalize(sentence)
         found += [
             code
             for code, pattern in _REQUIRED_LANGUAGE.items()
@@ -320,19 +315,18 @@ class RuleAssistant:
 
     def assess(self, job: Job, profile: Profile) -> Assessment:
         text = normalize(f"{job.title} {job.description}")
-        found = [s for s in profile.skills if self._mentions(text, s)]
-        liked = [i for i in profile.interests if self._mentions(text, i)]
+        found = keywords(job, profile)
         street = self._STREET.search(job.description)
         return Assessment(
             is_internship=True,
-            skill_match=min(95, 40 + 12 * len(found) + 8 * len(liked)),
+            skill_match=found.score,
             listing_language="pl" if re.search(r"[ąęłńśźż]", job.description) else "en",
             required_languages=_required_languages(job.description),
             weekly_hours=self._fewest_hours(text),
             runs_during_term=False if self._SUMMER.search(text) else None,
             office_address=street.group() if street else None,
-            reasons_for=[", ".join(found + liked)] if found or liked else [],
-            reasons_against=[],
+            reasons_for=found.reasons_for(),
+            reasons_against=found.reasons_against(Texts(profile.message_language)),
         )
 
     def recall(self, job: Job, profile: Profile) -> Assessment | None:
@@ -349,8 +343,7 @@ class RuleAssistant:
     ) -> Letter:
         if previous:
             raise AssistantError("changing a letter needs Claude (AI_MODE=economy in .env)")
-        text = normalize(f"{job.title} {job.description}")
-        matching = [s for s in profile.skills if self._mentions(text, s)] or profile.skills
+        matching = keywords(job, profile).skills or profile.skills
         education = profile.education
         if language == "pl":
             return self._polish_letter(job, profile, ", ".join(matching[:4]))
@@ -401,7 +394,3 @@ class RuleAssistant:
             if match["low"] or not match["limit"]
         ]
         return min(hours, default=None)
-
-    @staticmethod
-    def _mentions(text: str, word: str) -> bool:
-        return bool(re.search(rf"(?<!\w){re.escape(normalize(word))}(?!\w)", text))

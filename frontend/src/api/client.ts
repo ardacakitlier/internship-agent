@@ -9,6 +9,7 @@ export type Activity = Schemas["Activity"];
 export type CalendarWeek = Schemas["CalendarWeek"];
 export type CommuteView = Schemas["CommuteView"];
 export type Commute = Schemas["Commute"];
+export type SkillsView = Schemas["SkillsView"];
 export type Fallback = Schemas["Fallback"];
 export type JobDetail = Schemas["JobDetail"];
 export type JobPage = Schemas["JobPage"];

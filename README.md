@@ -7,7 +7,8 @@ timetable or commute, and sends you the rest on Telegram. If you press **Apply**
 email, shows you exactly what will be sent, and sends it only after you press **Send**. A dashboard
 on your own computer shows what was found, why it fits, and what happened to every application. If
 you want, it also notices when a company answers. Interviews go into a calendar with your classes, so
-you see at once when the two collide.
+you see at once when the two collide. It also counts which technologies the listings ask for, and
+which of them would help you most.
 
 It is made for students, who have to fit an internship around classes: hours per week, required
 Polish and the trip from the university matter as much as the job itself.
@@ -78,13 +79,14 @@ the address.
 | Applications | every listing that was suggested to you, from the draft to the interview, job offer or rejection, each with its history |
 | Calendar | one week with classes, imported events, interviews, what collides and what stays free |
 | Commute | a map of Warsaw in travel times, the trip to every open listing, and remote, hybrid and office work side by side |
+| Skills | which technologies open listings ask for, which of them you have, and what is worth learning next |
 | AI usage | what is left today and this month, tokens, cached answers, estimated cost, daily charts |
 | Profile | your week with its free and counted hours, skills, languages and commute limit |
 | Settings | theme and language, a read-only view of the configuration, and when each service last worked |
 
 | | |
 |---|---|
-| ![The list of internships with match, place, commute, hours and status](docs/screenshots/discover.png) | ![One internship: how it fits the week, the commute and the languages, with reasons for and against](docs/screenshots/internship.png) |
+| ![The list of internships with match, place, commute, hours and status](docs/screenshots/discover.png) | ![One internship: how it fits the week, the commute, the languages and the skills, and how its score came about](docs/screenshots/internship.png) |
 | ![AI usage: limits, tokens and requests per day](docs/screenshots/ai-usage.png) | ![The overview in light mode](docs/screenshots/overview-light.png) |
 
 <img src="docs/screenshots/mobile.png" width="260" alt="The overview on a phone-sized screen">
@@ -218,6 +220,25 @@ service.
   you look. In the demo, times are only estimated from the distance. With your own data, metro and
   tram lines show. Its darkest squares show which part of the city you live in, so think of that
   before you share a picture of it.
+
+**Skills.** A fixed catalogue of about 120 technologies finds their names in every listing. It is free,
+gives the same answer every time, and needs no AI.
+
+![The skills page: technologies by the number of listings that ask for them, and what is worth learning next](docs/screenshots/skills.png)
+
+- **It reads lists, not only words.** "Java or Kotlin" is one wish that either one fulfils, and what
+  stands under "Nice to have" is counted apart. "Go to our page" does not ask for Go. Whoever knows
+  FastAPI knows Python, but not the other way round.
+- **Only listings that a skill could open up count.** Where the language, the hours or the trip rule a
+  listing out, one more technology would not help.
+- **What is worth learning** is worked out step by step. Each time, the skill that the most listings
+  still require comes first, and listings where nothing else is missing count twice. The steps before
+  it count as learned, so of "Power BI or Tableau" it suggests one.
+- **A score explains itself.** Every listing shows the points for skills and interests, what a long
+  trip took off, and your own minimum. If the score comes from keywords, it names the words that
+  counted.
+- **It only sees names.** A technology that a listing mentions in passing counts as well, and one that
+  is not in the catalogue is found only if your profile names it.
 
 **Hours.** Each day counts with its longest free stretch between 8:00 and 18:00, from four hours up
 to eight. For one listing, the trip between classes and the office is taken off as well, so it can
@@ -515,6 +536,7 @@ After a change to the API, run `python -m internship_agent.dashboard.contract` a
 | `scoring.py`, `schedule.py` | the decisions |
 | `transit.py` | timetable and travel times |
 | `workplace.py` | remote, hybrid or in the office |
+| `skills.py` | which technologies a listing names, which of them you have, and the score by keywords |
 | `pipeline.py` | one search, from sources to offers |
 | `bot.py`, `telegram.py` | the conversation |
 | `agenda.py` | clashes, free time, usual week and reminders |
@@ -523,7 +545,7 @@ After a change to the API, run `python -m internship_agent.dashboard.contract` a
 | `store.py` | SQLite: what was seen, offered, sent and answered, and every AI request |
 | `dashboard/api.py`, `security.py`, `server.py` | addresses, protection and the local server |
 | `dashboard/queries.py`, `views.py`, `schemas.py` | reading SQLite, choosing what may be shown, and its shape |
-| `dashboard/calendar.py`, `commute.py` | one week and the city, as their pages draw them |
+| `dashboard/calendar.py`, `commute.py`, `skills.py` | one week, the city and the skills, as their pages draw them |
 | `dashboard/demo.py` | the made-up student and a month of history |
 | `frontend/src/pages`, `job`, `layout`, `components` | the pages and their parts |
 

@@ -21,6 +21,7 @@ const ANSWERS: Record<string, Answer> = {
   applications: data.applications,
   calendar: data.calendar,
   commute: data.commute,
+  skills: data.skills,
   usage: data.usage,
   profile: data.profile,
   settings: data.settings,

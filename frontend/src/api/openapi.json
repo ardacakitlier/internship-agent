@@ -805,6 +805,68 @@
         }
       }
     },
+    "/api/v1/skills": {
+      "get": {
+        "tags": [
+          "skills"
+        ],
+        "summary": "Skills",
+        "description": "What open listings ask for, compared with the profile. Read from names, without AI.",
+        "operationId": "skills_api_v1_skills_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SkillsView"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Asked by another website",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorAnswer"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "A parameter is not valid",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorAnswer"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Local data cannot be read",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorAnswer"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorAnswer"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/usage": {
       "get": {
         "tags": [
@@ -2888,6 +2950,32 @@
             ],
             "description": "Null without a profile"
           },
+          "skills": {
+            "anyOf": [
+              {
+                "items": {
+                  "$ref": "#/components/schemas/SkillNeed"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Skills",
+            "description": "Named in the listing, the required ones first. Null without a profile"
+          },
+          "score": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ScoreParts"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Null until assessed, without a profile, or if the parts do not add up"
+          },
           "reasons_for": {
             "items": {
               "type": "string"
@@ -2971,6 +3059,8 @@
           "season",
           "languages",
           "fit",
+          "skills",
+          "score",
           "reasons_for",
           "reasons_against",
           "profile_changed",
@@ -3281,6 +3371,51 @@
         ],
         "title": "JobSummary"
       },
+      "KeywordParts": {
+        "properties": {
+          "start": {
+            "type": "integer",
+            "title": "Start"
+          },
+          "skills": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Skills"
+          },
+          "per_skill": {
+            "type": "integer",
+            "title": "Per Skill"
+          },
+          "interests": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Interests"
+          },
+          "per_interest": {
+            "type": "integer",
+            "title": "Per Interest"
+          },
+          "most": {
+            "type": "integer",
+            "title": "Most"
+          }
+        },
+        "type": "object",
+        "required": [
+          "start",
+          "skills",
+          "per_skill",
+          "interests",
+          "per_interest",
+          "most"
+        ],
+        "title": "KeywordParts",
+        "description": "`start`, and points for every skill and interest that the listing names, up to `most`."
+      },
       "Language": {
         "properties": {
           "code": {
@@ -3388,6 +3523,90 @@
           "failed_sources"
         ],
         "title": "LastSearch"
+      },
+      "LearningStep": {
+        "properties": {
+          "name": {
+            "type": "string",
+            "title": "Name"
+          },
+          "kind": {
+            "type": "string",
+            "enum": [
+              "language",
+              "frontend",
+              "backend",
+              "database",
+              "data",
+              "ai",
+              "infrastructure",
+              "testing",
+              "mobile",
+              "embedded",
+              "tool",
+              "other"
+            ],
+            "title": "Kind"
+          },
+          "missing_in": {
+            "type": "integer",
+            "title": "Missing In",
+            "description": "Listings that require it, and where no other option is met"
+          },
+          "optional_in": {
+            "type": "integer",
+            "title": "Optional In"
+          },
+          "completes": {
+            "items": {
+              "type": "integer"
+            },
+            "type": "array",
+            "title": "Completes",
+            "description": "Listings in which no other required skill is missing"
+          },
+          "alternatives": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Alternatives",
+            "description": "Skills that all these listings accept instead"
+          },
+          "builds_on": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Builds On",
+            "description": "Skills of the profile that give a head start"
+          },
+          "project": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Project",
+            "description": "A project of the profile to try it on"
+          }
+        },
+        "type": "object",
+        "required": [
+          "name",
+          "kind",
+          "missing_in",
+          "optional_in",
+          "completes",
+          "alternatives",
+          "builds_on",
+          "project"
+        ],
+        "title": "LearningStep",
+        "description": "A missing skill, and why it is worth learning. The steps before it count as done."
       },
       "Limits": {
         "properties": {
@@ -3528,6 +3747,29 @@
           "assessed_by"
         ],
         "title": "Match"
+      },
+      "NamedListing": {
+        "properties": {
+          "job_id": {
+            "type": "integer",
+            "title": "Job Id"
+          },
+          "title": {
+            "type": "string",
+            "title": "Title"
+          },
+          "company": {
+            "type": "string",
+            "title": "Company"
+          }
+        },
+        "type": "object",
+        "required": [
+          "job_id",
+          "title",
+          "company"
+        ],
+        "title": "NamedListing"
       },
       "Overview": {
         "properties": {
@@ -3841,6 +4083,45 @@
         ],
         "title": "Quota"
       },
+      "ScoreParts": {
+        "properties": {
+          "skills": {
+            "type": "integer",
+            "title": "Skills",
+            "description": "Fit with skills and interests, judged by the AI or by keywords"
+          },
+          "commute": {
+            "type": "integer",
+            "title": "Commute",
+            "description": "What a long trip took off"
+          },
+          "minimum": {
+            "type": "integer",
+            "title": "Minimum",
+            "description": "The student's own limit for a recommendation"
+          },
+          "keywords": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/KeywordParts"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "How `skills` was counted. Null when the AI judged it, or when the count is another one today because the profile or the rules changed"
+          }
+        },
+        "type": "object",
+        "required": [
+          "skills",
+          "commute",
+          "minimum",
+          "keywords"
+        ],
+        "title": "ScoreParts",
+        "description": "The score is `skills`, less `commute`, and never below zero."
+      },
       "SettingsView": {
         "properties": {
           "run_at": {
@@ -3881,6 +4162,104 @@
           "is_demo"
         ],
         "title": "SettingsView"
+      },
+      "SkillNeed": {
+        "properties": {
+          "options": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Options"
+          },
+          "is_optional": {
+            "type": "boolean",
+            "title": "Is Optional",
+            "description": "Nice to have"
+          },
+          "yours": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Yours",
+            "description": "The skill of the profile that covers it"
+          }
+        },
+        "type": "object",
+        "required": [
+          "options",
+          "is_optional",
+          "yours"
+        ],
+        "title": "SkillNeed",
+        "description": "A technology that the listing names. Of several options, any one is enough."
+      },
+      "SkillsView": {
+        "properties": {
+          "jobs": {
+            "type": "integer",
+            "title": "Jobs"
+          },
+          "without_skills": {
+            "type": "integer",
+            "title": "Without Skills",
+            "description": "Listings that name no technology"
+          },
+          "nothing_missing": {
+            "type": "integer",
+            "title": "Nothing Missing",
+            "description": "Listings that name some, and require none that the profile lacks"
+          },
+          "wanted": {
+            "items": {
+              "$ref": "#/components/schemas/WantedSkill"
+            },
+            "type": "array",
+            "title": "Wanted",
+            "description": "The most wanted first"
+          },
+          "learn": {
+            "items": {
+              "$ref": "#/components/schemas/LearningStep"
+            },
+            "type": "array",
+            "title": "Learn",
+            "description": "The most useful first"
+          },
+          "not_asked_for": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Not Asked For",
+            "description": "Skills of the profile that no listing names"
+          },
+          "listings": {
+            "items": {
+              "$ref": "#/components/schemas/NamedListing"
+            },
+            "type": "array",
+            "title": "Listings",
+            "description": "Every listing that `wanted` and `learn` name"
+          }
+        },
+        "type": "object",
+        "required": [
+          "jobs",
+          "without_skills",
+          "nothing_missing",
+          "wanted",
+          "learn",
+          "not_asked_for",
+          "listings"
+        ],
+        "title": "SkillsView",
+        "description": "Counted from listings that are still open and that nothing but the score rules out."
       },
       "Usage": {
         "properties": {
@@ -3991,6 +4370,75 @@
           "cost"
         ],
         "title": "UsageTotals"
+      },
+      "WantedSkill": {
+        "properties": {
+          "name": {
+            "type": "string",
+            "title": "Name"
+          },
+          "kind": {
+            "type": "string",
+            "enum": [
+              "language",
+              "frontend",
+              "backend",
+              "database",
+              "data",
+              "ai",
+              "infrastructure",
+              "testing",
+              "mobile",
+              "embedded",
+              "tool",
+              "other"
+            ],
+            "title": "Kind"
+          },
+          "yours": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Yours",
+            "description": "The skill of the profile that covers it"
+          },
+          "jobs": {
+            "type": "integer",
+            "title": "Jobs",
+            "description": "How many listings name it"
+          },
+          "required_in": {
+            "items": {
+              "type": "integer"
+            },
+            "type": "array",
+            "title": "Required In",
+            "description": "Numbers of listings"
+          },
+          "optional_in": {
+            "items": {
+              "type": "integer"
+            },
+            "type": "array",
+            "title": "Optional In",
+            "description": "Where it is only nice to have"
+          }
+        },
+        "type": "object",
+        "required": [
+          "name",
+          "kind",
+          "yours",
+          "jobs",
+          "required_in",
+          "optional_in"
+        ],
+        "title": "WantedSkill"
       },
       "WorkplaceGroup": {
         "properties": {

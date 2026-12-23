@@ -351,6 +351,7 @@ _TEXTS: dict[str, tuple[str, str]] = {
     ),
     "not_internship": ("Staj ilanı değil", "Not an internship"),
     "too_far": ("Yol {minutes} dk, sınırın {limit} dk", "Commute is {minutes} min, limit {limit}"),
+    "skills_missing": ("Profilinde yok: {names}", "Not in your profile: {names}"),
     "low_score": ("Uygunluk düşük: {score}", "Low match: {score}"),
 }
 
