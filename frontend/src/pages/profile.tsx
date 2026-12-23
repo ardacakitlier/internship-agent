@@ -1,10 +1,10 @@
-import { FileCheck, FileX } from "lucide-react";
+import { FileCheck, FileX, UserRound } from "lucide-react";
 import { useTranslation } from "react-i18next";
-import type { ProfileView } from "@/api/client";
+import { isProfileMissing, type ProfileView } from "@/api/client";
 import { useProfile } from "@/api/queries";
 import { Page } from "@/components/page";
 import { Fact, Facts, Panel } from "@/components/panel";
-import { ErrorState, Loading } from "@/components/states";
+import { EmptyState, ErrorState, Loading } from "@/components/states";
 import { Skeleton } from "@/components/ui/skeleton";
 import { cn } from "@/lib/cn";
 import { useFormat } from "@/lib/format";
@@ -148,6 +148,11 @@ export function Component() {
   const { t } = useTranslation();
   const format = useFormat();
   const { data, error, refetch } = useProfile();
+  if (isProfileMissing(error)) {
+    return (
+      <EmptyState icon={UserRound} title={t("nav.noProfile")} hint={t("errors.profile_missing")} />
+    );
+  }
   if (error && !data) return <ErrorState error={error} onRetry={() => void refetch()} />;
   if (!data) return <ProfileSkeleton />;
   const { education, commute } = data;

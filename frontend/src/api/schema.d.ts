@@ -471,7 +471,7 @@ export interface components {
             free_weekly_hours: number;
             /**
              * Hours
-             * @description 'maybe' depends on where the office is. Null when the hours are not stated
+             * @description 'maybe' depends on where the office is. Summer internships always fit. Null when the hours are not stated
              */
             hours: ("yes" | "maybe" | "no") | null;
             /** Max Commute Minutes */

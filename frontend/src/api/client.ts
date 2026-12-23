@@ -34,6 +34,11 @@ export class ApiError extends Error {
   }
 }
 
+/** A new student has none until `internship-agent setup`. That is a start, not a fault. */
+export function isProfileMissing(error: Error | null): boolean {
+  return error instanceof ApiError && error.code === "profile_missing";
+}
+
 type QueryValue = string | number | boolean | null | undefined;
 
 function toAddress(path: string, query: Record<string, QueryValue | QueryValue[]>): string {

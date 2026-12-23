@@ -1,7 +1,7 @@
 import { defineConfig } from "@playwright/test";
 
 const PORT = 8799;
-/** For example "python -m internship_agent.cli" when the command is not installed. */
+/** The command, or a path to it when its environment is not active. */
 const agent = process.env.INTERNOS_COMMAND ?? "internship-agent";
 
 export default defineConfig({

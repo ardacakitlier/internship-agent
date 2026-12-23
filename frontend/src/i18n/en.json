@@ -76,7 +76,7 @@
   "errors": {
     "title": "This could not be loaded",
     "offline": "The InternOS program does not answer. Start it again with “internship-agent dashboard”.",
-    "profile_missing": "There is no profile yet. Run “internship-agent setup” in the terminal to create one.",
+    "profile_missing": "Run “internship-agent setup” in the terminal to create one.",
     "profile_invalid": "private/profile.yaml has a mistake. “internship-agent check” shows where.",
     "job_not_found": "This listing does not exist, or the database was replaced.",
     "database_unavailable": "The database cannot be read right now. If you updated the program, restart the dashboard.",

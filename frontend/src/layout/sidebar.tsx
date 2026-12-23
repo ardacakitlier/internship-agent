@@ -1,5 +1,6 @@
 import { useTranslation } from "react-i18next";
 import { Link, NavLink } from "react-router";
+import { isProfileMissing } from "@/api/client";
 import { useHealth, useProfile } from "@/api/queries";
 import { Tooltip } from "@/components/ui/tooltip";
 import { cn } from "@/lib/cn";
@@ -18,7 +19,13 @@ function initials(name: string): string {
 function Identity({ isCollapsed }: { isCollapsed: boolean }) {
   const { t } = useTranslation();
   const profile = useProfile();
-  const name = profile.data?.name ?? (profile.isError ? t("nav.noProfile") : "");
+  const name =
+    profile.data?.name ??
+    (isProfileMissing(profile.error)
+      ? t("nav.noProfile")
+      : profile.isError
+        ? t("nav.profile")
+        : "");
   const link = (
     <Link
       to="/profile"

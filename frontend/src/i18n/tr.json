@@ -76,7 +76,7 @@
   "errors": {
     "title": "Bu bölüm yüklenemedi",
     "offline": "InternOS programı yanıt vermiyor. “internship-agent dashboard” ile yeniden başlat.",
-    "profile_missing": "Henüz profil yok. Oluşturmak için terminalde “internship-agent setup” çalıştır.",
+    "profile_missing": "Oluşturmak için terminalde “internship-agent setup” çalıştır.",
     "profile_invalid": "private/profile.yaml dosyasında bir hata var. “internship-agent check” yerini gösterir.",
     "job_not_found": "Bu ilan yok ya da veritabanı değiştirilmiş.",
     "database_unavailable": "Veritabanı şu an okunamıyor. Programı güncellediysen paneli yeniden başlat.",

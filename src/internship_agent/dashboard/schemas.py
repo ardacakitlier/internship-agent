@@ -100,7 +100,8 @@ class Fit(BaseModel):
 
     free_weekly_hours: int = Field(description="Left of the week, after classes and this commute")
     hours: Literal["yes", "maybe", "no"] | None = Field(
-        description="'maybe' depends on where the office is. Null when the hours are not stated"
+        description="'maybe' depends on where the office is. Summer internships always fit. "
+        "Null when the hours are not stated"
     )
     max_commute_minutes: int
     commute: Literal["yes", "no"] | None = Field(description="Null without an exact address")

@@ -324,6 +324,13 @@ describe("profile and settings", () => {
     expect(screen.getByText("Nothing added")).toBeInTheDocument();
   });
 
+  it("tells a new student how to start, and does not call it an error", async () => {
+    openApp("/profile", { profile: [404, "profile_missing"] });
+    expect(await (await main()).findByText("No profile yet")).toBeInTheDocument();
+    expect(screen.getByText(/internship-agent setup/)).toBeInTheDocument();
+    expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+  });
+
   it("shows what is configured, and no value of it", async () => {
     openApp("/settings", { settings: { ...settings, is_demo: true } });
     expect(await (await main()).findByText("Configured")).toBeInTheDocument();
@@ -355,7 +362,6 @@ describe("loading and errors", () => {
   );
 
   it.each([
-    ["/profile", "profile", [404, "profile_missing"], /no profile yet/],
     ["/profile", "profile", [503, "profile_invalid"], /has a mistake/],
     ["/discover", "jobs", [503, "database_unavailable"], /cannot be read right now/],
     ["/usage", "usage", [500, "internal_error"], /Something went wrong/],

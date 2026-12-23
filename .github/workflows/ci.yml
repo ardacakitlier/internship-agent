@@ -28,3 +28,39 @@ jobs:
       - run: mypy
       - run: pytest
       - run: internship-agent demo
+
+  dashboard:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: frontend
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.14"
+          cache: pip
+          cache-dependency-path: pyproject.toml
+      - run: npm ci
+      - run: npm run format:check
+      - run: npm run lint
+      - run: npm run api:check
+      - run: npm test
+      - run: npm run build # checks the types first
+      - run: pip install -e ..
+      - run: npx playwright install --with-deps chromium
+      - run: npm run e2e
+      - uses: actions/upload-artifact@v7
+        if: failure()
+        with:
+          name: browser-tests
+          path: frontend/test-results/
+      - name: The package contains the built pages
+        run: |
+          pip wheel .. --no-deps -w /tmp/wheel
+          python -m zipfile -l /tmp/wheel/*.whl | grep internship_agent/dashboard/static/index.html

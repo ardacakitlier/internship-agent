@@ -1538,7 +1538,7 @@
               }
             ],
             "title": "Hours",
-            "description": "'maybe' depends on where the office is. Null when the hours are not stated"
+            "description": "'maybe' depends on where the office is. Summer internships always fit. Null when the hours are not stated"
           },
           "max_commute_minutes": {
             "type": "integer",

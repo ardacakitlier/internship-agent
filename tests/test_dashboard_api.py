@@ -253,6 +253,13 @@ def test_unknown_facts_stay_unknown(add, ask) -> None:
     assert vague["commute"]["is_exact"] is False
 
 
+def test_a_summer_internship_fits_any_week(add, ask) -> None:
+    """Regression: a full-time summer listing was shown as fitting and called 'no' by the API."""
+    add(80, weekly_hours=40, runs_during_term=False)
+    add(80, title="Same hours during the term", weekly_hours=40, runs_during_term=True)
+    assert [ask(f"jobs/{job}")["fit"]["hours"] for job in (1, 2)] == ["yes", "no"]
+
+
 def test_a_listing_that_does_not_exist(ask) -> None:
     assert ask("jobs/7", expect=404)["error"]["code"] == "job_not_found"
     ask("jobs/0", expect=422)
