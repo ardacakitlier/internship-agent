@@ -197,7 +197,7 @@ class Bot:
         cv = self._cvs.chosen_for(stored.id).path
         if recipient and not cv.is_file():
             # Checked first, because a letter that cannot be sent still costs money.
-            self._chat.send(self._text("cv_problem", error=_esc(f"CV not found: {cv}")))
+            self._chat.send(self._text("cv_problem", error=_esc(f"CV not found: {cv.name}")))
             return
         self._chat.send(self._text("writing"))
         language, warning = letter_language(stored.assessment, self._profile), ""

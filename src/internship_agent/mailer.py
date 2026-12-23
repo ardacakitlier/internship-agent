@@ -62,9 +62,10 @@ def build_message(
     try:
         cv_content = cv.read_bytes()
     except FileNotFoundError:
-        raise MailError(f"CV not found: {cv}") from None
+        # Only the name: the message goes through Telegram, and the folders name the student.
+        raise MailError(f"CV not found: {cv.name}") from None
     except OSError as error:
-        raise MailError(f"CV could not be read ({type(error).__name__}): {cv}") from error
+        raise MailError(f"CV could not be read ({type(error).__name__}): {cv.name}") from error
     message = EmailMessage()
     message["From"] = f"{profile.name} <{profile.email}>"
     message["To"] = recipient

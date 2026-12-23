@@ -98,10 +98,17 @@ class CvFiles:
         """A copy of the student's own file, because that file may change after it was sent."""
         key = hashlib.sha256(content).hexdigest()
         for version in self._store.cvs():
-            if version.kind == "own" and version.key == key and self.path_of(version).is_file():
+            if version.kind == "own" and version.key == key and self._holds(version, content):
                 return version
         write = self._writer("own", self._own.suffix, content)
         return self._store.add_cv("own", key, None, None, write)
+
+    def _holds(self, version: CvVersion, content: bytes) -> bool:
+        """Read again, because the file could have been changed or damaged since."""
+        try:
+            return self.path_of(version).read_bytes() == content
+        except OSError:
+            return False
 
     def remove(self, version: CvVersion) -> bool:
         """False when it was sent with an application."""

@@ -670,7 +670,9 @@ class Store:
         - the draft is open, so a double tap cannot send two emails
         - the button belongs to the newest preview, because an older one must not send a text
           that the student has not seen above that button
-        - the email, with its CV, is the one in that preview ('changed' when only this fails)
+        - the email, with its CV, is the one in that preview ('changed' when only this fails,
+          or the next one)
+        - the version of the CV was not deleted a moment ago
         """
         with self._db:
             cursor = self._db.execute(
@@ -679,8 +681,9 @@ class Store:
                    WHERE job_id = ? AND message_id = ? AND status IN ('draft', 'failed')
                      AND content_hash = ?
                      AND EXISTS (SELECT 1 FROM jobs
-                                 WHERE jobs.id = drafts.job_id AND jobs.status = 'offered')""",
-                (mail_id, cv_id, job_id, message_id, content_hash),
+                                 WHERE jobs.id = drafts.job_id AND jobs.status = 'offered')
+                     AND (? IS NULL OR EXISTS (SELECT 1 FROM cvs WHERE id = ?))""",
+                (mail_id, cv_id, job_id, message_id, content_hash, cv_id, cv_id),
             )
             if cursor.rowcount == 1:
                 self._note(job_id, "sending")

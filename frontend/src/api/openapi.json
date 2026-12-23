@@ -2340,6 +2340,7 @@
               "other_word",
               "implied",
               "not_listed",
+              "only_named",
               "missing"
             ],
             "title": "Kind"

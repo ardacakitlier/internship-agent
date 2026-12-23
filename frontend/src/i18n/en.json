@@ -633,6 +633,7 @@
       "other_word": "Your CV writes {{yours}}, the listing {{word}}. Use the listing’s word too",
       "implied": "{{yours}} covers it, but your CV does not name it. Name it too",
       "not_listed": "Your CV shows it, but your profile does not list it: {{where}}. Add it to private/profile.yaml",
+      "only_named": "Your CV names it, but your profile does not list it. Add it to private/profile.yaml",
       "missing": "Neither in your profile nor in your CV. Add it only if you really know it"
     },
     "noAdvice": "The listing names no technology that is known here.",

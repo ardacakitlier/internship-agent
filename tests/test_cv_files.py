@@ -275,7 +275,7 @@ def test_check_reads_the_file_that_would_be_sent(command) -> None:
 def test_a_mistake_in_the_details_is_named_without_the_values(
     command, tmp_path: Path, monkeypatch, capsys
 ) -> None:
-    (tmp_path / "private" / "cv.yaml").write_text("experience: [{role: SECRET}]\ntitel: SECRET")
+    (tmp_path / "private" / "cv.yaml").write_text("experience: [{role: [SECRET]}]\ntitel: SECRET")
     with pytest.raises(SystemExit) as problem:
         command("build")
     monkeypatch.setattr(sys, "argv", ["internship-agent", "check"])
@@ -283,7 +283,7 @@ def test_a_mistake_in_the_details_is_named_without_the_values(
     checked = capsys.readouterr().out
     assert "❌ cv.yaml" in checked
     for said in (str(problem.value), checked):
-        assert "titel" in said
+        assert "titel" in said and "experience.0.role" in said
         assert "SECRET" not in said
 
 
@@ -312,11 +312,3 @@ def test_wrong_numbers_are_explained(command, words, text) -> None:
     with pytest.raises(SystemExit) as problem:
         command(*words)
     assert text in str(problem.value)
-
-
-def test_a_mistake_in_the_details_is_named_without_its_value(command, tmp_path: Path) -> None:
-    (tmp_path / "private" / "cv.yaml").write_text("experience: [{role: [secret]}]", "utf-8")
-    with pytest.raises(SystemExit) as problem:
-        command("build")
-    assert "experience.0.role" in str(problem.value)
-    assert "secret" not in str(problem.value)

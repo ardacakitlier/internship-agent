@@ -437,6 +437,10 @@ _TEXTS: dict[str, tuple[str, str]] = {
         "{where} bunu gösteriyor ama profilinde yok. profile.yaml'a ekle",
         "{where} shows it, but your profile does not list it. Add it to profile.yaml",
     ),
+    "cv_advice_only_named": (
+        "CV'nde adı geçiyor ama profilinde yok. profile.yaml'a ekle",
+        "your CV names it, but your profile does not list it. Add it to profile.yaml",
+    ),
     "cv_advice_missing": (
         "ne profilinde ne CV'nde var. Ancak gerçekten biliyorsan ekle",
         "neither in your profile nor in your CV. Add it only if you really know it",

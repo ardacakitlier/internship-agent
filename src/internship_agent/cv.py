@@ -153,10 +153,13 @@ def _sentence(text: str) -> str:
 
 def _projects(profile: Profile, details: CvDetails) -> list[Entry]:
     """Those of cv.yaml first, in the order of the student."""
-    known = {project.name.casefold(): project for project in profile.projects}
+    others = list(profile.projects)  # two can have the same name
     entries = []
     for more in details.projects:
-        project = known.pop(more.name.casefold(), None)
+        name = more.name.casefold()
+        project = next((one for one in others if one.name.casefold() == name), None)
+        if project:
+            others.remove(project)
         entries.append(
             Entry(
                 title=_line(project.name if project else more.name),
@@ -169,7 +172,7 @@ def _projects(profile: Profile, details: CvDetails) -> list[Entry]:
         )
     entries += [
         Entry(title=_line(one.name), url=_link(one.url), text=_sentence(one.description))
-        for one in known.values()
+        for one in others
     ]
     return entries
 
@@ -275,8 +278,11 @@ def fit(
 # 'other_word': the CV writes it in another way than the listing.
 # 'implied': the student has it, but the CV does not name it.
 # 'not_listed': a project shows it, and the profile does not list it.
+# 'only_named': the title, the summary or a certificate names it, and the profile does not list it.
 # 'missing': neither the profile nor the CV has it.
-AdviceKind = Literal["shown", "listed", "other_word", "implied", "not_listed", "missing"]
+AdviceKind = Literal[
+    "shown", "listed", "other_word", "implied", "not_listed", "only_named", "missing"
+]
 
 
 class Advice(NamedTuple):
@@ -296,20 +302,25 @@ def advise(
     in_cv = words_for(document.text(), student.unknown)
     in_listing = words_for(f"{job.title}\n{job.description}", student.unknown)
     shown = [(entry.title, student.shown_in(entry.sentences)) for entry in document.entries]
-    return [_advice(need, student, shown, in_cv, in_listing) for need in needs]
+    named = student.shown_in([document.title, document.summary, *document.certificates])
+    return [_advice(need, student, shown, named, in_cv, in_listing) for need in needs]
 
 
 def _advice(
     need: Need,
     student: StudentSkills,
     shown: list[tuple[str, set[str]]],
+    named_elsewhere: set[str],
     in_cv: dict[str, list[str]],
     in_listing: dict[str, list[str]],
 ) -> Advice:
     where = tuple(title for title, names in shown if not names.isdisjoint(need.options))
     advice = Advice("missing", need.options, need.is_optional, need.yours, where=where)
     if need.yours is None:
-        return advice._replace(kind="not_listed") if where else advice
+        if where:
+            return advice._replace(kind="not_listed")
+        is_named = not named_elsewhere.isdisjoint(need.options)
+        return advice._replace(kind="only_named") if is_named else advice
     named = [name for name in need.options if name in in_cv]
     if not named:
         return advice._replace(kind="implied")

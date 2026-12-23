@@ -180,6 +180,24 @@ def test_advice_says_what_the_cv_shows(document, student, make_job) -> None:
     assert (found["Rust"].kind, found["Rust"].is_optional) == ("missing", True)
 
 
+def test_advice_reads_the_whole_cv(document, student, make_job) -> None:
+    changes = {"summary": "I like Rust.", "certificates": ["AWS Cloud Practitioner"]}
+    skills = StudentSkills(student.skills)
+    job = make_job(title="Intern", description="You know Rust, AWS and Kubernetes.")
+    cv = document.model_copy(update=changes)
+    found = {one.options[0]: one.kind for one in advise(cv, job, skills.needs(job), skills)}
+    assert found == {"Rust": "only_named", "AWS": "only_named", "Kubernetes": "missing"}
+
+
+def test_projects_with_the_same_name_both_stay(student) -> None:
+    same = [{"name": "Tool", "description": "one"}, {"name": "tool", "description": "two"}]
+    changed = Profile.model_validate(student.model_dump() | {"projects": same})
+    assert [one.text for one in compose(changed, CvDetails()).projects] == ["One", "Two"]
+    details = CvDetails.model_validate({"projects": [{"name": "TOOL", "when": "2026"}]})
+    projects = compose(changed, details).projects
+    assert [(one.text, one.when) for one in projects] == [("One", "2026"), ("Two", "")]
+
+
 def test_advice_names_the_word_of_the_listing(student, make_job) -> None:
     changed = Profile.model_validate(student.model_dump() | {"skills": ["k8s", "PostgreSQL"]})
     job = make_job(title="Intern", description="You know Kubernetes and SQL.")

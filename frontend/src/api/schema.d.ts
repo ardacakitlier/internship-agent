@@ -761,7 +761,7 @@ export interface components {
              * Kind
              * @enum {string}
              */
-            kind: "shown" | "listed" | "other_word" | "implied" | "not_listed" | "missing";
+            kind: "shown" | "listed" | "other_word" | "implied" | "not_listed" | "only_named" | "missing";
             /** Options */
             options: string[];
             /** Is Optional */

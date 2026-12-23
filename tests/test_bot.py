@@ -276,7 +276,7 @@ def test_missing_cv_stops_the_email(world, cv: Path) -> None:
     cv.unlink()
     world.press(f"send:{job_id}")
     assert world.mailer.sent == []
-    assert "CV not found" in world.chat.last
+    assert "CV not found: cv.pdf" in world.chat.last, "not where it is on this computer"
 
 
 def test_listing_text_cannot_inject_markup(world) -> None:
@@ -439,7 +439,7 @@ def test_no_letter_is_paid_for_without_a_cv(world, cv: Path) -> None:
     cv.unlink()
     job_id = world.offer()
     world.press(f"apply:{job_id}")
-    assert "CV not found" in world.chat.last
+    assert "CV not found: cv.pdf" in world.chat.last, "not where it is on this computer"
     assert world.writer.languages == []
     cv.write_bytes(content)
     world.press(f"apply:{job_id}", 1)
@@ -669,6 +669,26 @@ def test_a_new_version_after_the_preview_is_shown_first(world, cvs, profile) -> 
     assert len(world.mailer.sent) == 1
 
 
+def test_a_version_that_is_removed_while_sending_stops_the_email(
+    world, cvs, profile, monkeypatch
+) -> None:
+    claim = world.store.claim_draft
+    job_id = world.offer()
+    built = made_for(world, cvs, job_id, profile)
+
+    def remove_then_claim(*args):
+        cvs.remove(built.version)  # `internship-agent cv remove`, in another window
+        return claim(*args)
+
+    monkeypatch.setattr(world.store, "claim_draft", remove_then_claim)
+    world.press(f"apply:{job_id}")
+    world.press(f"send:{job_id}")
+    assert world.mailer.sent == [], "nobody could tell later which CV the company got"
+    monkeypatch.setattr(world.store, "claim_draft", claim)
+    world.press(f"send:{job_id}")
+    assert len(world.mailer.sent) == 1, "the new preview has the student's own file"
+
+
 def test_the_students_own_file_is_kept_as_it_was_sent(world, cvs, cv) -> None:
     first, second = world.offer(), world.offer(title="Other", url="https://example.com/2")
     original = cv.read_bytes()
@@ -681,6 +701,17 @@ def test_the_students_own_file_is_kept_as_it_was_sent(world, cvs, cv) -> None:
     assert (version.kind, version.job_id) == ("own", None), "one copy for both"
     assert cvs.path_of(version).read_bytes() == original
     assert {use.job_id for use in world.store.cv_uses()} == {first, second}
+
+
+def test_a_damaged_copy_is_not_taken_for_what_was_sent(world, cvs, cv) -> None:
+    kept = cvs.keep_own(cv.read_bytes())
+    cvs.path_of(kept).write_bytes(b"something else")
+    job_id = world.offer()
+    world.press(f"apply:{job_id}")
+    world.press(f"send:{job_id}")
+    (use,) = world.store.cv_uses()
+    assert use.cv_id != kept.id
+    assert cvs.path_of(world.store.cv(use.cv_id)).read_bytes() == cv.read_bytes()
 
 
 def test_test_mode_sends_no_cv_to_anybody(world, tmp_path) -> None:

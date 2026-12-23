@@ -633,6 +633,7 @@
       "other_word": "CV’nde {{yours}}, ilanda {{word}} diye geçiyor. İlandaki yazımı da kullan",
       "implied": "{{yours}} bunu kapsıyor ama CV’nde adı geçmiyor. Adını da yaz",
       "not_listed": "CV’n gösteriyor ama profilinde yok: {{where}}. private/profile.yaml dosyasına ekle",
+      "only_named": "CV’nde adı geçiyor ama profilinde yok. private/profile.yaml dosyasına ekle",
       "missing": "Ne profilinde ne CV’nde var. Ancak gerçekten biliyorsan ekle"
     },
     "noAdvice": "İlanda burada tanınan bir teknoloji geçmiyor.",
