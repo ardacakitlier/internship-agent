@@ -1,0 +1,251 @@
+import type {
+  ApplicationPage,
+  JobDetail,
+  JobPage,
+  JobSummary,
+  Overview,
+  ProfileView,
+  SettingsView,
+  Usage,
+} from "@/api/client";
+
+export const job: JobSummary = {
+  id: 1,
+  title: "Python Intern",
+  company: "Quillstack",
+  location: "Warszawa, Wola",
+  is_remote: false,
+  source: "linkedin alert",
+  status: "offered",
+  application: "draft",
+  match: { score: 87, level: "strong", assessed_by: "ai" },
+  commute: { minutes: 25, is_exact: true },
+  weekly_hours: 20,
+  found_at: "2026-12-20T08:00:00Z",
+  posted_at: null,
+};
+
+/** As little as the API can say about a listing. */
+export const unknownJob: JobSummary = {
+  ...job,
+  id: 2,
+  title: "Mystery Trainee",
+  company: "",
+  location: "",
+  status: "new",
+  application: null,
+  match: null,
+  commute: null,
+  weekly_hours: null,
+  found_at: null,
+};
+
+export const jobDetail: JobDetail = {
+  ...job,
+  url: "https://example.com/jobs/1",
+  description: "First line\n<img src=x onerror=alert(1)>",
+  sources: ["linkedin alert", "greenhouse"],
+  office_address: "ul. Przykładowa 1",
+  season: "term",
+  languages: [
+    { code: "en", level: "B2", yours: "C1", is_met: true },
+    { code: "de", level: "B1", yours: null, is_met: false },
+  ],
+  fit: { free_weekly_hours: 24, hours: "yes", max_commute_minutes: 45, commute: "yes" },
+  reasons_for: ["Python is used daily"],
+  reasons_against: ["Needs German"],
+  application_detail: { state: "draft", channel: "email", changed_at: "2026-12-21T09:00:00Z" },
+  history: [
+    { kind: "found", at: "2026-12-20T08:00:00Z" },
+    { kind: "drafted", at: "2026-12-21T09:00:00Z" },
+  ],
+};
+
+export const unknownDetail: JobDetail = {
+  ...unknownJob,
+  url: null,
+  description: "",
+  sources: ["adzuna"],
+  office_address: null,
+  season: null,
+  languages: null,
+  fit: null,
+  reasons_for: [],
+  reasons_against: [],
+  application_detail: null,
+  history: [],
+};
+
+export function jobPage(items: JobSummary[], total = items.length): JobPage {
+  return { items, total, page: 1, page_size: 25, pages: Math.ceil(total / 25) };
+}
+
+export const filterOptions = {
+  locations: [{ value: "Warszawa, Wola", count: 3 }],
+  statuses: { new: 4, offered: 1, applied: 0, skipped: 2, rejected: 5 },
+};
+
+const quota = { used: 6, limit: 10, remaining: 4 };
+
+export const overview: Overview = {
+  first_name: "Mira",
+  discovered: { total: 1234, last_7_days: 24, per_day: [{ day: "2026-12-20", count: 3 }] },
+  strong_matches: 8,
+  strong_match_score: 80,
+  waiting_for_you: 2,
+  applied: 9,
+  applied_last_7_days: 1,
+  applications: {
+    offered: 2,
+    draft: 0,
+    sending: 0,
+    failed: 1,
+    applied: 9,
+    cancelled: 0,
+    skipped: 0,
+  },
+  top_matches: [job],
+  recent: [unknownJob],
+  activity: [
+    { kind: "search", at: "2026-12-21T08:00:00Z", found: 4, offered: 1 },
+    { kind: "sent", at: "2026-12-20T08:00:00Z", job_id: 1, title: "Python Intern" },
+  ],
+  last_search: { finished_at: "2026-12-21T08:00:00Z", found: 4, offered: 1, failed_sources: 1 },
+  run_at: "08:30",
+  ai: {
+    mode: "economy",
+    assessments_today: quota,
+    letters_today: { used: 1, limit: 3, remaining: 2 },
+    fallback: { is_on: false, assessments: null, letters: null, problem: null },
+  },
+};
+
+export const emptyOverview: Overview = {
+  ...overview,
+  first_name: null,
+  discovered: { total: 0, last_7_days: null, per_day: [] },
+  strong_matches: 0,
+  waiting_for_you: 0,
+  applied: 0,
+  applied_last_7_days: 0,
+  applications: {
+    offered: 0,
+    draft: 0,
+    sending: 0,
+    failed: 0,
+    applied: 0,
+    cancelled: 0,
+    skipped: 0,
+  },
+  top_matches: [],
+  recent: [],
+  activity: [],
+  last_search: null,
+  ai: { ...overview.ai, mode: "free", fallback: null },
+};
+
+export const applications: ApplicationPage = {
+  items: [
+    {
+      job_id: 1,
+      title: "Python Intern",
+      company: "Quillstack",
+      source: "adzuna",
+      state: "applied",
+      channel: "form",
+      match: job.match,
+      changed_at: null,
+    },
+  ],
+  total: 1,
+  page: 1,
+  page_size: 25,
+  pages: 1,
+  states: { offered: 2, draft: 0, sending: 0, failed: 0, applied: 1, cancelled: 0, skipped: 0 },
+};
+
+const totals = {
+  assessments: quota,
+  letters: { used: 3, limit: 3, remaining: 0 },
+  requests: 9,
+  failed: 2,
+  cache_hits: 5,
+  input_tokens: 12345,
+  output_tokens: 678,
+  cost: { usd: 0.0342, calls_without_price: 1 },
+};
+
+export const usage: Usage = {
+  mode: "economy",
+  assess_model: "claude-haiku-5-5",
+  letter_model: "claude-opus-5-6",
+  timezone: "Europe/Warsaw",
+  has_prices: true,
+  today: totals,
+  month: { ...totals, cost: { usd: 1.5, calls_without_price: 0 } },
+  fallback: { is_on: true, assessments: null, letters: "day", problem: "no connection" },
+  history: [
+    {
+      day: "2026-12-21",
+      assessments: 6,
+      letters: 3,
+      cache_hits: 5,
+      input_tokens: 12345,
+      output_tokens: 678,
+      cost: { usd: 0.0342, calls_without_price: 0 },
+    },
+  ],
+};
+
+export const profile: ProfileView = {
+  name: "Mira Halden",
+  education: {
+    university: "Northbridge University",
+    degree: "Computer Engineering",
+    year: 3,
+    graduation: "2028",
+  },
+  skills: ["Python"],
+  interests: [],
+  languages: [{ code: "pl", level: "B1" }],
+  availability: {
+    work_start: "08:00",
+    work_end: "18:00",
+    weekly_hours: 8,
+    shortest_shift_hours: 4,
+    longest_shift_hours: 8,
+    days: [
+      { day: "mon", busy: [], free_hours: 10, counts: true },
+      {
+        day: "tue",
+        busy: [{ start: "09:00", end: "17:00", label: "labs" }],
+        free_hours: 1,
+        counts: false,
+      },
+    ],
+  },
+  commute: { max_minutes: 45, accepts_remote: true },
+  min_score: 60,
+  max_offers_per_day: 5,
+  has_cv: false,
+};
+
+export const settings: SettingsView = {
+  run_at: "08:30",
+  sends_real_emails: false,
+  ai: {
+    mode: "economy",
+    assess_model: "claude-haiku-5-5",
+    letter_model: "claude-opus-5-6",
+    assessments: { per_day: 10, per_month: 200 },
+    letters: { per_day: 3, per_month: 60 },
+    timezone: "Europe/Warsaw",
+  },
+  integrations: [
+    { name: "claude", state: "configured" },
+    { name: "gmail", state: "incomplete" },
+    { name: "adzuna", state: "off" },
+  ],
+  version: "0.3.0",
+  is_demo: false,
+};

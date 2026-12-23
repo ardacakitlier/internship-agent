@@ -1,0 +1,5 @@
+src/api/openapi.json
+src/api/schema.d.ts
+package-lock.json
+test-results
+playwright-report
