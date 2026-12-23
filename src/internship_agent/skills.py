@@ -14,6 +14,7 @@ from typing import Literal, NamedTuple
 from .models import Job
 from .profile import Profile
 from .text import normalize, sentences
+from .texts import Texts
 
 SkillKind = Literal[
     "language", "frontend", "backend", "database", "data", "ai", "infrastructure", "testing",
@@ -405,6 +406,7 @@ def kind_of(name: str) -> SkillKind:
 
 
 _START, _PER_SKILL, _PER_INTEREST, _MOST = 40, 12, 8, 95
+_MOST_MISSING = 4  # names in one reason
 
 
 class Keywords(NamedTuple):
@@ -423,6 +425,14 @@ class Keywords(NamedTuple):
     def score(self) -> int:
         points = self.per_skill * len(self.skills) + self.per_interest * len(self.interests)
         return min(self.most, self.start + points)
+
+    def reasons_for(self) -> list[str]:
+        known = self.skills + self.interests
+        return [", ".join(known)] if known else []
+
+    def reasons_against(self, text: Texts) -> list[str]:
+        names = ", ".join("/".join(need.options) for need in self.missing[:_MOST_MISSING])
+        return [text("skills_missing", names=names)] if names else []
 
 
 def keywords(job: Job, profile: Profile) -> Keywords:

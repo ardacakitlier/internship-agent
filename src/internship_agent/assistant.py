@@ -14,7 +14,7 @@ from .errors import AssistantError, AssistantUnavailable, KnownUnusable
 from .models import Assessment, Job, LanguageNeed, Letter
 from .profile import Profile
 from .settings import Effort
-from .skills import Keywords, keywords
+from .skills import keywords
 from .store import Operation, Tokens
 from .text import normalize, sentences, without_legal_notices
 from .texts import Texts
@@ -311,13 +311,11 @@ class RuleAssistant:
         r"\b(?P<high>\d{2})\s*(?:h|hours|hrs|godzin\w*|godz)\b[^.\n]{0,20}\b(?:week|ty(?:g|dz)\w*)"
     )
     _SUMMER = re.compile(r"\b(summer|july|august|lato|wakacj\w*|letni\w*|lipiec|sierpien)\b")
-    _MOST_MISSING = 4
     _STREET = re.compile(r"\bul\.\s*[A-ZŁŚŻŹĆÓ][\w .]{2,40}?\s\d+\w?\b")
 
     def assess(self, job: Job, profile: Profile) -> Assessment:
         text = normalize(f"{job.title} {job.description}")
         found = keywords(job, profile)
-        known = found.skills + found.interests
         street = self._STREET.search(job.description)
         return Assessment(
             is_internship=True,
@@ -327,14 +325,9 @@ class RuleAssistant:
             weekly_hours=self._fewest_hours(text),
             runs_during_term=False if self._SUMMER.search(text) else None,
             office_address=street.group() if street else None,
-            reasons_for=[", ".join(known)] if known else [],
-            reasons_against=self._missing(found, profile),
+            reasons_for=found.reasons_for(),
+            reasons_against=found.reasons_against(Texts(profile.message_language)),
         )
-
-    def _missing(self, found: Keywords, profile: Profile) -> list[str]:
-        names = ", ".join("/".join(need.options) for need in found.missing[: self._MOST_MISSING])
-        text = Texts(profile.message_language)
-        return [text("skills_missing", names=names)] if names else []
 
     def recall(self, job: Job, profile: Profile) -> Assessment | None:
         """Nothing: keywords are no answer from the AI, and reading again is free."""
