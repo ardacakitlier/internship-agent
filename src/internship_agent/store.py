@@ -101,8 +101,9 @@ HISTORY_SINCE = "history_since"
 
 # Failed and interrupted requests count too: it is unknown whether they were billed.
 _COUNTED = "status IN ('started', 'ok', 'failed')"
-# An opening that no source has shown for this long is probably closed.
-_LISTED_WITHIN = "-30 days"
+# An opening that no source has shown for this long is probably closed. The search and the
+# dashboard both ask with this condition, so they agree on what is still open.
+STILL_LISTED = "jobs.seen_at >= datetime('now', '-30 days')"
 
 
 class StoreError(Exception):
@@ -261,13 +262,15 @@ class Store:
             return False
         job_id = self._same_opening_elsewhere(job, is_only_one)
         is_new = job_id is None
-        if is_new:
+        if job_id is None:
             job_id = self._db.execute(
                 "INSERT INTO jobs (title_key, job) VALUES (?, ?)",
                 (title_key(job), job.model_dump_json()),
             ).lastrowid
             assert job_id is not None
             self._note(job_id, "found")
+        else:
+            self._note_listed(job_id)
         self._db.execute(
             "INSERT INTO listings VALUES (?, ?, ?)", (listing_keys(job)[0], job.source, job_id)
         )
@@ -300,7 +303,7 @@ class Store:
                JOIN listings ON listings.job_id = jobs.id WHERE listings.key = ?""",
             (key,),
         ).fetchone()
-        self._db.execute("UPDATE jobs SET seen_at = CURRENT_TIMESTAMP WHERE id = ?", (row["id"],))
+        self._note_listed(row["id"])
         is_unseen = row["status"] in {"new", "rejected"}
         if is_unseen and has_changed(Job.model_validate_json(row["job"]), job):
             self._db.execute(
@@ -308,6 +311,10 @@ class Store:
                        assessment = NULL, decision = NULL WHERE id = ?""",
                 (job.model_dump_json(), title_key(job), row["id"]),
             )
+
+    def _note_listed(self, job_id: int) -> None:
+        """A source shows it today. This never changes what was decided about it."""
+        self._db.execute("UPDATE jobs SET seen_at = CURRENT_TIMESTAMP WHERE id = ?", (job_id,))
 
     def _same_opening_elsewhere(self, job: Job, is_only_one: bool) -> int | None:
         if not title_key(job):
@@ -343,9 +350,7 @@ class Store:
     def open_jobs(self) -> list[StoredJob]:
         """Openings with no final answer yet, without those that are no longer listed."""
         rows = self._db.execute(
-            """SELECT * FROM jobs WHERE status = 'new' AND seen_at >= datetime('now', ?)
-               ORDER BY id""",
-            (_LISTED_WITHIN,),
+            f"SELECT * FROM jobs WHERE status = 'new' AND {STILL_LISTED} ORDER BY id"
         )
         return [to_job(row) for row in rows]
 
