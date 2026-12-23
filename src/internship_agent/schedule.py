@@ -1,5 +1,6 @@
 """Works out how many hours a week are left for an internship."""
 
+import math
 from datetime import time
 
 from .profile import WEEKDAYS, Profile
@@ -42,7 +43,26 @@ def counted_hours(slot: float) -> float:
     return min(slot, LONGEST_SHIFT_HOURS) if slot >= SHORTEST_SHIFT_HOURS else 0
 
 
-def available_weekly_hours(profile: Profile, travel_minutes: int = 0) -> float:
-    """Hours free for work, ignoring gaps too short to be worth a shift."""
-    slots = (longest_free_slot(profile, day, travel_minutes) for day in range(len(WEEKDAYS)))
-    return sum(counted_hours(slot) for slot in slots)
+def available_weekly_hours(
+    profile: Profile, travel_minutes: int = 0, office_days: int = len(WEEKDAYS)
+) -> float:
+    """Hours free for work, ignoring gaps too short to be worth a shift.
+
+    With fewer office days, the student goes there when the trip costs the least.
+    """
+    days = range(len(WEEKDAYS))
+    at_home = [counted_hours(longest_free_slot(profile, day)) for day in days]
+    after_trip = [counted_hours(longest_free_slot(profile, day, travel_minutes)) for day in days]
+    lost = sorted(all_ - left for all_, left in zip(at_home, after_trip, strict=True))
+    return sum(at_home) - sum(lost[:office_days])
+
+
+def weekly_travel_hours(
+    minutes: int, weekly_hours: int | None, office_days: int | None
+) -> float | None:
+    """There and back in a week, on the stated office days or on the fewest that hold the hours."""
+    if office_days is None:
+        if not weekly_hours:
+            return None
+        office_days = min(len(WEEKDAYS), math.ceil(weekly_hours / LONGEST_SHIFT_HOURS))
+    return round(2 * minutes * office_days / 60, 1)

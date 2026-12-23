@@ -253,3 +253,20 @@ def test_wrong_gmail_password_is_reported(monkeypatch: pytest.MonkeyPatch) -> No
     monkeypatch.setattr(imaplib, "IMAP4_SSL", FakeInbox)
     with pytest.raises(SourceError, match="Gmail"):
         EmailAlerts("a@example.com", "wrong").fetch(wanted)
+
+
+def test_the_source_says_where_the_work_happens() -> None:
+    lever = [{**LEVER[0], "workplaceType": kind} for kind in ("remote", "hybrid", "onsite", "new")]
+    ashby = [{**ASHBY["jobs"][0], "workplaceType": kind} for kind in ("Hybrid", "OnSite", None)]
+    places = [{"remote": True}, {"hybrid": True}, {}]
+    company = {"identifier": "Acme"}
+    smart = [{"id": "1", "name": "S", "company": company, "location": place} for place in places]
+    jobs = [
+        *parse_lever(lever, "Acme"),
+        *parse_ashby({"jobs": ashby}, "Acme"),
+        *parse_smartrecruiters({"content": smart}, "Acme"),
+    ]
+    assert [job.workplace for job in jobs] == [
+        "remote", "hybrid", "office", None, "hybrid", "office", None, None, "hybrid", None,
+    ]  # fmt: skip
+    assert [job.is_remote for job in jobs[-3:]] == [True, False, False]

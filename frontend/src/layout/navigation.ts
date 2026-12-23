@@ -4,6 +4,7 @@ import {
   Gauge,
   House,
   type LucideIcon,
+  Route,
   Send,
   Settings2,
   UserRound,
@@ -11,7 +12,15 @@ import {
 
 export interface PageLink {
   path: string;
-  name: "overview" | "discover" | "applications" | "calendar" | "usage" | "profile" | "settings";
+  name:
+    | "overview"
+    | "discover"
+    | "applications"
+    | "calendar"
+    | "commute"
+    | "usage"
+    | "profile"
+    | "settings";
   icon: LucideIcon;
 }
 
@@ -21,6 +30,7 @@ export const PAGES: PageLink[] = [
   { path: "/discover", name: "discover", icon: Compass },
   { path: "/applications", name: "applications", icon: Send },
   { path: "/calendar", name: "calendar", icon: CalendarDays },
+  { path: "/commute", name: "commute", icon: Route },
   { path: "/usage", name: "usage", icon: Gauge },
   { path: "/profile", name: "profile", icon: UserRound },
   { path: "/settings", name: "settings", icon: Settings2 },

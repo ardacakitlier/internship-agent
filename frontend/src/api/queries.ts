@@ -64,6 +64,12 @@ export const useApplications = (query: ApplicationFilters) =>
     refetchInterval: REFRESH,
   });
 
+export const useCommute = () =>
+  useQuery({
+    queryKey: ["commute"],
+    queryFn: ({ signal }) => get("/api/v1/commute", { signal }),
+  });
+
 export const useCalendar = (week: string | undefined) =>
   useQuery({
     queryKey: ["calendar", week],

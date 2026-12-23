@@ -77,6 +77,7 @@ the address.
 | Discover | every listing, with search, filters, sorting and pages |
 | Applications | every listing that was suggested to you, from the draft to the interview, job offer or rejection, each with its history |
 | Calendar | one week with classes, imported events, interviews, what collides and what stays free |
+| Commute | a map of Warsaw in travel times, the trip to every open listing, and remote, hybrid and office work side by side |
 | AI usage | what is left today and this month, tokens, cached answers, estimated cost, daily charts |
 | Profile | your week with its free and counted hours, skills, languages and commute limit |
 | Settings | theme and language, a read-only view of the configuration, and when each service last worked |
@@ -203,8 +204,22 @@ on a weekday morning) and runs the
 time to every stop in the city in about a second. Your home address is never sent to a maps
 service.
 
+![The commute page: remote, hybrid and office work compared, a map of travel times, and the trips](docs/screenshots/commute.png)
+
+- **From home and from university.** With the optional `campus` in your profile, the program also
+  works out the trip from there, because that is where you start after classes.
+- **Remote, hybrid or in the office.** Some companies' pages state it. Otherwise, rules look for
+  clear words in English and Polish, such as "hybrid work, 2 days a week in the office". "Hybrid
+  cloud" does not count.
+- **What it costs.** Every minute over 30 takes half a point off the score, at most 15 points. Two
+  office days a week cost two fifths of that. Hybrid work that does not say how many days counts
+  like five. A trip over your own limit rules a listing out, however rare it is.
+- **The map** is drawn on your computer from the same travel times, so no map service learns where
+  you look. In the demo, times are only estimated from the distance. With your own data, metro and
+  tram lines show.
+
 **Hours.** Each day counts with its longest free stretch between 8:00 and 18:00, from four hours up
-to eight. For one listing, the trip from university to the office is taken off as well, so it can
+to eight. For one listing, the trip between classes and the office is taken off as well, so it can
 show fewer hours than your profile. Then it names both: "The commute leaves 24 of your 25 free
 hours".
 
@@ -242,7 +257,8 @@ When you record an interview on Telegram, the bot asks when it is. Reply in your
 `14.01 15:30-16:30 Google Meet` or `tomorrow 10:00 Prosta 20`, in English or Turkish. It repeats what
 it understood with the weekday, says what else takes place at that time, and offers a link that adds
 the interview to Google Calendar. Another reply moves the interview. While `start` runs, it reminds you
-a day and two hours before.
+a day and two hours before. When the place is the office from the listing, it also says when to leave
+home.
 
 `/calendar` lists the next seven days on Telegram. The dashboard shows any week, and has all interviews
 to come as an `.ics` file.
@@ -291,7 +307,8 @@ copy.
 - The recipient is taken from the listing by a regular expression, never from the model, because a
   listing is text from strangers and could contain instructions.
 - The bot answers one Telegram chat: yours.
-- The model never gets your surname, contact details, home location or timetable.
+- The model never gets your surname, contact details, timetable, or where your home and university
+  are.
 - `private/` and `.env` are ignored by git. This repository contains only a made-up profile.
 
 ## Set it up for yourself
@@ -452,7 +469,10 @@ These are synthetic requests, not measured savings: no real API usage was measur
   the letter and gives the link, and you fill in the form.
 - Many listings do not give the office address. The bot then shows the time to the city centre,
   says so, and does not reject the listing because of that estimate.
-- Travel times are typical for leaving home between 7:30 and 8:10 on a normal weekday.
+- Travel times are typical for leaving between 7:30 and 8:10 on a normal weekday. The way from
+  university in the afternoon can take a little longer or shorter.
+- Listings that were judged by an earlier version show no trip from university and no hybrid work,
+  until they are judged again.
 - Without Claude, matching is by keywords, so expect some odd scores. `preview` lists the undecided
   listings with the reasons, and `/status` counts them.
 - A listing that no source has shown for 30 days is treated as closed. It is not read or recommended
@@ -493,6 +513,7 @@ After a change to the API, run `python -m internship_agent.dashboard.contract` a
 | `identity.py` | whether two listings are the same opening |
 | `scoring.py`, `schedule.py` | the decisions |
 | `transit.py` | timetable and travel times |
+| `workplace.py` | remote, hybrid or in the office |
 | `pipeline.py` | one search, from sources to offers |
 | `bot.py`, `telegram.py` | the conversation |
 | `agenda.py` | clashes, free time, usual week and reminders |
@@ -501,7 +522,7 @@ After a change to the API, run `python -m internship_agent.dashboard.contract` a
 | `store.py` | SQLite: what was seen, offered, sent and answered, and every AI request |
 | `dashboard/api.py`, `security.py`, `server.py` | addresses, protection and the local server |
 | `dashboard/queries.py`, `views.py`, `schemas.py` | reading SQLite, choosing what may be shown, and its shape |
-| `dashboard/calendar.py` | one week as the calendar page draws it |
+| `dashboard/calendar.py`, `commute.py` | one week and the city, as their pages draw them |
 | `dashboard/demo.py` | the made-up student and a month of history |
 | `frontend/src/pages`, `job`, `layout`, `components` | the pages and their parts |
 

@@ -8,7 +8,7 @@ from urllib.parse import urlsplit
 from zoneinfo import ZoneInfo
 
 from ..budget import AiBudget
-from ..models import Assessment, Job
+from ..models import Assessment, Decision, Job
 from ..profile import WEEKDAYS, Profile
 from ..schedule import (
     LONGEST_SHIFT_HOURS,
@@ -16,10 +16,12 @@ from ..schedule import (
     available_weekly_hours,
     counted_hours,
     longest_free_slot,
+    weekly_travel_hours,
 )
-from ..scoring import week_fit
+from ..scoring import Trip, trip_of, week_fit
 from ..settings import CallLimits, Settings
 from ..store import AiUsage
+from ..workplace import place_of
 from . import schemas
 from .queries import JobRow, Page, ReadOnlyStore
 
@@ -51,6 +53,19 @@ def web_link(url: str) -> str | None:
     return url if is_plain else None
 
 
+def _commute(decision: Decision, weekly_hours: int | None, minutes: int) -> schemas.Commute:
+    days = decision.office_days
+    can_tell = days is not None or decision.workplace != "hybrid"
+    return schemas.Commute(
+        minutes=minutes,
+        is_exact=decision.commute_is_exact,
+        campus_minutes=decision.campus_minutes,
+        points=decision.commute_points,
+        weekly_hours=weekly_travel_hours(minutes, weekly_hours, days) if can_tell else None,
+        is_at_least=days is None,
+    )
+
+
 class Jobs:
     """Describes openings the way one student sees them."""
 
@@ -73,23 +88,24 @@ class Jobs:
     def summary(self, row: JobRow) -> schemas.JobSummary:
         stored = row.stored
         job, decision, assessment = stored.job, stored.decision, stored.assessment
+        weekly_hours = assessment.weekly_hours if assessment else None
+        workplace = place_of(job, decision)
         commute = None
-        if decision and decision.commute_minutes is not None and not job.is_remote:
-            commute = schemas.Commute(
-                minutes=decision.commute_minutes, is_exact=decision.commute_is_exact
-            )
+        if decision and decision.commute_minutes is not None and workplace != "remote":
+            commute = _commute(decision, weekly_hours, decision.commute_minutes)
         return schemas.JobSummary(
             id=stored.id,
             title=job.title,
             company=job.company,
             location=job.location,
-            is_remote=job.is_remote,
+            workplace=workplace,
+            office_days=decision.office_days if decision else None,
             source=job.source,
             status=stored.status,
             application=row.application,
             match=self.match(row),
             commute=commute,
-            weekly_hours=assessment.weekly_hours if assessment else None,
+            weekly_hours=weekly_hours,
             found_at=as_time(row.found_at) if row.found_at else None,
             posted_at=_with_timezone(job),
         )
@@ -130,12 +146,12 @@ class Jobs:
         profile, assessment, decision = self._profile, row.stored.assessment, row.stored.decision
         if profile is None:
             return None
-        minutes = decision.commute_minutes if decision else None
-        is_exact = decision.commute_is_exact if decision else False
+        trip = trip_of(decision) if decision else Trip()
+        minutes, is_exact = trip.from_home, trip.is_exact
         needed = assessment.weekly_hours if assessment else None
         # As in decide(): there are no classes in the summer, so the week does not matter.
         is_summer = assessment is not None and assessment.runs_during_term is False
-        week = week_fit(profile, needed or 0, minutes, is_exact)
+        week = week_fit(profile, needed or 0, trip)
         total = available_weekly_hours(profile)
         is_near = minutes is not None and minutes <= profile.max_commute_minutes
         return schemas.Fit(

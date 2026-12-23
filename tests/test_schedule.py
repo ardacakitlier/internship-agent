@@ -1,7 +1,12 @@
 import pytest
 
 from internship_agent.profile import BusyBlock, Profile
-from internship_agent.schedule import available_weekly_hours, counted_hours, longest_free_slot
+from internship_agent.schedule import (
+    available_weekly_hours,
+    counted_hours,
+    longest_free_slot,
+    weekly_travel_hours,
+)
 
 
 def test_free_day_is_the_whole_window(profile: Profile) -> None:
@@ -80,3 +85,20 @@ def test_an_empty_week_is_five_long_shifts(profile: Profile) -> None:
 def test_bad_blocks_are_rejected(text: str) -> None:
     with pytest.raises(ValueError):
         BusyBlock.parse(text)
+
+
+def test_office_days_are_the_ones_where_the_trip_costs_least(profile: Profile) -> None:
+    busy = week(profile, mon=["08:00-12:00 a"], tue=["08:00-13:00 b"])  # free: 6, 5, 10, 10, 10
+    assert available_weekly_hours(busy) == 35
+    assert available_weekly_hours(busy, travel_minutes=60) == 33
+    assert available_weekly_hours(busy, travel_minutes=60, office_days=4) == 34
+    assert available_weekly_hours(busy, travel_minutes=60, office_days=3) == 35
+
+
+@pytest.mark.parametrize(
+    ("weekly_hours", "office_days", "travel"),
+    [(None, 2, 2.0), (40, 2, 2.0), (20, None, 3.0), (40, None, 5.0), (None, None, None)],
+)
+def test_time_on_the_way_in_a_week(weekly_hours, office_days, travel) -> None:
+    """30 minutes each way. 20 hours need three days of at most eight."""
+    assert weekly_travel_hours(30, weekly_hours, office_days) == travel

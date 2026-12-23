@@ -50,12 +50,14 @@ export function InterviewFacts({ interview }: { interview: PlannedInterview }) {
   const { t } = useTranslation();
   const format = useFormat();
   const { day, start, end, place, link, google_link: google, clashes } = interview;
+  const { travel_minutes: minutes, leave_at: time } = interview;
   return (
     <div className="space-y-1.5 text-sm">
       <p className="font-medium">
         {format.weekDay(day)}, {start}–{end}
       </p>
       {place && place !== link && <p className="text-muted wrap-anywhere">{place}</p>}
+      {minutes !== null && time !== null && <p>{t("calendar.leaveHome", { time, minutes })}</p>}
       <Clashes clashes={clashes} />
       <p className="flex flex-wrap gap-x-4 gap-y-1">
         {link && <Outside href={link}>{t("calendar.join")}</Outside>}

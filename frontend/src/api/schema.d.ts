@@ -164,6 +164,28 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/commute": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Commute
+         * @description The city in travel times, and the trips to the listings that are still open.
+         *
+         *     Home and the university are never part of the answer.
+         */
+        get: operations["commute_api_v1_commute_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/usage": {
         parameters: {
             query?: never;
@@ -551,6 +573,25 @@ export interface components {
             calendars: components["schemas"]["ImportedCalendar"][];
         };
         /**
+         * CityMap
+         * @description Warsaw in squares of 500 m, each with the time to its best stop.
+         */
+        CityMap: {
+            /** Width */
+            width: number;
+            /** Height */
+            height: number;
+            /** Bands */
+            bands: components["schemas"]["MapBand"][];
+            /** River */
+            river: [
+                number,
+                number
+            ][];
+            /** Districts */
+            districts: components["schemas"]["MapPlace"][];
+        };
+        /**
          * Clash
          * @description Something else at the time of an interview.
          */
@@ -571,6 +612,26 @@ export interface components {
              * @description False: the trip to the city centre, for lack of an address
              */
             is_exact: boolean;
+            /**
+             * Campus Minutes
+             * @description From the university. Null when it is not known
+             */
+            campus_minutes: number | null;
+            /**
+             * Points
+             * @description What a long trip took off the score
+             */
+            points: number;
+            /**
+             * Weekly Hours
+             * @description On the way in a week, both ways. Null when the listing does not say enough
+             */
+            weekly_hours: number | null;
+            /**
+             * Is At Least
+             * @description The days are not stated: `weekly_hours` is for the fewest that hold the work
+             */
+            is_at_least: boolean;
         };
         /** CommutePreferences */
         CommutePreferences: {
@@ -578,6 +639,49 @@ export interface components {
             max_minutes: number;
             /** Accepts Remote */
             accepts_remote: boolean;
+        };
+        /** CommuteTrip */
+        CommuteTrip: {
+            /** Job Id */
+            job_id: number;
+            /** Title */
+            title: string;
+            /** Company */
+            company: string;
+            /**
+             * Workplace
+             * @enum {string}
+             */
+            workplace: "remote" | "hybrid" | "office";
+            /** Office Days */
+            office_days: number | null;
+            match: components["schemas"]["Match"] | null;
+            commute: components["schemas"]["Commute"];
+            /**
+             * Spot
+             * @description Its number on the map. Null when it lies outside
+             */
+            spot: number | null;
+        };
+        /** CommuteView */
+        CommuteView: {
+            /** Max Minutes */
+            max_minutes: number;
+            /** Knows Campus */
+            knows_campus: boolean;
+            /** @description Null until a search has read the timetable */
+            map: components["schemas"]["CityMap"] | null;
+            /** Groups */
+            groups: components["schemas"]["WorkplaceGroup"][];
+            /**
+             * Trips
+             * @description To known offices, the shortest first
+             */
+            trips: components["schemas"]["CommuteTrip"][];
+            /** Spots */
+            spots: components["schemas"]["MapSpot"][];
+            /** Without Address */
+            without_address: number;
         };
         /** Cost */
         Cost: {
@@ -818,8 +922,16 @@ export interface components {
             company: string;
             /** Location */
             location: string;
-            /** Is Remote */
-            is_remote: boolean;
+            /**
+             * Workplace
+             * @enum {string}
+             */
+            workplace: "remote" | "hybrid" | "office";
+            /**
+             * Office Days
+             * @description A week, when hybrid work says so
+             */
+            office_days: number | null;
             /** Source */
             source: string;
             /**
@@ -940,8 +1052,16 @@ export interface components {
             company: string;
             /** Location */
             location: string;
-            /** Is Remote */
-            is_remote: boolean;
+            /**
+             * Workplace
+             * @enum {string}
+             */
+            workplace: "remote" | "hybrid" | "office";
+            /**
+             * Office Days
+             * @description A week, when hybrid work says so
+             */
+            office_days: number | null;
             /** Source */
             source: string;
             /**
@@ -1017,6 +1137,43 @@ export interface components {
             per_day: number;
             /** Per Month */
             per_month: number;
+        };
+        /** MapBand */
+        MapBand: {
+            /**
+             * Up To
+             * @description Minutes from home. Null: longer than all others
+             */
+            up_to: number | null;
+            /**
+             * Squares
+             * @description Column and row, from the north-west
+             */
+            squares: [
+                number,
+                number
+            ][];
+        };
+        /** MapPlace */
+        MapPlace: {
+            /** Name */
+            name: string;
+            /** X */
+            x: number;
+            /** Y */
+            y: number;
+        };
+        /**
+         * MapSpot
+         * @description An office, or some that are too close to each other to be told apart on the map.
+         */
+        MapSpot: {
+            /** Number */
+            number: number;
+            /** X */
+            x: number;
+            /** Y */
+            y: number;
         };
         /** Match */
         Match: {
@@ -1094,6 +1251,16 @@ export interface components {
              * @description A web address in the place, for an online interview
              */
             link: string | null;
+            /**
+             * Travel Minutes
+             * @description From home, when the interview is at the address of the listing
+             */
+            travel_minutes: number | null;
+            /**
+             * Leave At
+             * @description To be there ten minutes early
+             */
+            leave_at: string | null;
             /**
              * Google Link
              * @description Opens Google Calendar with this interview filled in
@@ -1184,6 +1351,27 @@ export interface components {
             /** Output Tokens */
             output_tokens: number;
             cost: components["schemas"]["Cost"];
+        };
+        /**
+         * WorkplaceGroup
+         * @description Open listings of one kind. The values are medians, and null when no listing has one.
+         */
+        WorkplaceGroup: {
+            /**
+             * Workplace
+             * @enum {string}
+             */
+            workplace: "remote" | "hybrid" | "office";
+            /** Jobs */
+            jobs: number;
+            /** Strong Matches */
+            strong_matches: number;
+            /** Minutes */
+            minutes: number | null;
+            /** Weekly Hours */
+            weekly_hours: number | null;
+            /** Points */
+            points: number | null;
         };
     };
     responses: never;
@@ -1294,7 +1482,7 @@ export interface operations {
                 /** @description Words in the title or company, any accents */
                 q?: string;
                 status?: ("new" | "rejected" | "offered" | "skipped" | "applied")[];
-                remote?: boolean | null;
+                workplace?: ("remote" | "hybrid" | "office") | null;
                 location?: string | null;
                 min_score?: number | null;
                 /** @description Only recommended listings that are still listed, not answered and not being sent. With `min_score`, these are the strong matches of the overview */
@@ -1588,6 +1776,62 @@ export interface operations {
             };
             /** @description Asked by another website */
             403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorAnswer"];
+                };
+            };
+            /** @description A parameter is not valid */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorAnswer"];
+                };
+            };
+            /** @description Local data cannot be read */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorAnswer"];
+                };
+            };
+        };
+    };
+    commute_api_v1_commute_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CommuteView"];
+                };
+            };
+            /** @description Asked by another website */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorAnswer"];
+                };
+            };
+            /** @description Not Found */
+            404: {
                 headers: {
                     [name: string]: unknown;
                 };

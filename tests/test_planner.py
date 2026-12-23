@@ -12,6 +12,7 @@ from internship_agent import cli, planner
 from internship_agent.agenda import WARSAW, CalendarEvent
 from internship_agent.app import App
 from internship_agent.bot import Bot
+from internship_agent.models import Decision
 from internship_agent.profile import Profile
 from internship_agent.settings import SettingsError
 from internship_agent.store import LINKED_CALENDAR, Store
@@ -552,3 +553,18 @@ def test_interviews_are_exported_and_nothing_is_overwritten(
     assert b"SUMMARY:Python Intern" in file.read_bytes()
     with pytest.raises(SystemExit, match="already exists"):
         run(monkeypatch, tmp_path, "export", str(file))
+
+
+def test_it_says_when_to_leave_for_the_office(world, clock, make_assessment) -> None:
+    job_id = world.applied()
+    facts = make_assessment(office_address="ul. Prosta 20, Warszawa")
+    decision = Decision(keep=True, score=80, commute_minutes=25, commute_is_exact=True)
+    world.store.save_evaluation(job_id, facts, decision)
+    world.press(f"interview:{job_id}")
+    world.reply("13.01 15:30 Prosta 20")
+    assert "About 25 min from home. Leave at 14:55" in world.chat.last
+    clock.moment = datetime(2027, 1, 13, 13, 45, tzinfo=WARSAW)
+    world.bot.planner.remind(clock.moment)
+    assert "Leave at 14:55" in world.chat.last
+    world.reply("13.01 15:30 Google Meet")
+    assert "Leave at" not in world.chat.last

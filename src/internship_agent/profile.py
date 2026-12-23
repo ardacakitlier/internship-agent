@@ -59,9 +59,13 @@ class Project(StrictModel):
     url: str = ""
 
 
-class Home(StrictModel):
+class Place(StrictModel):
     lat: float = Field(ge=-90, le=90)
     lon: float = Field(ge=-180, le=180)
+
+    @property
+    def point(self) -> tuple[float, float]:
+        return self.lat, self.lon
 
 
 class Board(StrictModel):
@@ -83,7 +87,8 @@ class Profile(StrictModel):
     interests: list[str] = []
     projects: list[Project] = []
     languages: dict[str, Cefr]
-    home: Home
+    home: Place
+    campus: Place | None = None  # the university: after classes, the trip starts there
     max_commute_minutes: int = 60
     accept_remote: bool = True
     weekly_busy: dict[Weekday, list[BusyBlock]] = {}
@@ -123,6 +128,8 @@ class Profile(StrictModel):
             },
             exclude={"weekly_busy": {"__all__": {"__all__": {"label"}}}},
         )  # fmt: skip
+        if self.campus:  # Without one, the key stays as it was before there could be one.
+            parts["campus"] = self.campus.model_dump()
         return hashlib.sha256(json.dumps(parts, sort_keys=True).encode()).hexdigest()[:16]
 
     def for_assistant(self) -> str:

@@ -20,6 +20,7 @@ const ANSWERS: Record<string, Answer> = {
   "jobs/2": data.unknownDetail,
   applications: data.applications,
   calendar: data.calendar,
+  commute: data.commute,
   usage: data.usage,
   profile: data.profile,
   settings: data.settings,

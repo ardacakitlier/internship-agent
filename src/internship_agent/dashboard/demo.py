@@ -11,7 +11,7 @@ from collections import Counter
 from collections.abc import Iterator
 from contextlib import contextmanager
 from datetime import UTC, date, datetime, time, timedelta
-from itertools import product
+from itertools import pairwise, product
 from pathlib import Path
 from zoneinfo import ZoneInfo
 
@@ -25,8 +25,17 @@ from ..scoring import decide
 from ..settings import Settings, demo_settings
 from ..store import REPLIES_READ_AT, Store, Tokens
 from ..text import normalize
-from ..transit import RoughCommute
-from .demo_data import DEMO_PROFILE, EVENTS, LISTINGS, PLACES, ROLES, Listing, Meeting
+from ..transit import Point, RoughCommute, table_path, write_table
+from .demo_data import (
+    CITY_LIMITS,
+    DEMO_PROFILE,
+    EVENTS,
+    LISTINGS,
+    PLACES,
+    ROLES,
+    Listing,
+    Meeting,
+)
 
 _LATEST_SEARCH_HOUR = 8
 _HISTORY_DAYS = 45
@@ -67,23 +76,48 @@ def build_demo(home: Path, now: datetime) -> Settings:
         yaml.safe_dump(DEMO_PROFILE, allow_unicode=True), encoding="utf-8"
     )
     (settings.home / profile.cv_path).write_bytes(b"%PDF-1.4 demo")
-    store = _DemoStore(settings, profile, now)
+    commute = RoughCommute(profile.home.point, profile.campus.point if profile.campus else None)
+    _write_travel_times(settings.private / "transit", profile, commute)
+    store = _DemoStore(settings, profile, commute, now)
     store.fill()
     store.save_as(settings.database)
     store.close()
     return settings
 
 
+def _write_travel_times(folder: Path, profile: Profile, commute: RoughCommute) -> None:
+    """What a search would have worked out from the timetable, for a stop every 500 m or so."""
+    folder.mkdir()
+    stops = [
+        (lat / 1000, lon / 1000)
+        for lat, lon in product(range(52_090, 52_370, 4), range(20_850, 21_280, 7))
+    ]
+    reach = [(*stop, float(commute.minutes_to(stop))) for stop in stops if _is_in_city(stop)]
+    write_table(table_path(folder, "home"), profile.home.point, reach)
+
+
+def _is_in_city(stop: Point) -> bool:
+    """Whether a line from the stop to the east crosses the limits an odd number of times."""
+    lat, lon = stop
+    crossings = 0
+    for (lat1, lon1), (lat2, lon2) in pairwise((*CITY_LIMITS, CITY_LIMITS[0])):
+        if (lat1 > lat) != (lat2 > lat):
+            crossings += lon < lon1 + (lat - lat1) / (lat2 - lat1) * (lon2 - lon1)
+    return crossings % 2 == 1
+
+
 class _DemoStore(Store):
     """Moves listings through the real steps, and then sets when each step happened."""
 
-    def __init__(self, settings: Settings, profile: Profile, now: datetime) -> None:
+    def __init__(
+        self, settings: Settings, profile: Profile, commute: RoughCommute, now: datetime
+    ) -> None:
         super().__init__(":memory:")
         self._settings = settings
         self._profile = profile
         self._now = now
         self._today = now.astimezone(_TIMEZONE).date()
-        self._commute = RoughCommute((profile.home.lat, profile.home.lon))
+        self._commute = commute
         self._random = random.Random(7)  # the same demo every time
         search = now.astimezone(_TIMEZONE).replace(
             hour=int(settings.run_at[:2]), minute=0, second=0, microsecond=0
@@ -299,6 +333,13 @@ def _address(listing: Listing) -> str | None:
     return f"ul. Przykładowa {10 + len(listing.company)}, {listing.place}"
 
 
+def _working_model(listing: Listing) -> str:
+    if listing.office_days is None:
+        return ""
+    days = f", {listing.office_days} days a week in the office" if listing.office_days else ""
+    return f"\n• Hybrid work{days}"
+
+
 def _description(listing: Listing) -> str:
     role = ROLES[listing.role]
     names = {"en": "English", "pl": "Polish"}
@@ -311,6 +352,6 @@ def _description(listing: Listing) -> str:
         "What you will do\n" + "\n".join(f"• {task}" for task in role.tasks),
         "What we look for\n" + "\n".join(f"• {item}" for item in role.wanted),
         f"Details\n• Working time: {hours}\n• Period: {period}\n• Languages: {languages}\n"
-        f"• Office: {place}",
+        f"• Office: {place}" + _working_model(listing),
     ]
     return "\n\n".join(parts)

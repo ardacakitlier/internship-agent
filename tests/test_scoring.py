@@ -1,6 +1,12 @@
+from datetime import UTC, datetime
+
 import pytest
 
-from internship_agent.scoring import decide
+from internship_agent.agenda import Interview, leave_home
+from internship_agent.models import Decision
+from internship_agent.profile import Place
+from internship_agent.scoring import decide, minutes_to
+from internship_agent.store import StoredJob
 from internship_agent.transit import CITY_CENTRE
 
 OFFICE = (52.18, 21.0)
@@ -131,3 +137,88 @@ def test_remote_needs_no_commute(make_job, make_assessment, profile) -> None:
 
 def test_match_from_the_model_is_limited_to_100(make_job, make_assessment, profile) -> None:
     assert run(make_job(), make_assessment(skill_match=900), profile).score == 100
+
+
+# --- Hybrid work and the university ---
+
+
+class FromBoth:
+    """20 minutes from home, and what the test says from the university."""
+
+    def __init__(self, campus: int) -> None:
+        self.campus = campus
+
+    def minutes_to(self, target, from_campus=False):
+        return self.campus if from_campus else 20
+
+
+@pytest.mark.parametrize(
+    ("text", "points"),
+    [
+        ("In the office", 7),
+        ("Hybrid work", 7),
+        ("Hybrid work, 2 days a week in the office", 3),
+        ("Hybrid work, 1 day a week in the office", 1),
+    ],
+)
+def test_a_long_trip_costs_less_when_it_is_rare(
+    make_job, make_assessment, profile, text, points
+) -> None:
+    job = make_job(lat=OFFICE[0], lon=OFFICE[1], description=text)
+    decision = run(job, make_assessment(), profile, minutes=44)
+    assert (decision.commute_points, decision.score) == (points, 80 - points)
+    assert decision.office == OFFICE
+
+
+def test_a_trip_to_the_centre_costs_no_points(make_job, make_assessment, profile) -> None:
+    decision = run(make_job(), make_assessment(), profile, minutes=60)
+    assert (decision.commute_points, decision.office) == (0, None)
+
+
+def test_after_classes_the_trip_starts_at_the_university(
+    make_job, make_assessment, profile
+) -> None:
+    """Classes on Monday end at 14:00. Four hours are left, if the office is next door."""
+    job = make_job(lat=OFFICE[0], lon=OFFICE[1])
+    facts = make_assessment(weekly_hours=28)
+    assert not run(job, facts, profile, minutes=20).keep
+    student = profile.model_copy(update={"campus": Place(lat=52.25, lon=20.99)})
+    near = decide(job, facts, student, FromBoth(campus=0), lambda _: None)
+    assert near.keep
+    assert (near.commute_minutes, near.campus_minutes) == (20, 0)
+    far = decide(job, facts, student, FromBoth(campus=60), lambda _: None)
+    assert not far.keep
+    assert far.score == near.score, "the score is about the usual trip, from home"
+
+
+def test_hybrid_work_leaves_more_of_the_week(make_job, make_assessment, profile) -> None:
+    where = {"lat": OFFICE[0], "lon": OFFICE[1]}
+    facts = make_assessment(weekly_hours=28)
+    assert not run(make_job(**where), facts, profile, minutes=40).keep
+    hybrid = make_job(**where, description="Hybrid work, 3 days a week in the office")
+    decision = run(hybrid, facts, profile, minutes=40)
+    assert decision.keep, "the office days are those without classes"
+    assert (decision.workplace, decision.office_days) == ("hybrid", 3)
+
+
+def test_the_university_belongs_to_the_judgement(profile) -> None:
+    student = profile.model_copy(update={"campus": Place(lat=52.25, lon=20.99)})
+    assert student.judging_key() != profile.judging_key()
+
+
+def test_the_way_to_an_interview(make_job, make_assessment) -> None:
+    start = datetime(2027, 1, 13, 9, 0, tzinfo=UTC)
+    decision = Decision(keep=True, score=80, commute_minutes=25, commute_is_exact=True)
+    facts = make_assessment(office_address="ul. Prosta 20, Warszawa")
+    stored = StoredJob(1, make_job(), "applied", facts, decision)
+
+    def minutes(place: str, job: StoredJob = stored) -> int | None:
+        return minutes_to(Interview(1, 1, "Intern", "Acme", start, start, place), job)
+
+    assert minutes("Prosta 20, 4th floor") == 25
+    assert minutes("https://meet.example.com/x") is None
+    assert minutes("ul. Złota 59") is None, "another office of the company"
+    vague = Decision(keep=True, score=80, commute_minutes=25)
+    assert minutes("Prosta 20", StoredJob(1, make_job(), "applied", facts, vague)) is None
+    leave = leave_home(Interview(1, 1, "Intern", "Acme", start, start, ""), 25)
+    assert f"{leave:%H:%M}" == "09:25", "in Warsaw, with ten minutes to spare"

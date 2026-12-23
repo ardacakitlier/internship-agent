@@ -11,10 +11,9 @@ import httpx
 
 from .store import Store
 from .text import normalize
-from .transit import Point
+from .transit import WARSAW_BOX, Point
 
 _URL = "https://nominatim.openstreetmap.org/search"
-_WARSAW_BOX = "20.85,52.37,21.28,52.09"
 # Nominatim finds "Prosta 51" but not "ul. Prosta 51".
 _STREET_PREFIX = re.compile(r"\b(ul\.|ulica\b)\s*", re.IGNORECASE)
 _SECONDS_BETWEEN_CALLS = 1.1  # Nominatim allows one request per second
@@ -48,7 +47,7 @@ class Geocoder:
             "q": query,
             "format": "jsonv2",
             "limit": 1,
-            "viewbox": _WARSAW_BOX,
+            "viewbox": ",".join(map(str, WARSAW_BOX)),
             "bounded": 1,
         }
         response = self._client.get(_URL, params=params)

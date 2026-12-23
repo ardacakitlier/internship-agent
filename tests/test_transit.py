@@ -1,3 +1,4 @@
+import json
 import zipfile
 from pathlib import Path
 
@@ -102,3 +103,67 @@ def test_metro_runs_at_its_interval(feed: Path) -> None:
     assert metro[:3] == [at("07:30"), at("07:40"), at("07:50")]
     # Bus at 08:05 reaches b at 08:15, then the 08:20 metro takes 6 minutes.
     assert earliest_arrivals(net, A, at("08:00"))[net.stops.index(C)] == at("08:26")
+
+
+# --- What stays on disk ---
+
+
+@pytest.fixture
+def timetable(feed: Path, tmp_path: Path, monkeypatch) -> Path:
+    """A folder with a new timetable. Counting the readings, because one takes seconds."""
+    folder = tmp_path / "transit"
+    folder.mkdir()
+    feed.rename(folder / "warsaw.zip")
+    monkeypatch.setattr(transit, "readings", 0, raising=False)
+    read = transit.read_network
+
+    def counted(path: Path) -> Network:
+        transit.readings += 1
+        return read(path)
+
+    monkeypatch.setattr(transit, "read_network", counted)
+    return folder
+
+
+def prepared(folder: Path, *origins: tuple[float, float]) -> transit.WarsawTransit:
+    warsaw = transit.WarsawTransit(folder, *origins)
+    warsaw.prepare(None)  # the timetable is there, so nothing is downloaded
+    return warsaw
+
+
+def test_the_timetable_is_read_once_for_home_and_university(timetable: Path) -> None:
+    warsaw = prepared(timetable, A, B)
+    assert transit.readings == 1
+    from_home, from_campus = warsaw.minutes_to(C), warsaw.minutes_to(C, from_campus=True)
+    assert from_home and from_campus and from_campus < from_home
+    again = prepared(timetable, A, B)
+    assert transit.readings == 1
+    assert (again.minutes_to(C), again.minutes_to(C, from_campus=True)) == (from_home, from_campus)
+
+
+def test_only_the_place_that_changed_is_worked_out_again(timetable: Path) -> None:
+    prepared(timetable, A, B)
+    home = (timetable / "from_home.json").read_bytes()
+    prepared(timetable, A, C)
+    assert transit.readings == 2
+    assert (timetable / "from_home.json").read_bytes() == home
+
+
+def test_a_university_that_was_taken_out_leaves_nothing(timetable: Path) -> None:
+    prepared(timetable, A, B)
+    warsaw = prepared(timetable, A)
+    assert not (timetable / "from_campus.json").exists()
+    assert warsaw.minutes_to(C, from_campus=True) is None
+
+
+@pytest.mark.parametrize(
+    "content",
+    ["", '{"origin": [52.1', "[]", '{"home": [52.1, 21.0], "feed": 1, "stops": []}'],
+)
+def test_a_broken_table_is_made_again(timetable: Path, content: str) -> None:
+    """Regression: a table cut off by a crash stopped the travel times of every later search."""
+    path = timetable / "from_home.json"
+    path.write_text(content, encoding="utf-8")
+    assert transit.read_table(path, A) is None
+    assert prepared(timetable, A).minutes_to(C)
+    assert json.loads(path.read_text(encoding="utf-8"))["origin"] == list(A)

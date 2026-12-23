@@ -92,6 +92,8 @@ class Wizard:
         data["projects"] = self._projects()
         data["languages"] = self._languages()
         data["home"] = self._home()
+        if campus := self._campus():
+            data["campus"] = campus
         data["max_commute_minutes"] = self._number(
             t("En fazla kaç dakika yol gidersin", "Longest commute in minutes"), 60
         )
@@ -151,6 +153,21 @@ class Wizard:
             if match:
                 return {"lat": float(match.group(1)), "lon": float(match.group(2))}
             self._say(self._t("Örnek: 52.2297, 21.0122", "Example: 52.2297, 21.0122"))
+
+    def _campus(self) -> dict[str, float] | None:
+        self._say(
+            self._t(
+                "Üniversitenin konumu, aynı şekilde. Ders çıkışı staja oradan gidersin. "
+                "İstemiyorsan boş bırak.",
+                "Your university's location, in the same way. After classes you go to work from "
+                "there. Leave it empty to skip.",
+            )
+        )
+        while answer := self._ask(self._t("Üniversite: ", "University: ")).strip():
+            if match := _COORDINATES.match(answer):
+                return {"lat": float(match.group(1)), "lon": float(match.group(2))}
+            self._say(self._t("Örnek: 52.2297, 21.0122", "Example: 52.2297, 21.0122"))
+        return None
 
     def _week(self) -> dict[str, list[str]]:
         self._say(

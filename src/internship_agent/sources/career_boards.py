@@ -9,7 +9,7 @@ from typing import Any
 import httpx
 
 from ..filters import mentions_remote
-from ..models import Job
+from ..models import Job, Workplace
 from ..profile import Board
 from ..text import html_to_text
 from . import JobFilter, SourceError
@@ -54,6 +54,12 @@ def _date(value: str | None) -> datetime | None:
     return datetime.fromisoformat(value) if value else None
 
 
+def _workplace(value: object) -> Workplace | None:
+    """Lever and Ashby have the same three words, in another case. A new one is not guessed."""
+    words: dict[str, Workplace] = {"remote": "remote", "hybrid": "hybrid", "onsite": "office"}
+    return words.get(str(value or "").lower().replace("-", ""))
+
+
 def parse_greenhouse(data: Any, company: str) -> list[Job]:
     return [
         Job(
@@ -91,6 +97,7 @@ def parse_ashby(data: Any, company: str) -> list[Job]:
                 url=item["jobUrl"],
                 description=item.get("descriptionPlain") or "",
                 is_remote=bool(item.get("isRemote")),
+                workplace=_workplace(item.get("workplaceType")),
                 posted_at=_date(item.get("publishedAt")),
             )
         )
@@ -120,6 +127,7 @@ def parse_lever(data: Any, company: str) -> list[Job]:
                 url=item["hostedUrl"],
                 description="\n".join(s for s in sections if s.strip()),
                 is_remote=item.get("workplaceType") == "remote",
+                workplace=_workplace(item.get("workplaceType")),
                 posted_at=datetime.fromtimestamp(created / 1000).astimezone() if created else None,
             )
         )
@@ -140,6 +148,7 @@ def parse_smartrecruiters(data: Any, company: str) -> list[Job]:
                 location=", ".join(p for p in (place.get("city"), place.get("country")) if p),
                 url=f"https://jobs.smartrecruiters.com/{item['company']['identifier']}/{item['id']}",
                 is_remote=bool(place.get("remote")),
+                workplace="hybrid" if place.get("hybrid") else None,
                 posted_at=_date(item.get("releasedDate")),
             )
         )

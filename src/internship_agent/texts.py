@@ -15,6 +15,16 @@ _TEXTS: dict[str, tuple[str, str]] = {
         "Commute: office address not given ({minutes} min to the centre)",
     ),
     "commute_unknown": ("Yol: hesaplanamadı", "Commute: unknown"),
+    "leave_home": (
+        "🚇 Evden yaklaşık {minutes} dk. 10 dakika erken varmak için {time}'de çık",
+        "🚇 About {minutes} min from home. Leave at {time} to be 10 minutes early",
+    ),
+    "commute_campus": ("üniversiteden {minutes} dk", "{minutes} min from university"),
+    "hybrid": ("hibrit", "hybrid"),
+    "hybrid_days": (
+        "hibrit: haftada {count} gün ofis",
+        "hybrid: {count} days a week in the office",
+    ),
     "by_rules": (
         "🔎 Anahtar kelimelerle değerlendirildi, yapay zekâ okumadı",
         "🔎 Judged by keywords, not read by the AI",
