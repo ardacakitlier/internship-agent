@@ -15,7 +15,6 @@
     "profile": "Profile",
     "settings": "Settings",
     "open": "Open navigation",
-    "close": "Close navigation",
     "collapse": "Collapse sidebar",
     "expand": "Expand sidebar",
     "version": "Version {{version}}",
@@ -110,7 +109,6 @@
   },
   "match": {
     "label": "Match",
-    "value": "{{score, number}} of 100",
     "strong": "Strong match",
     "good": "Good match",
     "weak": "Weak match",
@@ -186,7 +184,6 @@
     "off": "No limit is reached, and the last request worked."
   },
   "discover": {
-    "title": "Discover",
     "count_one": "{{count, number}} internship",
     "count_other": "{{count, number}} internships",
     "search": "Search title or company",

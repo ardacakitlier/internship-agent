@@ -2,7 +2,7 @@ import { screen, waitFor, within } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
 import { PAGES } from "@/layout/navigation";
 import { openApp } from "./app";
-import { emptyOverview, jobPage, job, overview, settings, usage } from "./data";
+import { emptyOverview, jobDetail, jobPage, job, overview, settings, usage } from "./data";
 import { setScreen } from "./screen";
 
 /** The page without the navigation around it. */
@@ -245,6 +245,18 @@ describe("internship panel", () => {
     expect(panel.queryByRole("link")).not.toBeInTheDocument();
     expect(panel.getByText("The source gave no description.")).toBeInTheDocument();
     expect(panel.getAllByText("Not stated").length).toBeGreaterThan(2);
+  });
+
+  it("copes with an assistant that says the same thing twice", async () => {
+    const complaints = vi.spyOn(console, "error").mockImplementation(() => {});
+    const german = { code: "de", level: "B1", yours: null, is_met: false };
+    openApp("/?job=1", {
+      "jobs/1": { ...jobDetail, languages: [german, german], reasons_against: ["Far", "Far"] },
+    });
+    const panel = within(await screen.findByRole("dialog", { name: /Python Intern/ }));
+    expect(panel.getAllByText("Far")).toHaveLength(2);
+    expect(panel.getAllByText("German B1, not in your profile")).toHaveLength(2);
+    expect(complaints).not.toHaveBeenCalled();
   });
 
   it("has no control that sends or changes anything", async () => {

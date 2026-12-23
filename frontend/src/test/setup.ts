@@ -1,5 +1,5 @@
 import "@testing-library/jest-dom/vitest";
-import { cleanup } from "@testing-library/react";
+import { cleanup, configure } from "@testing-library/react";
 import { afterEach, beforeEach, vi } from "vitest";
 import { language, sidebar, theme } from "@/lib/preferences";
 import { setScreen } from "./screen";
@@ -15,6 +15,9 @@ Element.prototype.scrollIntoView = () => {};
 Element.prototype.hasPointerCapture = () => false;
 Element.prototype.releasePointerCapture = () => {};
 window.scrollTo = () => {};
+
+// Pages are loaded when they are first opened, which takes longer on a cold start.
+configure({ asyncUtilTimeout: 5_000 });
 
 setScreen({});
 

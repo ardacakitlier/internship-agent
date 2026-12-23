@@ -48,10 +48,10 @@ function FitRow({ name, items }: { name: string; items: Judged[] }) {
     <div className="grid grid-cols-[5.5rem_1fr] gap-x-3 py-2">
       <dt className="text-sm text-muted">{name}</dt>
       <dd className="space-y-1">
-        {items.map(([verdict, text]) => {
+        {items.map(([verdict, text], index) => {
           const { icon: Icon, color } = VERDICTS[verdict];
           return (
-            <span key={text} className="flex gap-2 text-sm">
+            <span key={index} className="flex gap-2 text-sm">
               <Icon className={cn("mt-0.5 size-4 shrink-0", color)} aria-hidden />
               <span className="sr-only">{t(`job.fits.${verdict}`)}:</span>
               <span className="min-w-0">{text}</span>
@@ -125,8 +125,8 @@ function Reasons({ title, icon: Icon, reasons }: ReasonsProps) {
         <p className="text-sm text-muted">{t("job.none")}</p>
       ) : (
         <ul className="space-y-1.5">
-          {reasons.map((reason) => (
-            <li key={reason} className="flex gap-2 text-sm wrap-anywhere">
+          {reasons.map((reason, index) => (
+            <li key={index} className="flex gap-2 text-sm wrap-anywhere">
               <Icon className="mt-0.5 size-4 shrink-0 text-muted" aria-hidden />
               <span className="min-w-0">{reason}</span>
             </li>

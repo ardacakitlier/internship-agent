@@ -15,7 +15,6 @@
     "profile": "Profil",
     "settings": "Ayarlar",
     "open": "Menüyü aç",
-    "close": "Menüyü kapat",
     "collapse": "Kenar çubuğunu daralt",
     "expand": "Kenar çubuğunu genişlet",
     "version": "Sürüm {{version}}",
@@ -110,7 +109,6 @@
   },
   "match": {
     "label": "Uygunluk",
-    "value": "100 üzerinden {{score, number}}",
     "strong": "Güçlü eşleşme",
     "good": "İyi eşleşme",
     "weak": "Zayıf eşleşme",
@@ -186,7 +184,6 @@
     "off": "Hiçbir sınır dolmadı ve son istek başarılıydı."
   },
   "discover": {
-    "title": "Keşfet",
     "count_one": "{{count, number}} staj",
     "count_other": "{{count, number}} staj",
     "search": "Başlık veya şirket ara",
