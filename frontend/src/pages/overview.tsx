@@ -128,7 +128,12 @@ function JobRows({ jobs, end }: { jobs: JobSummary[]; end: (job: JobSummary) => 
         >
           <JobStatusIcon status={job.application ?? job.status} />
           <div className="min-w-0 grow">
-            <JobLink id={job.id} title={job.title} isRow className="block truncate text-sm" />
+            <JobLink
+              id={job.id}
+              title={job.title}
+              isRow
+              className="block text-sm max-sm:line-clamp-2 sm:truncate"
+            />
             <p className="truncate text-sm text-muted">
               {job.company || t("common.noCompany")}
               {job.location && `, ${job.location}`}

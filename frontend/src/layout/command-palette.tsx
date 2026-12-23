@@ -28,7 +28,7 @@ function Item({ id, onSelect, icon, children }: ItemProps) {
     <Command.Item
       value={id}
       onSelect={onSelect}
-      className="flex h-9 cursor-pointer items-center gap-3 rounded-md px-3 text-sm select-none data-[selected=true]:bg-hover [&_svg]:size-4 [&_svg]:shrink-0"
+      className="flex min-h-9 cursor-pointer items-center gap-3 rounded-md px-3 py-1.5 text-sm select-none data-[selected=true]:bg-hover [&_svg]:size-4 [&_svg]:shrink-0"
     >
       <span className="text-muted">{icon}</span>
       {children}
@@ -124,7 +124,7 @@ function Palette({ onClose }: { onClose: () => void }) {
                   });
                 }}
               >
-                <span className="min-w-0 truncate">{job.title}</span>
+                <span className="min-w-0 max-sm:line-clamp-2 sm:truncate">{job.title}</span>
                 <span className="ml-auto min-w-0 shrink-0 truncate pl-4 text-muted max-sm:hidden">
                   {job.company}
                 </span>

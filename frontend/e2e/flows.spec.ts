@@ -1,4 +1,12 @@
-import { choose, expect, expectAccessible, PATHS, test, visit } from "./fixtures";
+import {
+  choose,
+  expect,
+  expectAccessible,
+  expectNothingCutOff,
+  PATHS,
+  test,
+  visit,
+} from "./fixtures";
 
 const phone = { width: 390, height: 844 };
 
@@ -166,6 +174,33 @@ test("has a menu on phones", async ({ page }) => {
   await expect(menu).toBeHidden();
   await expect(page.getByRole("heading", { level: 1, name: "Discover" })).toBeVisible();
   await expect(page.getByRole("table")).toBeHidden();
+});
+
+test("gives long titles two lines on phones, and one on larger screens", async ({ page }) => {
+  const title = "Software Engineering Internship for Payments, Accounting and Internal Tools";
+  await page.route("**/api/v1/overview", async (route) => {
+    const response = await route.fetch();
+    const overview = (await response.json()) as { top_matches: { title: string }[] };
+    if (overview.top_matches[0]) overview.top_matches[0].title = title;
+    await route.fulfill({ response, json: overview });
+  });
+  const link = page.getByRole("link", { name: title });
+  const lines = () =>
+    link.evaluate((one) => one.clientHeight / parseFloat(getComputedStyle(one).lineHeight));
+  await page.setViewportSize({ width: 360, height: 740 });
+  await visit(page, "/");
+  expect(await lines()).toBe(2);
+  await expectNothingCutOff(page);
+  await expectAccessible(page);
+  await page.setViewportSize({ width: 1280, height: 720 });
+  expect(await lines()).toBe(1);
+
+  // The whole row still opens the listing, not only the words.
+  await page.setViewportSize({ width: 360, height: 740 });
+  const row = page.getByRole("listitem").filter({ has: link });
+  const box = await row.boundingBox();
+  await row.click({ position: { x: (box?.width ?? 0) - 4, y: (box?.height ?? 0) - 4 } });
+  await expect(page.getByRole("dialog")).toBeVisible();
 });
 
 test("respects reduced motion", async ({ page }) => {
