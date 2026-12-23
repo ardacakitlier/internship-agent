@@ -6,6 +6,7 @@ counts too, and one that is not in the catalogue is found only if the profile na
 """
 
 import re
+from collections import defaultdict
 from collections.abc import Collection, Iterator, Sequence
 from functools import lru_cache
 from itertools import pairwise
@@ -223,6 +224,10 @@ _NO_TECHNOLOGY = re.compile(
     r"|(?:(?<=\b[Ii]n )|(?<=\bthis ))Spring\b"
     r"|Spring(?=[\s,/–-]*(?:\d{4}|[Ss]ummer|[Ff]all|[Aa]utumn|[Ww]inter|[Ss]emester|[Tt]erm)\b)"
 )
+_LANGUAGE = re.compile(
+    r"\b(?:English|Polish|German|French|angielsk\w*|polsk\w*|niemieck\w*|francusk\w*)\b",
+    re.IGNORECASE,
+)
 _IN = re.compile(
     r"(?:\b(?:in|using|language|code|język\w*|jezyk\w*|w)|[Pp]rogramming:?) \(?$", re.IGNORECASE
 )
@@ -293,12 +298,13 @@ def _choices(text: str, items: Sequence[_Found]) -> Iterator[tuple[str, ...]]:
         yield tuple(dict.fromkeys(item.name for item in items))
         return
     part = [[items[0].name]]
-    is_choice = False
+    is_choice = was_or = False
     for last, item in pairwise(items):
         link = text[last.end : item.start]
-        if _OR.search(link):
+        is_or = bool(_OR.search(link))
+        if is_or:
             is_choice = True
-        elif _AND.search(link):
+        elif _AND.search(link) or (was_or and "/" not in link):  # 'Java or Kotlin, SQL'
             yield from _needs_of_part(part, is_choice)
             part, is_choice = [], False
         elif "/" in link and kind_of(last.name) == kind_of(item.name):
@@ -306,6 +312,7 @@ def _choices(text: str, items: Sequence[_Found]) -> Iterator[tuple[str, ...]]:
             part[-1].append(item.name)
             continue
         part.append([item.name])
+        was_or = is_or
     yield from _needs_of_part(part, is_choice)
 
 
@@ -316,15 +323,26 @@ def _needs_of_part(part: Sequence[Sequence[str]], is_choice: bool) -> Iterator[t
         yield from (tuple(dict.fromkeys(options)) for options in part)
 
 
-@lru_cache(maxsize=1000)
+def wishes(description: str, own: tuple[str, ...] = ()) -> Iterator[tuple[str, bool]]:
+    """Every sentence, and whether it is only about what would be nice to have."""
+
+    def names_something(sentence: str) -> bool:
+        return bool(_LANGUAGE.search(sentence)) or any(
+            not found.needs_context for found in _find(sentence, own)
+        )
+
+    return sentences(description, names_something)
+
+
+@lru_cache(maxsize=5000)  # more than the listings of a month
 def _named(title: str, company: str, description: str, own: tuple[str, ...]) -> tuple[Need, ...]:
     text = _ADDRESS.sub(" ", description)
     if company.lower() in _IN_PROFILE:  # 'At GitLab, we ...' does not ask for Git.
         text = re.sub(rf"\b{re.escape(company)}\b", " ", text)
     needs = [*_named_in(title, own, is_optional=False)]
-    for sentence, is_optional in sentences(text):
+    for sentence, is_optional in wishes(text, own):
         needs += _named_in(sentence, own, is_optional)
-    return tuple(needs)
+    return tuple(_without_repeats(needs))
 
 
 def _named_in(text: str, own: tuple[str, ...], is_optional: bool) -> Iterator[Need]:
@@ -340,8 +358,11 @@ def _named_in(text: str, own: tuple[str, ...], is_optional: bool) -> Iterator[Ne
 def _without_repeats(needs: Sequence[Need]) -> list[Need]:
     """'Python' and later 'Python or Java' ask for Python. What is required is not optional too."""
     kept: list[Need] = []
+    by_first: dict[str, list[set[str]]] = defaultdict(list)  # comparing with all of them is slow
     for need in sorted(needs, key=lambda one: (one.is_optional, len(one.options))):
-        if not any(set(other.options) <= set(need.options) for other in kept):
+        options = set(need.options)
+        if not any(other <= options for name in options for other in by_first[name]):
+            by_first[need.options[0]].append(options)
             kept.append(need)
     return kept
 
@@ -385,7 +406,7 @@ class StudentSkills:
         """What the listing asks for, the required things first."""
         return [
             need._replace(yours=next(filter(None, map(self.covering, need.options)), None))
-            for need in _without_repeats(self._named(job))
+            for need in self._named(job)
         ]
 
     def named_in(self, job: Job) -> list[str]:

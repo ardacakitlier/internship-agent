@@ -230,7 +230,9 @@ class JobDetail(JobSummary):
     skills: list[SkillNeed] | None = Field(
         description="Named in the listing, the required ones first. Null without a profile"
     )
-    score: ScoreParts | None = Field(description="Null until assessed, or without a profile")
+    score: ScoreParts | None = Field(
+        description="Null until assessed, without a profile, or if the parts do not add up"
+    )
     reasons_for: list[str]
     reasons_against: list[str]
     profile_changed: bool | None = Field(

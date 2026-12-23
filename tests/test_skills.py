@@ -1,12 +1,12 @@
 """Which technologies a listing asks for, and what the score by keywords makes of them."""
 
+import random
 import time
 
 import pytest
 
 from internship_agent.assistant import RuleAssistant
-from internship_agent.skills import CATALOGUE, Need, StudentSkills, bases_of, keywords
-from internship_agent.text import sentences
+from internship_agent.skills import CATALOGUE, Need, StudentSkills, bases_of, keywords, wishes
 
 
 @pytest.fixture
@@ -100,6 +100,8 @@ def test_letters_that_only_look_the_same_do_no_harm(asked) -> None:
         ("Python, C/C++, Git", ["Git", "Python", "C/C++"]),
         ("Python/SQL", ["Python", "SQL"]),
         ("Python and Java or Kotlin", ["Python", "Java/Kotlin"]),
+        ("Java or Kotlin, SQL, Git", ["Java/Kotlin", "SQL", "Git"]),
+        ("Python or Java, SQL or NoSQL", ["Python/Java", "SQL/NoSQL"]),
         ("One of: Python, Java, C#", ["Python/Java/C#"]),
         ("a language such as Python, Java", ["Python/Java"]),
         ("a cloud (e.g. AWS, Azure)", ["AWS/Azure"]),
@@ -130,31 +132,49 @@ def test_nice_to_have_is_kept_apart(asked) -> None:
 
 
 def test_a_short_heading_ends_the_nice_to_have_part() -> None:
-    parts = dict(sentences("Nice to have\nDocker\nRequirements\nSQL\nMust have: Git"))
+    parts = dict(wishes("Nice to have\nDocker\nRequirements\nSQL\nMust have: Git"))
     assert parts["Docker"] and not parts["SQL"] and not parts["Must have: Git"]
 
 
 @pytest.mark.parametrize(
     "line",
     ["Nice to have", "Mile widziane:", "Preferred qualifications", "What would be a plus",
-     "Bonus points if you know", "Our nice-to-haves", "Dodatkowym atutem będzie:"],
+     "Bonus points if you know", "Our nice-to-haves", "Dodatkowym atutem będzie:",
+     "Dodatkowym atutem będzie"],
 )  # fmt: skip
 def test_a_heading_is_about_the_lines_below(asked, line: str) -> None:
     assert asked(f"SQL\n{line}\nDocker\nAWS") == ["SQL", "Docker?", "AWS?"]
 
 
 @pytest.mark.parametrize(
-    "line", ["Docker is a plus", "Docker (nice to have)", "Docker preferred", "Bonus: Docker"]
-)
+    "line",
+    ["Docker is a plus", "Docker (nice to have)", "Docker preferred", "Bonus: Docker",
+     "Experience with Docker is a plus"],
+)  # fmt: skip
 def test_a_remark_about_one_thing_says_nothing_about_the_next(asked, line: str) -> None:
     """Regression: one short 'Docker is a plus' made everything after it optional."""
     assert asked(f"{line}\nSQL") == ["SQL", "Docker?"]
     assert asked(f"{line}. SQL is needed.") == ["SQL", "Docker?"]
 
 
+@pytest.mark.parametrize(
+    ("text", "names"),
+    [
+        ("Python is required, Docker is a plus", ["Python", "Docker?"]),
+        ("Python and SQL required, Docker, AWS a plus", ["Python", "SQL", "Docker?", "AWS?"]),
+        ("Docker is a plus, but Python is required", ["Python", "Docker?"]),
+        ("Python required, nice to have: Docker, AWS", ["Python", "Docker?", "AWS?"]),
+        ("Docker is a plus, not required", ["Docker?"]),
+        ("Docker, AWS, Git are a plus", ["Docker?", "AWS?", "Git?"]),
+    ],
+)
+def test_one_sentence_can_say_both(asked, text: str, names: list[str]) -> None:
+    assert asked(text) == names
+
+
 def test_abbreviations_do_not_end_a_sentence() -> None:
     text = "A plus: databases, e.g. Redis. Work min. 20 h. Znasz np. Python"
-    assert [sentence for sentence, _ in sentences(text)] == [
+    assert [sentence for sentence, _ in wishes(text)] == [
         "A plus: databases, e.g. Redis", "Work min. 20 h", "Znasz np. Python",
     ]  # fmt: skip
 
@@ -209,6 +229,14 @@ def test_the_score_counts_skills_and_interests(make_job, profile) -> None:
     assert [need.options for need in found.missing] == [("Docker",), ("React",)]
 
 
+def test_the_score_counts_only_what_the_page_shows(make_job, profile) -> None:
+    """Regression: 'Python. Python or Java' gave points for Java, which the page does not list."""
+    java = profile.model_copy(update={"skills": ["Java"], "interests": []})
+    found = keywords(make_job(title="Intern", description="Python. Python or Java."), java)
+    assert (found.skills, found.score) == ([], 40)
+    assert [need.options for need in found.missing] == [("Python",)]
+
+
 def test_the_score_has_a_limit(make_job, profile) -> None:
     many = ["Python", "SQL", "Git", "Docker", "Linux", "AWS"]
     job = make_job(description=", ".join(many))
@@ -234,10 +262,20 @@ def test_the_rules_say_what_is_missing(make_job, profile) -> None:
 @pytest.mark.parametrize(
     "text",
     ["Python, " * 25_000, "C/" * 100_000, "a" * 200_000, "one of " * 28_000, "github." * 28_000,
-     "e. g. " * 33_000, "Spring" + " " * 200_000 + "2027"],
-    ids=["list", "slashes", "letters", "examples", "addresses", "dots", "spaces"],
+     "e. g. " * 33_000, "Spring" + " " * 200_000 + "2027", "required, a plus, " * 11_000],
+    ids=["list", "slashes", "letters", "examples", "addresses", "dots", "spaces", "clauses"],
 )  # fmt: skip
 def test_strange_texts_take_no_time(asked, text: str) -> None:
+    check_speed(asked, text)
+
+
+def test_thousands_of_different_choices_take_no_time(asked) -> None:
+    pick = random.Random(1)
+    choices = (" or ".join(pick.sample(sorted(CATALOGUE), 3)) for _ in range(8000))
+    check_speed(asked, ". ".join(choices))
+
+
+def check_speed(asked, text: str) -> None:
     start = time.perf_counter()
     asked(text)
     assert time.perf_counter() - start < 3

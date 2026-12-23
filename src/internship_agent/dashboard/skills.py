@@ -96,6 +96,7 @@ def _step(
     name: str, open_needs: dict[int, list[Need]], student: StudentSkills, project: str | None
 ) -> schemas.LearningStep:
     missing_in, optional_in, completes = 0, 0, []
+    learned = {name, *bases_of(name)}  # FastAPI comes with Python
     accepted: list[set[str]] = []
     for job_id, needs in open_needs.items():
         met = [need for need in needs if name in need.options]
@@ -103,7 +104,7 @@ def _step(
         required = [need for need in needs if not need.is_optional]
         if any(need in required for need in met):
             missing_in += 1
-            if all(name in need.options for need in required):
+            if not any(learned.isdisjoint(need.options) for need in required):
                 completes.append(job_id)
         elif met:
             optional_in += 1

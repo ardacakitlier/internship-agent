@@ -14,9 +14,9 @@ from .errors import AssistantError, AssistantUnavailable, KnownUnusable
 from .models import Assessment, Job, LanguageNeed, Letter
 from .profile import Profile
 from .settings import Effort
-from .skills import keywords
+from .skills import keywords, wishes
 from .store import Operation, Tokens
-from .text import normalize, sentences, without_legal_notices
+from .text import normalize, without_legal_notices
 from .texts import Texts
 
 LANGUAGE_NAMES = {"en": "English", "pl": "Polish", "tr": "Turkish"}
@@ -290,7 +290,7 @@ _REQUIRED_LANGUAGE = {
 def _required_languages(description: str) -> list[LanguageNeed]:
     """Languages the listing clearly demands. A wrong one here would hide the listing."""
     found: list[str] = []
-    for sentence, is_optional in sentences(description):
+    for sentence, is_optional in wishes(description):
         if is_optional:
             continue
         text = normalize(sentence)

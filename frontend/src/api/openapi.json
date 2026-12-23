@@ -2974,7 +2974,7 @@
                 "type": "null"
               }
             ],
-            "description": "Null until assessed, or without a profile"
+            "description": "Null until assessed, without a profile, or if the parts do not add up"
           },
           "reasons_for": {
             "items": {

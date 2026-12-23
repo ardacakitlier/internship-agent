@@ -121,6 +121,9 @@ class Page:
     size: int
 
 
+_EVERYTHING = Page(1, -1)  # SQLite reads a negative limit as none
+
+
 class ReadOnlyStore(Store):
     """The agent's database, opened so that it cannot be changed or created."""
 
@@ -176,7 +179,7 @@ class ReadOnlyStore(Store):
 
     def possible_jobs(self) -> list[JobRow]:
         """Still listed, not skipped, and ruled out by nothing but perhaps the score."""
-        return self._page([_POSSIBLE], [], _SCORE, "desc", Page(1, _MOST_OPEN))[0]
+        return self._page([_POSSIBLE], [], _SCORE, "desc", _EVERYTHING)[0]
 
     def find_applications(
         self,

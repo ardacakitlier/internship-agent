@@ -303,7 +303,9 @@ def test_a_score_that_cannot_be_explained(add, home: Path, ask) -> None:
     unread = add(None)
     old = add(70, skill_match=80)  # an older version, which did not store the points
     other_profile = add(76, skill_match=76, by_rules=True, description="Python and SQL")
+    broken = add(70, skill_match=80, commute_points=4)
     assert score_of(ask, unread) is None
+    assert score_of(ask, broken) is None, "80 - 4 is not 70"
     assert score_of(ask, old)["commute"] == 10
     assert score_of(ask, other_profile)["keywords"] is None, "they would not add up"
     (home / "private" / "profile.yaml").unlink()
@@ -1360,6 +1362,23 @@ def test_only_listings_that_a_skill_could_open_up(add, agent: Store, ask) -> Non
     view = ask("skills")
     assert view["jobs"] == 2
     assert [skill["name"] for skill in view["wanted"]] == ["Python", "React"]
+
+
+def test_a_framework_brings_its_language(home: Path, add, ask) -> None:
+    path = home / "private" / "profile.yaml"
+    profile = yaml.safe_load(path.read_text(encoding="utf-8"))
+    path.write_text(yaml.safe_dump(profile | {"skills": ["Excel"]}), encoding="utf-8")
+    add(80, title="Intern", description="Python and FastAPI")
+    [step] = ask("skills")["learn"]
+    assert (step["name"], step["completes"]) == ("FastAPI", [1])
+
+
+def test_every_possible_listing_counts(monkeypatch, add, ask) -> None:
+    """Regression: only the 500 best were counted, and nothing said so."""
+    monkeypatch.setattr("internship_agent.dashboard.queries._MOST_OPEN", 2)
+    for _ in range(3):
+        add(80, description="Python")
+    assert ask("skills")["jobs"] == 3
 
 
 def test_the_skills_page_without_data(home: Path, agent, ask) -> None:

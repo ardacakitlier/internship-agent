@@ -1012,7 +1012,7 @@ export interface components {
              * @description Named in the listing, the required ones first. Null without a profile
              */
             skills: components["schemas"]["SkillNeed"][] | null;
-            /** @description Null until assessed, or without a profile */
+            /** @description Null until assessed, without a profile, or if the parts do not add up */
             score: components["schemas"]["ScoreParts"] | null;
             /** Reasons For */
             reasons_for: string[];

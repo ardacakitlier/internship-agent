@@ -172,6 +172,8 @@ class Jobs:
         lost = (
             skills - decision.score if decision.commute_points is None else decision.commute_points
         )
+        if max(0, skills - lost) != decision.score:
+            return None  # better no explanation than one that does not add up
         found = keywords(row.stored.job, profile) if decision.by_rules else None
         return schemas.ScoreParts(
             skills=skills,
