@@ -7,7 +7,7 @@ import socket
 import subprocess
 import sys
 import urllib.request
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from pathlib import Path
 
 import pytest
@@ -173,8 +173,11 @@ def test_the_demo_has_no_event_in_the_future(hour: int) -> None:
 
 
 def test_the_demo_shows_every_state() -> None:
-    with demo_home() as settings:
-        client = TestClient(create_app(settings, is_demo=True), base_url="http://127.0.0.1")
+    """Regression: this used the real time, and right after midnight today has no search yet."""
+    now = datetime.now(UTC).replace(hour=11) - timedelta(days=1)
+    with demo_home(now) as settings:
+        app = create_app(settings, is_demo=True, now=lambda: now)
+        client = TestClient(app, base_url="http://127.0.0.1")
         overview = client.get("/api/v1/overview").json()
         # Sending takes seconds, so nothing can stay in that state.
         assert {name for name, count in overview["applications"].items() if not count} == {

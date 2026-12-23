@@ -417,7 +417,8 @@ test("respects reduced motion", async ({ page }) => {
 test("shows charts as bars and as a table", async ({ page }) => {
   await visit(page, "/usage");
   const chart = page.getByRole("region", { name: "Requests per day" });
-  await chart.locator(".recharts-bar-rectangle").last().hover();
+  // Right after midnight, today has no request yet, and a bar of 0 is not drawn.
+  await chart.locator(".recharts-bar-rectangle path").last().hover();
   await expect(chart.getByText(/2026|2027/)).toBeVisible();
   await chart.getByRole("button", { name: /Show as table/ }).click();
   await expect(chart.getByRole("row")).toHaveCount(31);
