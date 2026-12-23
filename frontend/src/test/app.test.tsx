@@ -41,7 +41,10 @@ describe("navigation", () => {
         expect(link).toHaveAttribute("aria-current", "page");
       });
       expect(app.address()).toBe(path);
-      expect(document.title).toBe(`${app.title()} – InternOS`);
+      // The title follows in an effect, a moment after the page.
+      await waitFor(() => {
+        expect(document.title).toBe(`${app.title()} – InternOS`);
+      });
     }
   });
 
