@@ -3,7 +3,7 @@
 from collections.abc import Callable
 from typing import Protocol
 
-from .models import CEFR_ORDER, Assessment, Decision, Job
+from .models import Assessment, Decision, Job
 from .profile import Profile
 from .schedule import available_weekly_hours
 from .texts import Texts
@@ -43,7 +43,7 @@ def decide(
         blockers.append(text("not_internship"))
 
     for need in assessment.required_languages:
-        if profile.language_level(need.code) < CEFR_ORDER.index(need.level) + 1:
+        if not profile.speaks(need.code, need.level):
             have = profile.languages.get(need.code.lower(), "-")
             blockers.append(
                 text("language_gap", language=need.code.upper(), needed=need.level, have=have)

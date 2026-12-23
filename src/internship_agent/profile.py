@@ -108,6 +108,9 @@ class Profile(StrictModel):
         level = self.languages.get(code.lower())
         return CEFR_ORDER.index(level) + 1 if level else 0
 
+    def speaks(self, code: str, level: Cefr) -> bool:
+        return self.language_level(code) > CEFR_ORDER.index(level)
+
     def for_assistant(self) -> str:
         """What the AI model may see: no surname, contact details, home or timetable."""
         shared = self.model_dump(

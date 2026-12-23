@@ -2,6 +2,7 @@
 
 import os
 import re
+from collections.abc import Mapping
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Literal, get_args
@@ -66,6 +67,7 @@ class Settings:
     telegram_chat_id: str
     gmail_address: str
     gmail_app_password: str
+    has_claude_key: bool  # the key itself stays in the environment, for the Claude SDK
     ai_mode: AiMode
     assess_model: str
     letter_model: str
@@ -139,6 +141,11 @@ def _prices(value: str) -> dict[str, Price]:
     return prices
 
 
+def demo_settings(home: Path, **values: str) -> Settings:
+    """Made-up settings. Reads no .env file and nothing from this computer's environment."""
+    return _settings(home, values)
+
+
 def load_settings(home: Path | None = None) -> Settings:
     home = home or Path(os.environ.get("INTERNSHIP_AGENT_HOME", "."))
     env_file = home / ".env"
@@ -147,8 +154,10 @@ def load_settings(home: Path | None = None) -> Settings:
         key = dotenv_values(env_file).get("ANTHROPIC_API_KEY")
         if key:
             os.environ.setdefault("ANTHROPIC_API_KEY", key)
-    values = {**dotenv_values(env_file), **os.environ}
+    return _settings(home, {**dotenv_values(env_file), **os.environ})
 
+
+def _settings(home: Path, values: Mapping[str, str | None]) -> Settings:
     def get(name: str, default: str = "") -> str:
         return (values.get(name) or default).strip()
 
@@ -170,6 +179,7 @@ def load_settings(home: Path | None = None) -> Settings:
         telegram_chat_id=get("TELEGRAM_CHAT_ID"),
         gmail_address=get("GMAIL_ADDRESS"),
         gmail_app_password=get("GMAIL_APP_PASSWORD").replace(" ", ""),
+        has_claude_key=bool(get("ANTHROPIC_API_KEY")),
         ai_mode=ai_mode,
         assess_model=get("ASSESS_MODEL", "claude-haiku-5-5"),
         letter_model=get("LETTER_MODEL", "claude-opus-5-6"),
