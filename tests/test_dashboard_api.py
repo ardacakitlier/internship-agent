@@ -237,7 +237,9 @@ def test_a_listing_in_detail(add, agent: Store, make_job, ask) -> None:
     assert (detail["weekly_hours"], detail["season"]) == (20, "term")
     assert detail["sources"] == ["adzuna", "greenhouse"]
     # 08:00-14:00 is taken on Monday, so the trip leaves less than one shift there.
-    assert detail["room"] == {"weekly_hours": 32, "max_commute_minutes": 45}
+    assert detail["fit"] == {
+        "free_weekly_hours": 32, "hours": "yes", "max_commute_minutes": 45, "commute": "yes",
+    }  # fmt: skip
     assert [event["kind"] for event in detail["history"]] == ["found"]
     assert detail["application_detail"] is None
 

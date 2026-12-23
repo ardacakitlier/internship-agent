@@ -1134,6 +1134,10 @@
             "type": "number",
             "title": "Shortest Shift Hours"
           },
+          "longest_shift_hours": {
+            "type": "number",
+            "title": "Longest Shift Hours"
+          },
           "days": {
             "items": {
               "$ref": "#/components/schemas/DayPlan"
@@ -1148,6 +1152,7 @@
           "work_end",
           "weekly_hours",
           "shortest_shift_hours",
+          "longest_shift_hours",
           "days"
         ],
         "title": "Availability"
@@ -1511,6 +1516,61 @@
         ],
         "title": "Fallback"
       },
+      "Fit": {
+        "properties": {
+          "free_weekly_hours": {
+            "type": "integer",
+            "title": "Free Weekly Hours",
+            "description": "Left of the week, after classes and this commute"
+          },
+          "hours": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "yes",
+                  "maybe",
+                  "no"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Hours",
+            "description": "'maybe' depends on where the office is. Null when the hours are not stated"
+          },
+          "max_commute_minutes": {
+            "type": "integer",
+            "title": "Max Commute Minutes"
+          },
+          "commute": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "yes",
+                  "no"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Commute",
+            "description": "Null without an exact address"
+          }
+        },
+        "type": "object",
+        "required": [
+          "free_weekly_hours",
+          "hours",
+          "max_commute_minutes",
+          "commute"
+        ],
+        "title": "Fit",
+        "description": "What the student has, next to what the listing needs. Judged by the agent's own rules."
+      },
       "Health": {
         "properties": {
           "status": {
@@ -1753,10 +1813,10 @@
             "title": "Languages",
             "description": "Null until assessed"
           },
-          "room": {
+          "fit": {
             "anyOf": [
               {
-                "$ref": "#/components/schemas/Room"
+                "$ref": "#/components/schemas/Fit"
               },
               {
                 "type": "null"
@@ -1817,7 +1877,7 @@
           "office_address",
           "season",
           "languages",
-          "room",
+          "fit",
           "reasons_for",
           "reasons_against",
           "application_detail",
@@ -2417,26 +2477,6 @@
           "remaining"
         ],
         "title": "Quota"
-      },
-      "Room": {
-        "properties": {
-          "weekly_hours": {
-            "type": "integer",
-            "title": "Weekly Hours",
-            "description": "Left of the week, after classes and this commute"
-          },
-          "max_commute_minutes": {
-            "type": "integer",
-            "title": "Max Commute Minutes"
-          }
-        },
-        "type": "object",
-        "required": [
-          "weekly_hours",
-          "max_commute_minutes"
-        ],
-        "title": "Room",
-        "description": "What the student has, next to what the listing needs."
       },
       "SettingsView": {
         "properties": {

@@ -9,7 +9,13 @@ from zoneinfo import ZoneInfo
 from ..budget import AiBudget
 from ..models import Assessment, Job
 from ..profile import WEEKDAYS, Profile
-from ..schedule import SHORTEST_SHIFT_HOURS, available_weekly_hours, longest_free_slot
+from ..schedule import (
+    LONGEST_SHIFT_HOURS,
+    SHORTEST_SHIFT_HOURS,
+    available_weekly_hours,
+    longest_free_slot,
+)
+from ..scoring import week_fit
 from ..settings import CallLimits, Settings
 from ..store import AiUsage
 from . import schemas
@@ -98,7 +104,7 @@ class Jobs:
             office_address=assessment.office_address if assessment else None,
             season=season.get(assessment.runs_during_term) if assessment else None,
             languages=self._languages(assessment) if assessment else None,
-            room=self._room(row),
+            fit=self._fit(row),
             reasons_for=decision.pros if decision else [],
             reasons_against=decision.cons if decision else [],
             application_detail=self._application(row),
@@ -108,14 +114,20 @@ class Jobs:
             ],
         )
 
-    def _room(self, row: JobRow) -> schemas.Room | None:
-        if self._profile is None:
+    def _fit(self, row: JobRow) -> schemas.Fit | None:
+        profile, assessment, decision = self._profile, row.stored.assessment, row.stored.decision
+        if profile is None:
             return None
-        decision = row.stored.decision
-        travel = (decision.commute_minutes if decision else None) or 0
-        return schemas.Room(
-            weekly_hours=round(available_weekly_hours(self._profile, travel)),
-            max_commute_minutes=self._profile.max_commute_minutes,
+        minutes = decision.commute_minutes if decision else None
+        is_exact = decision.commute_is_exact if decision else False
+        needed = assessment.weekly_hours if assessment else None
+        week = week_fit(profile, needed or 0, minutes, is_exact)
+        is_near = minutes is not None and minutes <= profile.max_commute_minutes
+        return schemas.Fit(
+            free_weekly_hours=week.free,
+            hours=None if needed is None else week.fits,
+            max_commute_minutes=profile.max_commute_minutes,
+            commute=("yes" if is_near else "no") if is_exact and minutes is not None else None,
         )
 
     def _languages(self, assessment: Assessment) -> list[schemas.LanguageRequirement]:
@@ -351,6 +363,7 @@ def profile_view(profile: Profile, settings: Settings) -> schemas.ProfileView:
             work_end=f"{profile.work_end:%H:%M}",
             weekly_hours=available_weekly_hours(profile),
             shortest_shift_hours=SHORTEST_SHIFT_HOURS,
+            longest_shift_hours=LONGEST_SHIFT_HOURS,
             days=[
                 schemas.DayPlan(
                     day=day,

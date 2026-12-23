@@ -1,7 +1,7 @@
 """Decides which internships to offer. The assistant reports facts, these rules decide."""
 
 from collections.abc import Callable
-from typing import Protocol
+from typing import Literal, NamedTuple, Protocol
 
 from .models import Assessment, Decision, Job
 from .profile import Profile
@@ -19,6 +19,20 @@ class Commute(Protocol):
 
 
 FindOffice = Callable[[str], Point | None]
+
+
+class WeekFit(NamedTuple):
+    fits: Literal["yes", "maybe", "no"]
+    free: int  # hours left after classes and this trip
+    most: int  # hours left with no trip at all
+
+
+def week_fit(profile: Profile, needed: int, minutes: int | None, is_exact: bool) -> WeekFit:
+    free = round(available_weekly_hours(profile, minutes or 0))
+    # The trip to the centre is a guess, so without an address only the hours that are left
+    # with no travel at all can rule a job out.
+    most = free if is_exact else round(available_weekly_hours(profile))
+    return WeekFit("no" if needed > most else "maybe" if needed > free else "yes", free, most)
 
 
 def _office(job: Job, assessment: Assessment, find_office: FindOffice) -> Point | None:
@@ -62,13 +76,10 @@ def decide(
         cons.append(text("hours_unknown"))
     else:
         needed = assessment.weekly_hours
-        free = round(available_weekly_hours(profile, minutes or 0))
-        # The trip to the centre is a guess, so without an address only the hours that are left
-        # with no travel at all can rule a job out.
-        most = free if is_exact else round(available_weekly_hours(profile))
-        if needed > most:
+        fits, free, most = week_fit(profile, needed, minutes, is_exact)
+        if fits == "no":
             blockers.append(text("too_many_hours", needed=needed, free=most))
-        elif needed > free:
+        elif fits == "maybe":
             cons.append(text("hours_depend_on_office", needed=needed, free=free, most=most))
         else:
             pros.append(text("fits_week", needed=needed, free=free))

@@ -95,11 +95,15 @@ class LanguageRequirement(BaseModel):
     is_met: bool
 
 
-class Room(BaseModel):
-    """What the student has, next to what the listing needs."""
+class Fit(BaseModel):
+    """What the student has, next to what the listing needs. Judged by the agent's own rules."""
 
-    weekly_hours: int = Field(description="Left of the week, after classes and this commute")
+    free_weekly_hours: int = Field(description="Left of the week, after classes and this commute")
+    hours: Literal["yes", "maybe", "no"] | None = Field(
+        description="'maybe' depends on where the office is. Null when the hours are not stated"
+    )
     max_commute_minutes: int
+    commute: Literal["yes", "no"] | None = Field(description="Null without an exact address")
 
 
 class JobEvent(BaseModel):
@@ -120,7 +124,7 @@ class JobDetail(JobSummary):
     office_address: str | None
     season: Season | None = Field(description="Null when not stated")
     languages: list[LanguageRequirement] | None = Field(description="Null until assessed")
-    room: Room | None = Field(description="Null without a profile")
+    fit: Fit | None = Field(description="Null without a profile")
     reasons_for: list[str]
     reasons_against: list[str]
     application_detail: ApplicationDetail | None
@@ -280,6 +284,7 @@ class Availability(BaseModel):
     work_end: str
     weekly_hours: float
     shortest_shift_hours: float
+    longest_shift_hours: float
     days: list[DayPlan]
 
 
