@@ -4,17 +4,19 @@ build-backend = "hatchling.build"
 
 [project]
 name = "internship-agent"
-version = "0.1.0"
+dynamic = ["version"]
 description = "Finds internships in Warsaw that fit your timetable and commute, and applies only after you approve."
 readme = "README.md"
 requires-python = ">=3.12"
 dependencies = [
     "anthropic>=2.25",
+    "fastapi>=0.130",
     "httpx>=0.28",
     "pydantic>=2.10",
     "python-dotenv>=1.0",
     "pyyaml>=6.0",
     "tzdata>=2024.1; sys_platform == 'win32'",  # Windows has no time zone list of its own
+    "uvicorn>=0.35",
 ]
 
 [project.optional-dependencies]
@@ -22,6 +24,13 @@ dev = ["mypy>=1.15", "pytest>=8.0", "ruff>=0.9", "types-PyYAML"]
 
 [project.scripts]
 internship-agent = "internship_agent.cli:main"
+
+[tool.hatch.version]
+path = "src/internship_agent/__init__.py"
+
+[tool.hatch.build]
+# The built pages are not in git, but an installed copy needs them.
+artifacts = ["src/internship_agent/dashboard/static"]
 
 [tool.hatch.build.targets.wheel]
 packages = ["src/internship_agent"]

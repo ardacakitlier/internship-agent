@@ -290,3 +290,13 @@ class WarsawTransit:
                 for chunk in response.iter_bytes():
                     file.write(chunk)
         partial.replace(self._feed)
+
+
+class RoughCommute:
+    """A guess from the distance alone, so a demo does not have to download the timetable."""
+
+    def __init__(self, home: Point) -> None:
+        self._home = home
+
+    def minutes_to(self, target: Point) -> int | None:
+        return 10 + round(distance(self._home, target) / 250)

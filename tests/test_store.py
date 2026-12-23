@@ -118,3 +118,79 @@ def test_listings_that_disappeared_are_not_read_anymore(store, make_job) -> None
     assert [stored.job.title for stored in store.open_jobs()] == ["1 Intern"]
     store.add_jobs(jobs[1:])
     assert len(store.open_jobs()) == 2, "back when it is listed again"
+
+
+# --- How long an opening counts as listed ---
+
+EXPIRED = "-31 days"
+
+
+def last_seen(store: Store, age: str, job_id: int = 1) -> None:
+    """`age` is an SQLite modifier such as '-31 days'."""
+    with store._db:
+        store._db.execute(
+            "UPDATE jobs SET seen_at = datetime('now', ?) WHERE id = ?", (age, job_id)
+        )
+
+
+@pytest.mark.parametrize(
+    ("days", "seconds", "is_open"),
+    [(29, 0, True), (30, 60, True), (30, -1, False), (31, 0, False), (90, 0, False)],
+)
+def test_an_opening_stays_open_for_30_days(store, make_job, days, seconds, is_open) -> None:
+    store.add_job(make_job())
+    with store._db:
+        store._db.execute(
+            "UPDATE jobs SET seen_at = datetime('now', ?, ?)",
+            (f"-{days} days", f"{seconds:+d} seconds"),
+        )
+    assert bool(store.open_jobs()) is is_open
+    assert store.job(1), "a closed opening stays stored"
+
+
+def copy_on_adzuna(make_job, **changes):
+    values = {"source": "adzuna", "provider_id": "adzuna:7", "url": "https://adzuna.pl/details/7"}
+    return make_job(**values | changes)
+
+
+def test_an_opening_is_back_when_another_site_lists_it(store, make_job) -> None:
+    store.add_job(first_party(make_job))
+    store._db.execute("UPDATE events SET at = '2026-01-02 03:04:05'")
+    last_seen(store, EXPIRED)
+    assert store.open_jobs() == []
+    assert not store.add_job(copy_on_adzuna(make_job)), "it is not a new opening"
+    [stored] = store.open_jobs()
+    assert (stored.id, stored.job.source) == (1, "greenhouse")
+    events = store._db.execute("SELECT kind, at FROM events").fetchall()
+    assert [tuple(event) for event in events] == [("found", "2026-01-02 03:04:05")]
+
+
+@pytest.mark.parametrize("status", ["rejected", "offered", "skipped", "applied"])
+def test_a_copy_does_not_change_what_was_decided(store, make_job, make_assessment, status) -> None:
+    store.add_job(first_party(make_job))
+    store.save_evaluation(1, make_assessment(), Decision(keep=True, score=90))
+    store.set_status(1, "offered")
+    store.save_draft(1, "jobs@example.com", LETTER, "hash")
+    store.link_draft_message(1, 7)
+    store.set_status(1, status)
+    last_seen(store, EXPIRED)
+    tables = ("jobs", "drafts", "events")
+
+    def content() -> list[dict]:
+        rows = [dict(row) for name in tables for row in store._db.execute(f"SELECT * FROM {name}")]
+        return [{key: row[key] for key in row if key != "seen_at"} for row in rows]
+
+    before = content()
+    store.add_job(copy_on_adzuna(make_job, description="Another text"))
+    assert content() == before
+    assert store.open_jobs() == [], "only an undecided opening is read again"
+
+
+@pytest.mark.parametrize(
+    "changes", [{"location": "Kraków"}, {"source": "greenhouse", "provider_id": "greenhouse:2"}]
+)
+def test_a_different_opening_does_not_bring_the_old_one_back(store, make_job, changes) -> None:
+    store.add_job(first_party(make_job))
+    last_seen(store, EXPIRED)
+    assert store.add_job(copy_on_adzuna(make_job, **changes))
+    assert [stored.id for stored in store.open_jobs()] == [2]

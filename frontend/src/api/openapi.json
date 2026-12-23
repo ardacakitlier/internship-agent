@@ -1,0 +1,2646 @@
+{
+  "openapi": "3.1.0",
+  "info": {
+    "title": "InternOS API",
+    "summary": "Read-only access to what the internship agent found and did on this computer.",
+    "version": "v1"
+  },
+  "paths": {
+    "/api/v1/health": {
+      "get": {
+        "tags": [
+          "system"
+        ],
+        "summary": "Health",
+        "description": "Whether the server runs. Does not open the database.",
+        "operationId": "health_api_v1_health_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Health"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Asked by another website",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorAnswer"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "A parameter is not valid",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorAnswer"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Local data cannot be read",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorAnswer"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/overview": {
+      "get": {
+        "tags": [
+          "overview"
+        ],
+        "summary": "Overview",
+        "description": "Numbers and short lists for the first page.",
+        "operationId": "overview_api_v1_overview_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Overview"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Asked by another website",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorAnswer"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "A parameter is not valid",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorAnswer"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Local data cannot be read",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorAnswer"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/jobs": {
+      "get": {
+        "tags": [
+          "jobs"
+        ],
+        "summary": "Jobs",
+        "description": "Listings the agent has found. Unknown values come last in both orders.",
+        "operationId": "jobs_api_v1_jobs_get",
+        "parameters": [
+          {
+            "name": "q",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "maxLength": 100,
+              "description": "Words in the title or company, any accents",
+              "default": "",
+              "title": "Q"
+            },
+            "description": "Words in the title or company, any accents"
+          },
+          {
+            "name": "status",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "array",
+              "items": {
+                "enum": [
+                  "new",
+                  "rejected",
+                  "offered",
+                  "skipped",
+                  "applied"
+                ],
+                "type": "string"
+              },
+              "default": [],
+              "title": "Status"
+            }
+          },
+          {
+            "name": "remote",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "boolean"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Remote"
+            }
+          },
+          {
+            "name": "location",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "maxLength": 200
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Location"
+            }
+          },
+          {
+            "name": "min_score",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "integer",
+                  "maximum": 100,
+                  "minimum": 0
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Min Score"
+            }
+          },
+          {
+            "name": "open_match",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "boolean",
+              "description": "Only recommended listings that are still listed, not answered and not being sent. With `min_score`, these are the strong matches of the overview",
+              "default": false,
+              "title": "Open Match"
+            },
+            "description": "Only recommended listings that are still listed, not answered and not being sent. With `min_score`, these are the strong matches of the overview"
+          },
+          {
+            "name": "sort",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "enum": [
+                "score",
+                "found",
+                "posted",
+                "company"
+              ],
+              "type": "string",
+              "default": "score",
+              "title": "Sort"
+            }
+          },
+          {
+            "name": "order",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "enum": [
+                "asc",
+                "desc"
+              ],
+              "type": "string",
+              "default": "desc",
+              "title": "Order"
+            }
+          },
+          {
+            "name": "page",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "maximum": 100000,
+              "minimum": 1,
+              "default": 1,
+              "title": "Page"
+            }
+          },
+          {
+            "name": "page_size",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "maximum": 100,
+              "minimum": 1,
+              "default": 25,
+              "title": "Page Size"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/JobPage"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Asked by another website",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorAnswer"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "A parameter is not valid",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorAnswer"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Local data cannot be read",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorAnswer"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/jobs/filters": {
+      "get": {
+        "tags": [
+          "jobs"
+        ],
+        "summary": "Job Filters",
+        "description": "Values that exist in the data, so that no filter leads to an empty page by surprise.",
+        "operationId": "job_filters_api_v1_jobs_filters_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/JobFilterOptions"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Asked by another website",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorAnswer"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "A parameter is not valid",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorAnswer"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Local data cannot be read",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorAnswer"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/jobs/{job_id}": {
+      "get": {
+        "tags": [
+          "jobs"
+        ],
+        "summary": "Job",
+        "description": "Everything known about one listing. The letter and its recipient stay in Telegram.",
+        "operationId": "job_api_v1_jobs__job_id__get",
+        "parameters": [
+          {
+            "name": "job_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "maximum": 9007199254740992,
+              "minimum": 1,
+              "title": "Job Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/JobDetail"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Asked by another website",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorAnswer"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "A parameter is not valid",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorAnswer"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Local data cannot be read",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorAnswer"
+                }
+              }
+            }
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorAnswer"
+                }
+              }
+            },
+            "description": "Not Found"
+          }
+        }
+      }
+    },
+    "/api/v1/applications": {
+      "get": {
+        "tags": [
+          "applications"
+        ],
+        "summary": "Applications",
+        "description": "Listings that were offered to the student, and how far each one got.",
+        "operationId": "applications_api_v1_applications_get",
+        "parameters": [
+          {
+            "name": "q",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "maxLength": 100,
+              "description": "Words in the title or company, any accents",
+              "default": "",
+              "title": "Q"
+            },
+            "description": "Words in the title or company, any accents"
+          },
+          {
+            "name": "state",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "array",
+              "items": {
+                "enum": [
+                  "offered",
+                  "draft",
+                  "sending",
+                  "failed",
+                  "cancelled",
+                  "applied",
+                  "skipped"
+                ],
+                "type": "string"
+              },
+              "default": [],
+              "title": "State"
+            }
+          },
+          {
+            "name": "sort",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "enum": [
+                "changed",
+                "score",
+                "company"
+              ],
+              "type": "string",
+              "default": "changed",
+              "title": "Sort"
+            }
+          },
+          {
+            "name": "order",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "enum": [
+                "asc",
+                "desc"
+              ],
+              "type": "string",
+              "default": "desc",
+              "title": "Order"
+            }
+          },
+          {
+            "name": "page",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "maximum": 100000,
+              "minimum": 1,
+              "default": 1,
+              "title": "Page"
+            }
+          },
+          {
+            "name": "page_size",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "maximum": 100,
+              "minimum": 1,
+              "default": 25,
+              "title": "Page Size"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApplicationPage"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Asked by another website",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorAnswer"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "A parameter is not valid",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorAnswer"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Local data cannot be read",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorAnswer"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/usage": {
+      "get": {
+        "tags": [
+          "usage"
+        ],
+        "summary": "Usage",
+        "description": "The AI ledger. Days and months start at midnight in the timezone of the answer.",
+        "operationId": "usage_api_v1_usage_get",
+        "parameters": [
+          {
+            "name": "days",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "maximum": 90,
+              "minimum": 7,
+              "default": 30,
+              "title": "Days"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Usage"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Asked by another website",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorAnswer"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "A parameter is not valid",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorAnswer"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Local data cannot be read",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorAnswer"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/profile": {
+      "get": {
+        "tags": [
+          "profile"
+        ],
+        "summary": "Profile",
+        "description": "The student's profile, without contact details, home or the CV itself.",
+        "operationId": "profile_api_v1_profile_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProfileView"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Asked by another website",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorAnswer"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "A parameter is not valid",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorAnswer"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Local data cannot be read",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorAnswer"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorAnswer"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/settings": {
+      "get": {
+        "tags": [
+          "settings"
+        ],
+        "summary": "Read Settings",
+        "description": "What is switched on. Never a key, password, token or address.",
+        "operationId": "read_settings_api_v1_settings_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SettingsView"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Asked by another website",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorAnswer"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "A parameter is not valid",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorAnswer"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Local data cannot be read",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorAnswer"
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+  },
+  "components": {
+    "schemas": {
+      "Activity": {
+        "properties": {
+          "kind": {
+            "anyOf": [
+              {
+                "type": "string",
+                "const": "search"
+              },
+              {
+                "type": "string",
+                "enum": [
+                  "found",
+                  "offered",
+                  "skipped",
+                  "drafted",
+                  "cancelled",
+                  "failed",
+                  "sent",
+                  "manual"
+                ]
+              }
+            ],
+            "title": "Kind"
+          },
+          "at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "At"
+          },
+          "job_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Job Id"
+          },
+          "title": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Title"
+          },
+          "company": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Company"
+          },
+          "found": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Found"
+          },
+          "offered": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Offered"
+          }
+        },
+        "type": "object",
+        "required": [
+          "kind",
+          "at"
+        ],
+        "title": "Activity"
+      },
+      "AiSettings": {
+        "properties": {
+          "mode": {
+            "type": "string",
+            "enum": [
+              "free",
+              "economy",
+              "quality"
+            ],
+            "title": "Mode"
+          },
+          "assess_model": {
+            "type": "string",
+            "title": "Assess Model"
+          },
+          "letter_model": {
+            "type": "string",
+            "title": "Letter Model"
+          },
+          "assessments": {
+            "$ref": "#/components/schemas/Limits"
+          },
+          "letters": {
+            "$ref": "#/components/schemas/Limits"
+          },
+          "timezone": {
+            "type": "string",
+            "title": "Timezone"
+          }
+        },
+        "type": "object",
+        "required": [
+          "mode",
+          "assess_model",
+          "letter_model",
+          "assessments",
+          "letters",
+          "timezone"
+        ],
+        "title": "AiSettings"
+      },
+      "AiSummary": {
+        "properties": {
+          "mode": {
+            "type": "string",
+            "enum": [
+              "free",
+              "economy",
+              "quality"
+            ],
+            "title": "Mode"
+          },
+          "assessments_today": {
+            "$ref": "#/components/schemas/Quota"
+          },
+          "letters_today": {
+            "$ref": "#/components/schemas/Quota"
+          },
+          "fallback": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Fallback"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Null in free mode"
+          }
+        },
+        "type": "object",
+        "required": [
+          "mode",
+          "assessments_today",
+          "letters_today",
+          "fallback"
+        ],
+        "title": "AiSummary"
+      },
+      "ApplicationDetail": {
+        "properties": {
+          "state": {
+            "type": "string",
+            "enum": [
+              "offered",
+              "draft",
+              "sending",
+              "failed",
+              "cancelled",
+              "applied",
+              "skipped"
+            ],
+            "title": "State"
+          },
+          "channel": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "email",
+                  "form"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Channel",
+            "description": "Null until a letter is prepared"
+          },
+          "changed_at": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Changed At"
+          }
+        },
+        "type": "object",
+        "required": [
+          "state",
+          "channel",
+          "changed_at"
+        ],
+        "title": "ApplicationDetail"
+      },
+      "ApplicationPage": {
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/ApplicationSummary"
+            },
+            "type": "array",
+            "title": "Items"
+          },
+          "total": {
+            "type": "integer",
+            "title": "Total"
+          },
+          "page": {
+            "type": "integer",
+            "title": "Page"
+          },
+          "page_size": {
+            "type": "integer",
+            "title": "Page Size"
+          },
+          "pages": {
+            "type": "integer",
+            "title": "Pages"
+          },
+          "states": {
+            "additionalProperties": {
+              "type": "integer"
+            },
+            "propertyNames": {
+              "enum": [
+                "offered",
+                "draft",
+                "sending",
+                "failed",
+                "cancelled",
+                "applied",
+                "skipped"
+              ]
+            },
+            "type": "object",
+            "title": "States",
+            "description": "Of all applications, not this page"
+          }
+        },
+        "type": "object",
+        "required": [
+          "items",
+          "total",
+          "page",
+          "page_size",
+          "pages",
+          "states"
+        ],
+        "title": "ApplicationPage"
+      },
+      "ApplicationSummary": {
+        "properties": {
+          "job_id": {
+            "type": "integer",
+            "title": "Job Id"
+          },
+          "title": {
+            "type": "string",
+            "title": "Title"
+          },
+          "company": {
+            "type": "string",
+            "title": "Company"
+          },
+          "source": {
+            "type": "string",
+            "title": "Source"
+          },
+          "state": {
+            "type": "string",
+            "enum": [
+              "offered",
+              "draft",
+              "sending",
+              "failed",
+              "cancelled",
+              "applied",
+              "skipped"
+            ],
+            "title": "State"
+          },
+          "channel": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "email",
+                  "form"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Channel"
+          },
+          "match": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Match"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "changed_at": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Changed At",
+            "description": "Null when it was not recorded"
+          }
+        },
+        "type": "object",
+        "required": [
+          "job_id",
+          "title",
+          "company",
+          "source",
+          "state",
+          "channel",
+          "match",
+          "changed_at"
+        ],
+        "title": "ApplicationSummary"
+      },
+      "Availability": {
+        "properties": {
+          "work_start": {
+            "type": "string",
+            "title": "Work Start"
+          },
+          "work_end": {
+            "type": "string",
+            "title": "Work End"
+          },
+          "weekly_hours": {
+            "type": "number",
+            "title": "Weekly Hours"
+          },
+          "shortest_shift_hours": {
+            "type": "number",
+            "title": "Shortest Shift Hours"
+          },
+          "longest_shift_hours": {
+            "type": "number",
+            "title": "Longest Shift Hours"
+          },
+          "days": {
+            "items": {
+              "$ref": "#/components/schemas/DayPlan"
+            },
+            "type": "array",
+            "title": "Days"
+          }
+        },
+        "type": "object",
+        "required": [
+          "work_start",
+          "work_end",
+          "weekly_hours",
+          "shortest_shift_hours",
+          "longest_shift_hours",
+          "days"
+        ],
+        "title": "Availability"
+      },
+      "BusyTime": {
+        "properties": {
+          "start": {
+            "type": "string",
+            "title": "Start"
+          },
+          "end": {
+            "type": "string",
+            "title": "End"
+          },
+          "label": {
+            "type": "string",
+            "title": "Label"
+          }
+        },
+        "type": "object",
+        "required": [
+          "start",
+          "end",
+          "label"
+        ],
+        "title": "BusyTime"
+      },
+      "Commute": {
+        "properties": {
+          "minutes": {
+            "type": "integer",
+            "title": "Minutes"
+          },
+          "is_exact": {
+            "type": "boolean",
+            "title": "Is Exact",
+            "description": "False: the trip to the city centre, for lack of an address"
+          }
+        },
+        "type": "object",
+        "required": [
+          "minutes",
+          "is_exact"
+        ],
+        "title": "Commute"
+      },
+      "CommutePreferences": {
+        "properties": {
+          "max_minutes": {
+            "type": "integer",
+            "title": "Max Minutes"
+          },
+          "accepts_remote": {
+            "type": "boolean",
+            "title": "Accepts Remote"
+          }
+        },
+        "type": "object",
+        "required": [
+          "max_minutes",
+          "accepts_remote"
+        ],
+        "title": "CommutePreferences"
+      },
+      "Cost": {
+        "properties": {
+          "usd": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Usd",
+            "description": "An estimate from AI_PRICES. Null without prices"
+          },
+          "calls_without_price": {
+            "type": "integer",
+            "title": "Calls Without Price"
+          }
+        },
+        "type": "object",
+        "required": [
+          "usd",
+          "calls_without_price"
+        ],
+        "title": "Cost"
+      },
+      "Counted": {
+        "properties": {
+          "value": {
+            "type": "string",
+            "title": "Value"
+          },
+          "count": {
+            "type": "integer",
+            "title": "Count"
+          }
+        },
+        "type": "object",
+        "required": [
+          "value",
+          "count"
+        ],
+        "title": "Counted"
+      },
+      "DailyCount": {
+        "properties": {
+          "day": {
+            "type": "string",
+            "format": "date",
+            "title": "Day"
+          },
+          "count": {
+            "type": "integer",
+            "title": "Count"
+          }
+        },
+        "type": "object",
+        "required": [
+          "day",
+          "count"
+        ],
+        "title": "DailyCount"
+      },
+      "DailyUsage": {
+        "properties": {
+          "day": {
+            "type": "string",
+            "format": "date",
+            "title": "Day"
+          },
+          "assessments": {
+            "type": "integer",
+            "title": "Assessments"
+          },
+          "letters": {
+            "type": "integer",
+            "title": "Letters"
+          },
+          "cache_hits": {
+            "type": "integer",
+            "title": "Cache Hits"
+          },
+          "input_tokens": {
+            "type": "integer",
+            "title": "Input Tokens"
+          },
+          "output_tokens": {
+            "type": "integer",
+            "title": "Output Tokens"
+          },
+          "cost": {
+            "$ref": "#/components/schemas/Cost"
+          }
+        },
+        "type": "object",
+        "required": [
+          "day",
+          "assessments",
+          "letters",
+          "cache_hits",
+          "input_tokens",
+          "output_tokens",
+          "cost"
+        ],
+        "title": "DailyUsage"
+      },
+      "DayPlan": {
+        "properties": {
+          "day": {
+            "type": "string",
+            "enum": [
+              "mon",
+              "tue",
+              "wed",
+              "thu",
+              "fri"
+            ],
+            "title": "Day"
+          },
+          "busy": {
+            "items": {
+              "$ref": "#/components/schemas/BusyTime"
+            },
+            "type": "array",
+            "title": "Busy"
+          },
+          "free_hours": {
+            "type": "number",
+            "title": "Free Hours",
+            "description": "Longest stretch between work_start and work_end"
+          },
+          "counts": {
+            "type": "boolean",
+            "title": "Counts",
+            "description": "Long enough to be worth a shift"
+          }
+        },
+        "type": "object",
+        "required": [
+          "day",
+          "busy",
+          "free_hours",
+          "counts"
+        ],
+        "title": "DayPlan"
+      },
+      "Discovered": {
+        "properties": {
+          "total": {
+            "type": "integer",
+            "title": "Total"
+          },
+          "last_7_days": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Last 7 Days",
+            "description": "Null until a whole week is recorded"
+          },
+          "per_day": {
+            "items": {
+              "$ref": "#/components/schemas/DailyCount"
+            },
+            "type": "array",
+            "title": "Per Day",
+            "description": "Only days on which it was recorded"
+          }
+        },
+        "type": "object",
+        "required": [
+          "total",
+          "last_7_days",
+          "per_day"
+        ],
+        "title": "Discovered"
+      },
+      "EducationView": {
+        "properties": {
+          "university": {
+            "type": "string",
+            "title": "University"
+          },
+          "degree": {
+            "type": "string",
+            "title": "Degree"
+          },
+          "year": {
+            "type": "integer",
+            "title": "Year"
+          },
+          "graduation": {
+            "type": "string",
+            "title": "Graduation"
+          }
+        },
+        "type": "object",
+        "required": [
+          "university",
+          "degree",
+          "year",
+          "graduation"
+        ],
+        "title": "EducationView"
+      },
+      "ErrorAnswer": {
+        "properties": {
+          "error": {
+            "$ref": "#/components/schemas/ErrorBody"
+          }
+        },
+        "type": "object",
+        "required": [
+          "error"
+        ],
+        "title": "ErrorAnswer"
+      },
+      "ErrorBody": {
+        "properties": {
+          "code": {
+            "type": "string",
+            "title": "Code",
+            "description": "Stable name of the problem, for example 'job_not_found'"
+          },
+          "message": {
+            "type": "string",
+            "title": "Message"
+          }
+        },
+        "type": "object",
+        "required": [
+          "code",
+          "message"
+        ],
+        "title": "ErrorBody"
+      },
+      "Fallback": {
+        "properties": {
+          "is_on": {
+            "type": "boolean",
+            "title": "Is On"
+          },
+          "assessments": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "day",
+                  "month"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Assessments",
+            "description": "Which limit is used up"
+          },
+          "letters": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "day",
+                  "month"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Letters"
+          },
+          "problem": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Problem",
+            "description": "Why the last AI request failed"
+          }
+        },
+        "type": "object",
+        "required": [
+          "is_on",
+          "assessments",
+          "letters",
+          "problem"
+        ],
+        "title": "Fallback"
+      },
+      "Fit": {
+        "properties": {
+          "free_weekly_hours": {
+            "type": "integer",
+            "title": "Free Weekly Hours",
+            "description": "Left of the week, after classes and this commute"
+          },
+          "hours": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "yes",
+                  "maybe",
+                  "no"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Hours",
+            "description": "'maybe' depends on where the office is. Summer internships always fit. Null when the hours are not stated"
+          },
+          "max_commute_minutes": {
+            "type": "integer",
+            "title": "Max Commute Minutes"
+          },
+          "commute": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "yes",
+                  "no"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Commute",
+            "description": "Null without an exact address"
+          }
+        },
+        "type": "object",
+        "required": [
+          "free_weekly_hours",
+          "hours",
+          "max_commute_minutes",
+          "commute"
+        ],
+        "title": "Fit",
+        "description": "What the student has, next to what the listing needs. Judged by the agent's own rules."
+      },
+      "Health": {
+        "properties": {
+          "status": {
+            "type": "string",
+            "const": "ok",
+            "title": "Status",
+            "default": "ok"
+          },
+          "is_demo": {
+            "type": "boolean",
+            "title": "Is Demo"
+          },
+          "version": {
+            "type": "string",
+            "title": "Version"
+          },
+          "has_database": {
+            "type": "boolean",
+            "title": "Has Database",
+            "description": "False until the agent has run once"
+          }
+        },
+        "type": "object",
+        "required": [
+          "is_demo",
+          "version",
+          "has_database"
+        ],
+        "title": "Health"
+      },
+      "IntegrationView": {
+        "properties": {
+          "name": {
+            "type": "string",
+            "enum": [
+              "claude",
+              "telegram",
+              "gmail",
+              "job_alerts",
+              "adzuna"
+            ],
+            "title": "Name"
+          },
+          "state": {
+            "type": "string",
+            "enum": [
+              "configured",
+              "incomplete",
+              "unverified",
+              "off"
+            ],
+            "title": "State"
+          }
+        },
+        "type": "object",
+        "required": [
+          "name",
+          "state"
+        ],
+        "title": "IntegrationView"
+      },
+      "JobDetail": {
+        "properties": {
+          "id": {
+            "type": "integer",
+            "title": "Id"
+          },
+          "title": {
+            "type": "string",
+            "title": "Title"
+          },
+          "company": {
+            "type": "string",
+            "title": "Company"
+          },
+          "location": {
+            "type": "string",
+            "title": "Location"
+          },
+          "is_remote": {
+            "type": "boolean",
+            "title": "Is Remote"
+          },
+          "source": {
+            "type": "string",
+            "title": "Source"
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "new",
+              "rejected",
+              "offered",
+              "skipped",
+              "applied"
+            ],
+            "title": "Status"
+          },
+          "application": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "offered",
+                  "draft",
+                  "sending",
+                  "failed",
+                  "cancelled",
+                  "applied",
+                  "skipped"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Application"
+          },
+          "match": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Match"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Null until the listing is assessed"
+          },
+          "commute": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Commute"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "weekly_hours": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Weekly Hours",
+            "description": "Null when the listing does not say"
+          },
+          "found_at": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Found At",
+            "description": "Null when found before this was recorded"
+          },
+          "posted_at": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Posted At"
+          },
+          "url": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Url",
+            "description": "Null when the link is not a web address"
+          },
+          "description": {
+            "type": "string",
+            "title": "Description",
+            "description": "Plain text from a stranger. Never render it as HTML"
+          },
+          "sources": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Sources"
+          },
+          "office_address": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Office Address"
+          },
+          "season": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "summer",
+                  "term"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Season",
+            "description": "Null when not stated"
+          },
+          "languages": {
+            "anyOf": [
+              {
+                "items": {
+                  "$ref": "#/components/schemas/LanguageRequirement"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Languages",
+            "description": "Null until assessed"
+          },
+          "fit": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Fit"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Null without a profile"
+          },
+          "reasons_for": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Reasons For"
+          },
+          "reasons_against": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Reasons Against"
+          },
+          "application_detail": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ApplicationDetail"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "history": {
+            "items": {
+              "$ref": "#/components/schemas/JobEvent"
+            },
+            "type": "array",
+            "title": "History"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "title",
+          "company",
+          "location",
+          "is_remote",
+          "source",
+          "status",
+          "application",
+          "match",
+          "commute",
+          "weekly_hours",
+          "found_at",
+          "posted_at",
+          "url",
+          "description",
+          "sources",
+          "office_address",
+          "season",
+          "languages",
+          "fit",
+          "reasons_for",
+          "reasons_against",
+          "application_detail",
+          "history"
+        ],
+        "title": "JobDetail"
+      },
+      "JobEvent": {
+        "properties": {
+          "kind": {
+            "type": "string",
+            "enum": [
+              "found",
+              "offered",
+              "skipped",
+              "drafted",
+              "cancelled",
+              "failed",
+              "sent",
+              "manual"
+            ],
+            "title": "Kind"
+          },
+          "at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "At"
+          }
+        },
+        "type": "object",
+        "required": [
+          "kind",
+          "at"
+        ],
+        "title": "JobEvent"
+      },
+      "JobFilterOptions": {
+        "properties": {
+          "locations": {
+            "items": {
+              "$ref": "#/components/schemas/Counted"
+            },
+            "type": "array",
+            "title": "Locations"
+          },
+          "statuses": {
+            "additionalProperties": {
+              "type": "integer"
+            },
+            "propertyNames": {
+              "enum": [
+                "new",
+                "rejected",
+                "offered",
+                "skipped",
+                "applied"
+              ]
+            },
+            "type": "object",
+            "title": "Statuses"
+          }
+        },
+        "type": "object",
+        "required": [
+          "locations",
+          "statuses"
+        ],
+        "title": "JobFilterOptions"
+      },
+      "JobPage": {
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/JobSummary"
+            },
+            "type": "array",
+            "title": "Items"
+          },
+          "total": {
+            "type": "integer",
+            "title": "Total"
+          },
+          "page": {
+            "type": "integer",
+            "title": "Page"
+          },
+          "page_size": {
+            "type": "integer",
+            "title": "Page Size"
+          },
+          "pages": {
+            "type": "integer",
+            "title": "Pages"
+          }
+        },
+        "type": "object",
+        "required": [
+          "items",
+          "total",
+          "page",
+          "page_size",
+          "pages"
+        ],
+        "title": "JobPage"
+      },
+      "JobSummary": {
+        "properties": {
+          "id": {
+            "type": "integer",
+            "title": "Id"
+          },
+          "title": {
+            "type": "string",
+            "title": "Title"
+          },
+          "company": {
+            "type": "string",
+            "title": "Company"
+          },
+          "location": {
+            "type": "string",
+            "title": "Location"
+          },
+          "is_remote": {
+            "type": "boolean",
+            "title": "Is Remote"
+          },
+          "source": {
+            "type": "string",
+            "title": "Source"
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "new",
+              "rejected",
+              "offered",
+              "skipped",
+              "applied"
+            ],
+            "title": "Status"
+          },
+          "application": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "offered",
+                  "draft",
+                  "sending",
+                  "failed",
+                  "cancelled",
+                  "applied",
+                  "skipped"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Application"
+          },
+          "match": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Match"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Null until the listing is assessed"
+          },
+          "commute": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Commute"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "weekly_hours": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Weekly Hours",
+            "description": "Null when the listing does not say"
+          },
+          "found_at": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Found At",
+            "description": "Null when found before this was recorded"
+          },
+          "posted_at": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Posted At"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "title",
+          "company",
+          "location",
+          "is_remote",
+          "source",
+          "status",
+          "application",
+          "match",
+          "commute",
+          "weekly_hours",
+          "found_at",
+          "posted_at"
+        ],
+        "title": "JobSummary"
+      },
+      "Language": {
+        "properties": {
+          "code": {
+            "type": "string",
+            "title": "Code"
+          },
+          "level": {
+            "type": "string",
+            "enum": [
+              "A1",
+              "A2",
+              "B1",
+              "B2",
+              "C1",
+              "C2"
+            ],
+            "title": "Level"
+          }
+        },
+        "type": "object",
+        "required": [
+          "code",
+          "level"
+        ],
+        "title": "Language"
+      },
+      "LanguageRequirement": {
+        "properties": {
+          "code": {
+            "type": "string",
+            "title": "Code",
+            "description": "ISO 639-1"
+          },
+          "level": {
+            "type": "string",
+            "enum": [
+              "A1",
+              "A2",
+              "B1",
+              "B2",
+              "C1",
+              "C2"
+            ],
+            "title": "Level"
+          },
+          "yours": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "A1",
+                  "A2",
+                  "B1",
+                  "B2",
+                  "C1",
+                  "C2"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Yours",
+            "description": "Null when the profile does not list the language"
+          },
+          "is_met": {
+            "type": "boolean",
+            "title": "Is Met"
+          }
+        },
+        "type": "object",
+        "required": [
+          "code",
+          "level",
+          "yours",
+          "is_met"
+        ],
+        "title": "LanguageRequirement"
+      },
+      "LastSearch": {
+        "properties": {
+          "finished_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Finished At"
+          },
+          "found": {
+            "type": "integer",
+            "title": "Found"
+          },
+          "offered": {
+            "type": "integer",
+            "title": "Offered"
+          },
+          "failed_sources": {
+            "type": "integer",
+            "title": "Failed Sources"
+          }
+        },
+        "type": "object",
+        "required": [
+          "finished_at",
+          "found",
+          "offered",
+          "failed_sources"
+        ],
+        "title": "LastSearch"
+      },
+      "Limits": {
+        "properties": {
+          "per_day": {
+            "type": "integer",
+            "title": "Per Day"
+          },
+          "per_month": {
+            "type": "integer",
+            "title": "Per Month"
+          }
+        },
+        "type": "object",
+        "required": [
+          "per_day",
+          "per_month"
+        ],
+        "title": "Limits"
+      },
+      "Match": {
+        "properties": {
+          "score": {
+            "type": "integer",
+            "maximum": 100.0,
+            "minimum": 0.0,
+            "title": "Score"
+          },
+          "level": {
+            "type": "string",
+            "enum": [
+              "strong",
+              "good",
+              "weak"
+            ],
+            "title": "Level",
+            "description": "'good' reaches the student's own minimum score"
+          },
+          "assessed_by": {
+            "type": "string",
+            "enum": [
+              "ai",
+              "rules"
+            ],
+            "title": "Assessed By"
+          }
+        },
+        "type": "object",
+        "required": [
+          "score",
+          "level",
+          "assessed_by"
+        ],
+        "title": "Match"
+      },
+      "Overview": {
+        "properties": {
+          "first_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "First Name"
+          },
+          "discovered": {
+            "$ref": "#/components/schemas/Discovered"
+          },
+          "strong_matches": {
+            "type": "integer",
+            "title": "Strong Matches"
+          },
+          "strong_match_score": {
+            "type": "integer",
+            "title": "Strong Match Score"
+          },
+          "waiting_for_you": {
+            "type": "integer",
+            "title": "Waiting For You",
+            "description": "Offered, with no answer yet"
+          },
+          "applied": {
+            "type": "integer",
+            "title": "Applied"
+          },
+          "applied_last_7_days": {
+            "type": "integer",
+            "title": "Applied Last 7 Days"
+          },
+          "applications": {
+            "additionalProperties": {
+              "type": "integer"
+            },
+            "propertyNames": {
+              "enum": [
+                "offered",
+                "draft",
+                "sending",
+                "failed",
+                "cancelled",
+                "applied",
+                "skipped"
+              ]
+            },
+            "type": "object",
+            "title": "Applications"
+          },
+          "top_matches": {
+            "items": {
+              "$ref": "#/components/schemas/JobSummary"
+            },
+            "type": "array",
+            "title": "Top Matches"
+          },
+          "recent": {
+            "items": {
+              "$ref": "#/components/schemas/JobSummary"
+            },
+            "type": "array",
+            "title": "Recent"
+          },
+          "activity": {
+            "items": {
+              "$ref": "#/components/schemas/Activity"
+            },
+            "type": "array",
+            "title": "Activity"
+          },
+          "last_search": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/LastSearch"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "run_at": {
+            "type": "string",
+            "title": "Run At"
+          },
+          "ai": {
+            "$ref": "#/components/schemas/AiSummary"
+          }
+        },
+        "type": "object",
+        "required": [
+          "first_name",
+          "discovered",
+          "strong_matches",
+          "strong_match_score",
+          "waiting_for_you",
+          "applied",
+          "applied_last_7_days",
+          "applications",
+          "top_matches",
+          "recent",
+          "activity",
+          "last_search",
+          "run_at",
+          "ai"
+        ],
+        "title": "Overview"
+      },
+      "ProfileView": {
+        "properties": {
+          "name": {
+            "type": "string",
+            "title": "Name"
+          },
+          "education": {
+            "$ref": "#/components/schemas/EducationView"
+          },
+          "skills": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Skills"
+          },
+          "interests": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Interests"
+          },
+          "languages": {
+            "items": {
+              "$ref": "#/components/schemas/Language"
+            },
+            "type": "array",
+            "title": "Languages"
+          },
+          "availability": {
+            "$ref": "#/components/schemas/Availability"
+          },
+          "commute": {
+            "$ref": "#/components/schemas/CommutePreferences"
+          },
+          "min_score": {
+            "type": "integer",
+            "title": "Min Score"
+          },
+          "max_offers_per_day": {
+            "type": "integer",
+            "title": "Max Offers Per Day"
+          },
+          "has_cv": {
+            "type": "boolean",
+            "title": "Has Cv"
+          }
+        },
+        "type": "object",
+        "required": [
+          "name",
+          "education",
+          "skills",
+          "interests",
+          "languages",
+          "availability",
+          "commute",
+          "min_score",
+          "max_offers_per_day",
+          "has_cv"
+        ],
+        "title": "ProfileView"
+      },
+      "Quota": {
+        "properties": {
+          "used": {
+            "type": "integer",
+            "title": "Used"
+          },
+          "limit": {
+            "type": "integer",
+            "title": "Limit"
+          },
+          "remaining": {
+            "type": "integer",
+            "title": "Remaining"
+          }
+        },
+        "type": "object",
+        "required": [
+          "used",
+          "limit",
+          "remaining"
+        ],
+        "title": "Quota"
+      },
+      "SettingsView": {
+        "properties": {
+          "run_at": {
+            "type": "string",
+            "title": "Run At"
+          },
+          "sends_real_emails": {
+            "type": "boolean",
+            "title": "Sends Real Emails",
+            "description": "False: test mode, emails are saved as files"
+          },
+          "ai": {
+            "$ref": "#/components/schemas/AiSettings"
+          },
+          "integrations": {
+            "items": {
+              "$ref": "#/components/schemas/IntegrationView"
+            },
+            "type": "array",
+            "title": "Integrations"
+          },
+          "version": {
+            "type": "string",
+            "title": "Version"
+          },
+          "is_demo": {
+            "type": "boolean",
+            "title": "Is Demo"
+          }
+        },
+        "type": "object",
+        "required": [
+          "run_at",
+          "sends_real_emails",
+          "ai",
+          "integrations",
+          "version",
+          "is_demo"
+        ],
+        "title": "SettingsView"
+      },
+      "Usage": {
+        "properties": {
+          "mode": {
+            "type": "string",
+            "enum": [
+              "free",
+              "economy",
+              "quality"
+            ],
+            "title": "Mode"
+          },
+          "assess_model": {
+            "type": "string",
+            "title": "Assess Model"
+          },
+          "letter_model": {
+            "type": "string",
+            "title": "Letter Model"
+          },
+          "timezone": {
+            "type": "string",
+            "title": "Timezone"
+          },
+          "has_prices": {
+            "type": "boolean",
+            "title": "Has Prices"
+          },
+          "today": {
+            "$ref": "#/components/schemas/UsageTotals"
+          },
+          "month": {
+            "$ref": "#/components/schemas/UsageTotals"
+          },
+          "fallback": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Fallback"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "history": {
+            "items": {
+              "$ref": "#/components/schemas/DailyUsage"
+            },
+            "type": "array",
+            "title": "History"
+          }
+        },
+        "type": "object",
+        "required": [
+          "mode",
+          "assess_model",
+          "letter_model",
+          "timezone",
+          "has_prices",
+          "today",
+          "month",
+          "fallback",
+          "history"
+        ],
+        "title": "Usage"
+      },
+      "UsageTotals": {
+        "properties": {
+          "assessments": {
+            "$ref": "#/components/schemas/Quota"
+          },
+          "letters": {
+            "$ref": "#/components/schemas/Quota"
+          },
+          "requests": {
+            "type": "integer",
+            "title": "Requests"
+          },
+          "failed": {
+            "type": "integer",
+            "title": "Failed"
+          },
+          "cache_hits": {
+            "type": "integer",
+            "title": "Cache Hits"
+          },
+          "input_tokens": {
+            "type": "integer",
+            "title": "Input Tokens"
+          },
+          "output_tokens": {
+            "type": "integer",
+            "title": "Output Tokens"
+          },
+          "cost": {
+            "$ref": "#/components/schemas/Cost"
+          }
+        },
+        "type": "object",
+        "required": [
+          "assessments",
+          "letters",
+          "requests",
+          "failed",
+          "cache_hits",
+          "input_tokens",
+          "output_tokens",
+          "cost"
+        ],
+        "title": "UsageTotals"
+      }
+    }
+  }
+}

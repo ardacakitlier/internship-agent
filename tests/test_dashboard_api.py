@@ -1,0 +1,701 @@
+"""The dashboard's API: what it answers, and what it must never do."""
+
+import sqlite3
+import threading
+from datetime import UTC, datetime, timedelta
+from pathlib import Path
+
+import pytest
+import yaml
+from fastapi.testclient import TestClient
+
+from internship_agent.budget import AiBudget, Attempt
+from internship_agent.dashboard.api import create_app
+from internship_agent.dashboard.queries import ReadOnlyStore
+from internship_agent.dashboard.views import web_link
+from internship_agent.models import Decision, Letter
+from internship_agent.store import HISTORY_SINCE, Store, Tokens
+
+NOW = datetime(2026, 12, 23, 11, 0, tzinfo=UTC)
+READS = (
+    "overview", "jobs", "jobs/filters", "jobs/1", "applications", "usage", "profile", "settings",
+    "health",
+)  # fmt: skip
+LETTER = Letter(subject="SECRET-SUBJECT", body="SECRET-BODY")
+
+
+@pytest.fixture
+def home(tmp_path: Path, profile) -> Path:
+    private = tmp_path / "private"
+    private.mkdir()
+    (private / "profile.yaml").write_text(
+        yaml.safe_dump(profile.model_dump(mode="json") | {"weekly_busy": {"mon": ["08:00-14:00"]}}),
+        encoding="utf-8",
+    )
+    return tmp_path
+
+
+@pytest.fixture
+def agent(home: Path):
+    """What the Telegram bot writes with."""
+    store = Store(home / "private" / "agent.db")
+    yield store
+    store.close()
+
+
+@pytest.fixture
+def ask(home: Path, make_settings, tmp_path_factory):
+    """ask('jobs', sort='score') returns the JSON; settings can be given with ask.env."""
+
+    def get(path: str, expect: int = 200, **params):
+        settings = make_settings(**get.env)
+        app = create_app(settings, static=tmp_path_factory.mktemp("no-build"), now=lambda: NOW)
+        with TestClient(app, base_url="http://127.0.0.1") as client:
+            response = client.get(f"/api/v1/{path}", params=params or None)
+        assert response.status_code == expect, response.text
+        return response.json()
+
+    get.env = {}
+    return get
+
+
+@pytest.fixture
+def add(agent: Store, make_job, make_assessment):
+    """Stores one listing with a decision, and returns its id."""
+    count = 0
+
+    def build(score: int | None = 80, status: str = "new", keep: bool = True, **changes) -> int:
+        nonlocal count
+        count += 1
+        facts = {k: changes.pop(k) for k in list(changes) if k in ASSESSMENT_FIELDS}
+        rules = {k: changes.pop(k) for k in list(changes) if k in Decision.model_fields}
+        values = {"title": f"Intern {count}", "url": f"https://example.com/{count}"} | changes
+        assert agent.add_job(make_job(**values))
+        if score is not None:
+            decision = Decision(keep=keep, score=score, **rules)
+            agent.save_evaluation(count, make_assessment(**facts), decision)
+        if status != "new":
+            agent.set_status(count, status)
+        return count
+
+    return build
+
+
+ASSESSMENT_FIELDS = {
+    "weekly_hours", "required_languages", "runs_during_term", "office_address",
+}  # fmt: skip
+
+
+def titles(page: dict) -> list[str]:
+    return [item["title"] for item in page["items"]]
+
+
+# --- Without data ---
+
+
+def test_nothing_is_created_before_the_first_search(tmp_path: Path, ask) -> None:
+    for path in ("overview", "jobs", "jobs/filters", "applications", "usage", "settings"):
+        ask(path)
+    assert not (tmp_path / "private" / "agent.db").exists()
+    assert ask("health")["has_database"] is False
+
+
+def test_empty_answers_are_complete(ask) -> None:
+    assert ask("jobs") == {"items": [], "total": 0, "page": 1, "page_size": 25, "pages": 0}
+    overview = ask("overview")
+    assert overview["discovered"] == {"total": 0, "last_7_days": 0, "per_day": []}
+    assert overview["last_search"] is None
+    assert set(overview["applications"].values()) == {0}
+
+
+def test_a_missing_or_broken_profile_is_explained(home: Path, agent, add, ask) -> None:
+    add()
+    path = home / "private" / "profile.yaml"
+    path.write_text("name: [oops", encoding="utf-8")
+    assert ask("profile", expect=503)["error"]["code"] == "profile_invalid"
+    path.unlink()
+    assert ask("profile", expect=404)["error"]["code"] == "profile_missing"
+    assert ask("overview")["first_name"] is None
+    assert ask("jobs/1")["match"]["level"] == "strong"
+
+
+# --- Listings ---
+
+
+def test_jobs_are_split_into_pages(add, ask) -> None:
+    for score in (50, 60, 70, 80, 90):
+        add(score)
+    first = ask("jobs", page_size=2)
+    assert (first["total"], first["pages"]) == (5, 3)
+    seen = [item["match"]["score"] for n in (1, 2, 3) for item in
+            ask("jobs", page_size=2, page=n)["items"]]  # fmt: skip
+    assert seen == [90, 80, 70, 60, 50]
+    assert ask("jobs", page_size=2, page=9)["items"] == []
+
+
+def test_search_ignores_case_accents_and_word_order(add, ask) -> None:
+    add(title="Staż w dziale IT", company="Zmyślona Łódź")
+    add(title="Python Intern", company="Acme")
+    assert titles(ask("jobs", q="lodz STAZ")) == ["Staż w dziale IT"]
+    assert titles(ask("jobs", q="acme python")) == ["Python Intern"]
+    assert ask("jobs", q="acme staż")["total"] == 0
+
+
+@pytest.mark.parametrize("text", ["' OR 1=1 --", "%", "_", '"; DROP TABLE jobs; --', "\\", "\x00"])
+def test_what_the_visitor_types_is_never_sql(add, ask, text: str) -> None:
+    add()
+    assert ask("jobs", q=text)["total"] == 0
+    assert ask("applications", q=text)["total"] == 0
+    assert ask("jobs", location=text)["total"] == 0
+    assert ask("jobs")["total"] == 1
+
+
+def test_filters_work_together(add, ask) -> None:
+    add(90, title="A", is_remote=True, location="Remote, Poland")
+    add(70, title="B", location="Warszawa, Wola", status="offered")
+    add(40, title="C", location="Warszawa, Wola", status="rejected", keep=False)
+    add(None, title="D", location="Warszawa, Wola")
+    assert titles(ask("jobs", remote=True)) == ["A"]
+    assert titles(ask("jobs", location="Warszawa, Wola")) == ["B", "C", "D"]
+    assert titles(ask("jobs", min_score=60)) == ["A", "B"], "no score is not a low score"
+    assert titles(ask("jobs", status=["offered", "rejected"])) == ["B", "C"]
+    assert titles(ask("jobs", remote=False, min_score=60, status="offered")) == ["B"]
+    options = ask("jobs/filters")
+    assert options["locations"] == [
+        {"value": "Warszawa, Wola", "count": 3}, {"value": "Remote, Poland", "count": 1},
+    ]  # fmt: skip
+    assert options["statuses"] == {
+        "new": 2, "offered": 1, "applied": 0, "skipped": 0, "rejected": 1,
+    }  # fmt: skip
+
+
+def test_unknown_values_come_last_in_both_orders(add, ask) -> None:
+    add(None, title="unknown", company="", posted_at=None)
+    # The same moment is written in different time zones by different sources.
+    add(60, title="first", company="Ąbc", posted_at="2026-12-01T10:00:00+02:00")
+    add(90, title="second", company="Zet", posted_at="2026-12-01T09:00:00Z")
+    for sort in ("score", "posted", "company"):
+        assert titles(ask("jobs", sort=sort, order="asc")) == ["first", "second", "unknown"]
+        assert titles(ask("jobs", sort=sort, order="desc")) == ["second", "first", "unknown"]
+
+
+def test_the_order_of_discovery_survives_a_missing_time(add, agent: Store, ask) -> None:
+    for title in ("old", "older times unknown", "new"):
+        add(title=title)
+    agent._db.execute("UPDATE events SET at = '2026-12-01 08:00:00' WHERE job_id = 1")
+    agent._db.execute("DELETE FROM events WHERE job_id = 2")
+    agent._db.commit()
+    assert titles(ask("jobs", sort="found")) == ["new", "old", "older times unknown"]
+    assert ask("jobs/2")["found_at"] is None
+    assert ask("jobs/1")["found_at"] == "2026-12-01T08:00:00Z"
+
+
+@pytest.mark.parametrize(
+    "params",
+    [
+        {"page": 0}, {"page": "x"}, {"page_size": 0}, {"page_size": 101}, {"min_score": 101},
+        {"min_score": -1}, {"sort": "id; DROP"}, {"order": "up"}, {"status": "secret"},
+        {"remote": "maybe"}, {"q": "x" * 101}, {"location": "x" * 201},
+    ],
+)  # fmt: skip
+def test_invalid_parameters_are_refused(ask, params) -> None:
+    error = ask("jobs", expect=422, **params)["error"]
+    assert error["code"] == "invalid_request"
+    assert next(iter(params)) in error["message"]
+
+
+@pytest.mark.parametrize("path", ["usage?days=6", "usage?days=91", "applications?state=interview"])
+def test_other_invalid_parameters(ask, path) -> None:
+    ask(path, expect=422)
+
+
+def test_a_listing_in_detail(add, agent: Store, make_job, ask) -> None:
+    job = add(
+        72,
+        title="Data Intern",
+        source="greenhouse",
+        description="<script>alert(1)</script> Python",
+        weekly_hours=20,
+        runs_during_term=True,
+        office_address="ul. Przykładowa 1",
+        required_languages=[{"code": "PL", "level": "C1"}, {"code": "en", "level": "B2"}],
+        commute_minutes=25,
+        commute_is_exact=True,
+        pros=["Python"],
+        cons=["Needs PL C1"],
+        by_rules=True,
+    )
+    agent.add_job(make_job(title="Data Intern", source="adzuna", url="https://example.com/copy"))
+    detail = ask(f"jobs/{job}")
+    assert detail["description"] == "<script>alert(1)</script> Python", "text, untouched"
+    assert detail["match"] == {"score": 72, "level": "good", "assessed_by": "rules"}
+    assert detail["commute"] == {"minutes": 25, "is_exact": True}
+    assert detail["languages"] == [
+        {"code": "pl", "level": "C1", "yours": "A2", "is_met": False},
+        {"code": "en", "level": "B2", "yours": "B2", "is_met": True},
+    ]
+    assert (detail["weekly_hours"], detail["season"]) == (20, "term")
+    assert detail["sources"] == ["adzuna", "greenhouse"]
+    # 08:00-14:00 is taken on Monday, so the trip leaves less than one shift there.
+    assert detail["fit"] == {
+        "free_weekly_hours": 32, "hours": "yes", "max_commute_minutes": 45, "commute": "yes",
+    }  # fmt: skip
+    assert [event["kind"] for event in detail["history"]] == ["found"]
+    assert detail["application_detail"] is None
+
+
+def test_unknown_facts_stay_unknown(add, ask) -> None:
+    add(None)
+    add(75, commute_minutes=30, commute_is_exact=False)
+    unread, vague = ask("jobs/1"), ask("jobs/2")
+    assert unread["match"] is None and unread["languages"] is None and unread["commute"] is None
+    assert vague["languages"] == [] and vague["weekly_hours"] is None and vague["season"] is None
+    assert vague["commute"]["is_exact"] is False
+
+
+def test_a_summer_internship_fits_any_week(add, ask) -> None:
+    """Regression: a full-time summer listing was shown as fitting and called 'no' by the API."""
+    add(80, weekly_hours=40, runs_during_term=False)
+    add(80, title="Same hours during the term", weekly_hours=40, runs_during_term=True)
+    assert [ask(f"jobs/{job}")["fit"]["hours"] for job in (1, 2)] == ["yes", "no"]
+
+
+def test_a_listing_that_does_not_exist(ask) -> None:
+    assert ask("jobs/7", expect=404)["error"]["code"] == "job_not_found"
+    ask("jobs/0", expect=422)
+    ask("jobs/99999999999999999999", expect=422)
+
+
+@pytest.mark.parametrize(
+    "url",
+    [
+        "javascript:alert(1)", " javascript:alert(1)", "data:text/html,x", "file:///C:/secret",
+        "vbscript:x", "//example.com", "/local", "", "https://", "https://acme.com@evil.example/",
+        "http://[bad",
+    ],
+)  # fmt: skip
+def test_only_web_addresses_become_links(url: str) -> None:
+    assert web_link(url) is None
+
+
+def test_a_normal_link_is_kept() -> None:
+    assert web_link("https://example.com/a?b=c#d") == "https://example.com/a?b=c#d"
+
+
+# --- Applications ---
+
+
+@pytest.mark.parametrize(
+    ("job_status", "draft_status", "state"),
+    [
+        ("offered", None, "offered"), ("offered", "draft", "draft"),
+        ("offered", "failed", "failed"), ("offered", "cancelled", "cancelled"),
+        ("offered", "sending", "sending"), ("skipped", "sending", "sending"),
+        ("skipped", "cancelled", "skipped"), ("skipped", None, "skipped"),
+        ("applied", "sent", "applied"), ("applied", "manual", "applied"),
+        ("new", None, None), ("rejected", None, None),
+    ],
+)  # fmt: skip
+def test_the_state_of_an_application(add, agent, ask, job_status, draft_status, state) -> None:
+    add(status="offered")
+    if draft_status:
+        agent.save_draft(1, "jobs@example.com", LETTER, "hash")
+        agent._db.execute("UPDATE drafts SET status = ?", (draft_status,))
+    agent._db.execute("UPDATE jobs SET status = ?", (job_status,))
+    agent._db.commit()
+    assert ask("jobs/1")["application"] == state
+    page = ask("applications")
+    assert [item["state"] for item in page["items"]] == ([state] if state else [])
+    assert sum(page["states"].values()) == (1 if state else 0)
+
+
+def test_applications_are_filtered_and_counted(add, agent: Store, ask) -> None:
+    add(status="offered", title="A", company="Acme")
+    add(status="offered", title="B", company="Beta")
+    agent.save_draft(2, None, LETTER, "hash")
+    agent.mark_applied(2, "manual")
+    page = ask("applications", state="applied")
+    assert titles(page) == ["B"] and page["items"][0]["channel"] == "form"
+    assert page["total"] == 1 and page["states"]["offered"] == 1, "counts ignore the filter"
+    assert titles(ask("applications", q="acme")) == ["A"]
+    assert titles(ask("applications", sort="company", order="asc")) == ["A", "B"]
+
+
+def test_an_application_without_a_recorded_time_says_so(add, agent: Store, ask) -> None:
+    add(status="offered")
+    agent._db.execute("DELETE FROM events")
+    agent._db.commit()
+    assert ask("applications")["items"][0]["changed_at"] is None
+
+
+# --- Overview ---
+
+
+def test_the_overview_counts_stored_data(add, agent: Store, ask) -> None:
+    add(95, status="offered")
+    add(85)
+    agent.skip_job(add(85, status="offered"))
+    add(90, keep=False, status="rejected")
+    add(88, status="offered")
+    agent.save_draft(5, "jobs@example.com", LETTER, "hash")
+    agent.mark_applied(5, "sent")
+    agent.add_search(5, 2, 1)
+    overview = ask("overview")
+    assert overview["first_name"] == "Alex"
+    assert overview["discovered"]["total"] == 5
+    assert overview["strong_matches"] == 2, "only listings that are still open"
+    assert [job["id"] for job in overview["top_matches"]] == [1, 2]
+    assert [job["id"] for job in overview["recent"]] == [5, 4, 3, 2, 1]
+    assert (overview["applied"], overview["waiting_for_you"]) == (1, 1)
+    assert {k: overview["last_search"][k] for k in ("found", "offered", "failed_sources")} == {
+        "found": 5, "offered": 2, "failed_sources": 1,
+    }  # fmt: skip
+    assert {item["kind"] for item in overview["activity"]} == {
+        "offered", "skipped", "drafted", "sent", "search",
+    }  # fmt: skip
+
+
+def last_seen(agent: Store, job_id: int, *age: str) -> None:
+    """`age` is one or more SQLite modifiers such as '-31 days'."""
+    marks = ", ".join("?" * len(age))
+    agent._db.execute(
+        f"UPDATE jobs SET seen_at = datetime('now', {marks}) WHERE id = ?", (*age, job_id)
+    )
+    agent._db.commit()
+
+
+def ids(items: list[dict]) -> list[int]:
+    return [item["id"] for item in items]
+
+
+def strong_matches(ask) -> list[int]:
+    """What the page behind the number lists, after checking that the number says the same."""
+    overview = ask("overview")
+    page = ask("jobs", open_match=True, min_score=overview["strong_match_score"], page_size=100)
+    assert overview["strong_matches"] == page["total"] == len(page["items"])
+    return ids(page["items"])
+
+
+@pytest.mark.parametrize(
+    ("age", "is_open"),
+    [
+        (["-29 days"], True),
+        (["-30 days", "+60 seconds"], True),
+        (["-30 days", "-1 seconds"], False),
+        (["-31 days"], False),
+        (["-90 days"], False),
+    ],
+)
+@pytest.mark.parametrize("status", ["new", "offered"])
+def test_only_listings_seen_in_the_last_30_days_are_recommended(
+    add, agent: Store, ask, status, age, is_open
+) -> None:
+    add(95, status=status)
+    last_seen(agent, 1, *age)
+    expected = [1] if is_open else []
+    assert strong_matches(ask) == expected
+    assert ids(ask("overview")["top_matches"]) == expected
+    assert [job.id for job in agent.open_jobs()] == (expected if status == "new" else [])
+
+
+def test_an_expired_listing_and_its_application_stay_visible(add, agent: Store, ask) -> None:
+    add(95, status="offered")
+    agent.save_draft(1, "jobs@example.com", LETTER, "hash")
+    last_seen(agent, 1, "-90 days")
+    assert ids(ask("jobs")["items"]) == ids(ask("overview")["recent"]) == [1]
+    assert ask("jobs/1")["application"] == "draft"
+    assert ask("overview")["discovered"]["total"] == ask("overview")["waiting_for_you"] == 1
+    assert ask("applications", state="draft")["total"] == 1
+
+
+def test_a_listing_found_on_another_site_is_recommended_again(
+    add, agent: Store, make_job, ask
+) -> None:
+    add(95, source="greenhouse", provider_id="greenhouse:1", title="Intern")
+    found_at = ask("jobs/1")["found_at"]
+    last_seen(agent, 1, "-31 days")
+    assert strong_matches(ask) == []
+    copy = make_job(source="adzuna", provider_id="adzuna:7", title="Intern", url="https://a.pl/7")
+    assert not agent.add_job(copy)
+    assert strong_matches(ask) == [1]
+    job = ask("jobs/1")
+    assert job["sources"] == ["adzuna", "greenhouse"]
+    assert job["found_at"] == found_at
+
+
+def test_the_number_of_strong_matches_is_the_number_behind_it(add, agent: Store, ask) -> None:
+    add(95)
+    add(80, status="offered")
+    add(79)
+    add(92, status="offered", title="Sending")
+    agent.save_draft(4, "jobs@example.com", LETTER, "hash")
+    agent.link_draft_message(4, 7)
+    assert agent.claim_draft(4, 7, "hash") == "claimed"
+    add(94, keep=False)
+    add(None)
+    add(99, status="offered", title="Expired")
+    last_seen(agent, 7, "-31 days")
+    for status in ("rejected", "skipped", "applied"):
+        add(98, status=status)
+    assert strong_matches(ask) == [1, 2]
+    assert ids(ask("overview")["top_matches"]) == ids(ask("jobs", open_match=True)["items"])
+    assert ids(ask("jobs", open_match=True)["items"]) == [1, 2, 3]
+    assert ask("jobs")["total"] == 10, "without the filter nothing is hidden"
+
+
+def test_the_students_own_minimum_can_be_higher(home: Path, add, ask) -> None:
+    add(95)
+    add(85)
+    path = home / "private" / "profile.yaml"
+    path.write_text(
+        yaml.safe_dump(yaml.safe_load(path.read_text("utf-8")) | {"min_score": 90}), "utf-8"
+    )
+    assert ask("overview")["strong_match_score"] == 90
+    assert strong_matches(ask) == [1]
+
+
+def test_open_matches_can_be_filtered_further(add, ask) -> None:
+    add(95, location="Remote", is_remote=True, title="Data Intern")
+    add(90, status="offered", title="Data Intern", company="Beta")
+    add(85, title="Web Intern")
+    assert ids(ask("jobs", open_match=True, q="data")["items"]) == [1, 2]
+    assert ids(ask("jobs", open_match=True, remote=True)["items"]) == [1]
+    assert ids(ask("jobs", open_match=True, status="offered", min_score=80)["items"]) == [2]
+    second = ask("jobs", open_match=True, page_size=2, page=2)
+    assert (second["total"], ids(second["items"])) == (3, [3])
+
+
+def test_days_before_the_recording_are_left_out(add, agent: Store, ask) -> None:
+    """Listings of an older version have only a last-seen time, which is not a discovery."""
+    for _ in range(3):
+        add()
+    since = (NOW - timedelta(days=3)).strftime("%Y-%m-%d %H:%M:%S")
+    agent.set_meta(HISTORY_SINCE, since)
+    agent._db.execute("DELETE FROM events WHERE job_id < 3")
+    agent._db.execute("UPDATE events SET at = '2026-12-22 07:00:00'")
+    agent._db.commit()
+    found = ask("overview")["discovered"]
+    assert found["total"] == 3
+    assert found["last_7_days"] is None, "a part of the week was not recorded"
+    assert found["per_day"] == [
+        {"day": "2026-12-21", "count": 0}, {"day": "2026-12-22", "count": 1},
+        {"day": "2026-12-23", "count": 0},
+    ]  # fmt: skip
+
+
+def test_discoveries_belong_to_the_day_in_warsaw(add, agent: Store, ask) -> None:
+    add()
+    agent._db.execute("UPDATE events SET at = '2026-12-21 23:30:00'")  # 00:30 on the 22nd
+    agent._db.commit()
+    per_day = ask("overview")["discovered"]["per_day"]
+    assert per_day == [{"day": "2026-12-22", "count": 1}, {"day": "2026-12-23", "count": 0}]
+
+
+# --- AI usage ---
+
+
+def use(agent: Store, settings, moment: datetime, operation="assessment", tokens=None) -> None:
+    budget = AiBudget(agent, settings, lambda: moment)
+    model = settings.assess_model if operation == "assessment" else settings.letter_model
+    call = budget.reserve(operation, model)
+    budget.finish(call, "ok", [Attempt(model, tokens or Tokens(1000, 200, 50, 5))])
+
+
+def test_usage_adds_up(agent: Store, make_settings, ask) -> None:
+    ask.env = {"AI_MODE": "economy", "AI_PRICES": "claude-haiku-5-5:1/5"}
+    settings = make_settings(**ask.env)
+    tokens = Tokens(1000, 200)
+    use(agent, settings, NOW, tokens=tokens)
+    use(agent, settings, NOW, "letter", tokens)
+    use(agent, settings, NOW - timedelta(days=2), tokens=tokens)
+    agent.add_cache_hit("assessment", "m", (NOW - timedelta(minutes=1)).isoformat())
+    usage = ask("usage", days=7)
+    today, month = usage["today"], usage["month"]
+    assert today["assessments"] == {"used": 1, "limit": 10, "remaining": 9}
+    assert today["letters"] == {"used": 1, "limit": 3, "remaining": 2}
+    assert month["assessments"] == {"used": 2, "limit": 200, "remaining": 198}
+    assert (today["input_tokens"], today["output_tokens"], today["cache_hits"]) == (2000, 400, 1)
+    assert today["cost"] == {"usd": pytest.approx(0.002), "calls_without_price": 1}
+    assert [day["assessments"] for day in usage["history"]] == [0, 0, 0, 0, 1, 0, 1]
+    assert usage["fallback"] == {
+        "is_on": False, "assessments": None, "letters": None, "problem": None,
+    }  # fmt: skip
+
+
+def test_without_prices_there_is_no_cost(agent: Store, make_settings, ask) -> None:
+    ask.env = {"AI_MODE": "economy"}
+    use(agent, make_settings(**ask.env), NOW)
+    usage = ask("usage")
+    assert usage["has_prices"] is False
+    assert usage["today"]["cost"] == {"usd": None, "calls_without_price": 1}
+
+
+def test_a_used_up_limit_is_a_fallback(agent: Store, make_settings, ask) -> None:
+    ask.env = {"AI_MODE": "economy", "AI_ASSESSMENTS_PER_DAY": 1, "AI_LETTERS_PER_DAY": 1,
+               "AI_LETTERS_PER_MONTH": 1}  # fmt: skip
+    settings = make_settings(**ask.env)
+    use(agent, settings, NOW)
+    use(agent, settings, NOW, "letter")
+    AiBudget(agent, settings).set_problem("no connection")
+    assert ask("overview")["ai"]["fallback"] == {
+        "is_on": True, "assessments": "day", "letters": "month", "problem": "no connection",
+    }  # fmt: skip
+
+
+def test_free_mode_is_not_a_fallback(ask) -> None:
+    usage = ask("usage")
+    assert (usage["mode"], usage["fallback"]) == ("free", None)
+    assert usage["today"]["assessments"] == {"used": 0, "limit": 0, "remaining": 0}
+
+
+@pytest.mark.parametrize(
+    ("moment", "day"),
+    [
+        (datetime(2026, 10, 24, 21, 59, tzinfo=UTC), "2026-10-24"),
+        (datetime(2026, 10, 24, 22, 0, tzinfo=UTC), "2026-10-25"),
+        # The clocks change on this day, so it has 25 hours.
+        (datetime(2026, 10, 25, 22, 59, tzinfo=UTC), "2026-10-25"),
+        (datetime(2026, 10, 25, 23, 0, tzinfo=UTC), "2026-10-26"),
+    ],
+)
+def test_usage_days_start_at_midnight_in_warsaw(agent, make_settings, moment, day) -> None:
+    settings = make_settings(AI_MODE="economy")
+    use(agent, settings, moment)
+    budget = AiBudget(agent, settings, lambda: datetime(2026, 10, 28, 12, tzinfo=UTC))
+    used = {str(date): usage.assessments for date, usage in budget.daily_usage(7)}
+    assert len(used) == 7
+    assert [date for date, count in used.items() if count] == [day]
+
+
+# --- Privacy ---
+
+SECRETS = {
+    "TELEGRAM_BOT_TOKEN": "SECRET-TELEGRAM", "TELEGRAM_CHAT_ID": "SECRET-CHAT",
+    "GMAIL_ADDRESS": "SECRET-ADDRESS@example.com", "GMAIL_APP_PASSWORD": "SECRET-PASSWORD",
+    "ADZUNA_APP_ID": "SECRET-ID", "ADZUNA_APP_KEY": "SECRET-KEY",
+    "ANTHROPIC_API_KEY": "SECRET-CLAUDE", "AI_MODE": "economy",
+}  # fmt: skip
+
+
+def test_no_answer_contains_private_data(home: Path, add, agent: Store, profile, ask) -> None:
+    path = home / "private" / "profile.yaml"
+    secret = {
+        "email": "SECRET-MAIL@example.com", "phone": "SECRET-PHONE", "about": "SECRET-ABOUT",
+        "links": {"site": "https://SECRET-LINK"}, "home": {"lat": 52.98765, "lon": 21.98765},
+        "cv_path": "private/SECRET-CV.pdf", "weekly_busy": {},
+    }  # fmt: skip
+    path.write_text(yaml.safe_dump(profile.model_dump(mode="json") | secret), encoding="utf-8")
+    (home / "private" / "SECRET-CV.pdf").write_bytes(b"SECRET-CONTENT")
+    add(status="offered")
+    agent.save_draft(1, "SECRET-RECIPIENT@example.com", LETTER, "SECRET-HASH")
+    agent.save_answer("SECRET-CACHE", "SECRET-ANSWER")
+    ask.env = SECRETS
+    for read in (*READS, "openapi.json"):
+        text = str(ask(read))
+        assert "SECRET" not in text.upper().replace("SECRETS", ""), read
+        assert "98765" not in text and str(home) not in text, read
+    view = ask("settings")
+    assert {item["name"]: item["state"] for item in view["integrations"]} == {
+        "claude": "configured", "telegram": "configured", "gmail": "configured",
+        "job_alerts": "off", "adzuna": "configured",
+    }  # fmt: skip
+    assert ask("profile")["has_cv"] is True
+
+
+def test_integrations_that_are_half_ready(ask) -> None:
+    ask.env = {"TELEGRAM_BOT_TOKEN": "x", "READ_JOB_ALERTS": "true", "AI_MODE": "quality"}
+    states = {item["name"]: item["state"] for item in ask("settings")["integrations"]}
+    assert states == {
+        "claude": "unverified", "telegram": "incomplete", "gmail": "off",
+        "job_alerts": "incomplete", "adzuna": "off",
+    }  # fmt: skip
+
+
+def test_free_hours_come_from_the_agents_own_rules(ask) -> None:
+    availability = ask("profile")["availability"]
+    monday = availability["days"][0]
+    assert monday == {
+        "day": "mon", "busy": [{"start": "08:00", "end": "14:00", "label": ""}],
+        "free_hours": 4.0, "counts": True,
+    }  # fmt: skip
+    assert availability["weekly_hours"] == 4 + 4 * 8
+
+
+# --- Only reading ---
+
+
+def test_looking_changes_nothing(home: Path, add, agent: Store, ask) -> None:
+    add(status="offered")
+    path = home / "private" / "agent.db"
+    ask.env = {"AI_MODE": "economy", "ANTHROPIC_API_KEY": "x"}
+    before = path.read_bytes()
+    for _ in range(2):
+        for read in READS:
+            ask(read)
+    assert path.read_bytes() == before
+    assert agent.ai_usage("").requests == 0
+    assert sorted(file.name for file in path.parent.iterdir()) == ["agent.db", "profile.yaml"]
+
+
+def test_sqlite_refuses_to_write(home: Path, add) -> None:
+    add()
+    store = ReadOnlyStore(home / "private" / "agent.db")
+    with pytest.raises(sqlite3.OperationalError, match="readonly"):
+        store.set_status(1, "applied")
+    store.close()
+
+
+def test_the_bot_can_work_at_the_same_time(home: Path, add, agent: Store, ask) -> None:
+    add()
+    agent._db.execute("BEGIN IMMEDIATE")
+    agent._db.execute("UPDATE jobs SET status = 'offered'")
+    assert ask("jobs/1")["status"] == "new", "not finished, so not visible"
+    agent._db.commit()
+    assert ask("jobs/1")["status"] == "offered"
+
+
+def test_reading_and_writing_together_never_fails(home: Path, make_settings, make_job) -> None:
+    path = home / "private" / "agent.db"
+    Store(path).close()
+    app = create_app(make_settings(), static=home, now=lambda: NOW)
+    problems: list[object] = []
+
+    def write(name: int) -> None:
+        store = Store(path)
+        try:
+            for n in range(15):
+                store.add_job(make_job(title=f"{name} {n}", url=f"https://example.com/{name}/{n}"))
+        except Exception as error:
+            problems.append(error)
+        finally:
+            store.close()
+
+    def read() -> None:
+        client = TestClient(app, base_url="http://127.0.0.1")
+        for _ in range(15):
+            answer = client.get("/api/v1/overview")
+            body = answer.json()
+            if answer.status_code != 200 or body["discovered"]["total"] % 1:
+                problems.append(answer.text)
+
+    threads = [threading.Thread(target=write, args=(n,)) for n in range(2)]
+    threads += [threading.Thread(target=read) for _ in range(4)]
+    for thread in threads:
+        thread.start()
+    for thread in threads:
+        thread.join()
+    assert problems == []
+    assert sum(Store(path).count_by_status().values()) == 30
+
+
+def test_a_database_of_another_version_is_not_touched(home: Path, agent: Store, ask) -> None:
+    agent._db.execute("PRAGMA user_version = 99")
+    assert ask("jobs", expect=503)["error"]["code"] == "database_unavailable"
+    assert ask("health")["status"] == "ok"
+
+
+def test_a_damaged_database_is_explained(home: Path, ask) -> None:
+    (home / "private" / "agent.db").write_bytes(b"not a database" * 100)
+    body = ask("overview", expect=503)
+    assert body["error"]["code"] == "database_unavailable"
+    assert "agent.db" not in str(body)

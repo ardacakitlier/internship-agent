@@ -1,0 +1,335 @@
+"""Everything the API can say.
+
+Each answer lists its fields here one by one, so a new column or setting stays private until
+someone adds it on purpose.
+"""
+
+from datetime import date, datetime
+from typing import Literal
+
+from pydantic import BaseModel, Field
+
+from ..models import Cefr
+from ..profile import Weekday
+from ..settings import AiMode
+from ..store import EventKind, JobStatus
+
+ApplicationState = Literal[
+    "offered", "draft", "sending", "failed", "cancelled", "applied", "skipped"
+]
+MatchLevel = Literal["strong", "good", "weak"]
+Assessor = Literal["ai", "rules"]
+Channel = Literal["email", "form"]
+Season = Literal["summer", "term"]
+Period = Literal["day", "month"]
+ActivityKind = Literal["search"] | EventKind
+Integration = Literal["claude", "telegram", "gmail", "job_alerts", "adzuna"]
+IntegrationState = Literal["configured", "incomplete", "unverified", "off"]
+
+
+class ErrorBody(BaseModel):
+    code: str = Field(description="Stable name of the problem, for example 'job_not_found'")
+    message: str
+
+
+class ErrorAnswer(BaseModel):
+    error: ErrorBody
+
+
+class Health(BaseModel):
+    status: Literal["ok"] = "ok"
+    is_demo: bool
+    version: str
+    has_database: bool = Field(description="False until the agent has run once")
+
+
+class Match(BaseModel):
+    score: int = Field(ge=0, le=100)
+    level: MatchLevel = Field(description="'good' reaches the student's own minimum score")
+    assessed_by: Assessor
+
+
+class Commute(BaseModel):
+    minutes: int
+    is_exact: bool = Field(description="False: the trip to the city centre, for lack of an address")
+
+
+class JobSummary(BaseModel):
+    id: int
+    title: str
+    company: str
+    location: str
+    is_remote: bool
+    source: str
+    status: JobStatus
+    application: ApplicationState | None
+    match: Match | None = Field(description="Null until the listing is assessed")
+    commute: Commute | None
+    weekly_hours: int | None = Field(description="Null when the listing does not say")
+    found_at: datetime | None = Field(description="Null when found before this was recorded")
+    posted_at: datetime | None
+
+
+class JobPage(BaseModel):
+    items: list[JobSummary]
+    total: int
+    page: int
+    page_size: int
+    pages: int
+
+
+class Counted(BaseModel):
+    value: str
+    count: int
+
+
+class JobFilterOptions(BaseModel):
+    locations: list[Counted]
+    statuses: dict[JobStatus, int]
+
+
+class LanguageRequirement(BaseModel):
+    code: str = Field(description="ISO 639-1")
+    level: Cefr
+    yours: Cefr | None = Field(description="Null when the profile does not list the language")
+    is_met: bool
+
+
+class Fit(BaseModel):
+    """What the student has, next to what the listing needs. Judged by the agent's own rules."""
+
+    free_weekly_hours: int = Field(description="Left of the week, after classes and this commute")
+    hours: Literal["yes", "maybe", "no"] | None = Field(
+        description="'maybe' depends on where the office is. Summer internships always fit. "
+        "Null when the hours are not stated"
+    )
+    max_commute_minutes: int
+    commute: Literal["yes", "no"] | None = Field(description="Null without an exact address")
+
+
+class JobEvent(BaseModel):
+    kind: EventKind
+    at: datetime
+
+
+class ApplicationDetail(BaseModel):
+    state: ApplicationState
+    channel: Channel | None = Field(description="Null until a letter is prepared")
+    changed_at: datetime | None
+
+
+class JobDetail(JobSummary):
+    url: str | None = Field(description="Null when the link is not a web address")
+    description: str = Field(description="Plain text from a stranger. Never render it as HTML")
+    sources: list[str]
+    office_address: str | None
+    season: Season | None = Field(description="Null when not stated")
+    languages: list[LanguageRequirement] | None = Field(description="Null until assessed")
+    fit: Fit | None = Field(description="Null without a profile")
+    reasons_for: list[str]
+    reasons_against: list[str]
+    application_detail: ApplicationDetail | None
+    history: list[JobEvent]
+
+
+class ApplicationSummary(BaseModel):
+    job_id: int
+    title: str
+    company: str
+    source: str
+    state: ApplicationState
+    channel: Channel | None
+    match: Match | None
+    changed_at: datetime | None = Field(description="Null when it was not recorded")
+
+
+class ApplicationPage(BaseModel):
+    items: list[ApplicationSummary]
+    total: int
+    page: int
+    page_size: int
+    pages: int
+    states: dict[ApplicationState, int] = Field(description="Of all applications, not this page")
+
+
+class Fallback(BaseModel):
+    is_on: bool
+    assessments: Period | None = Field(description="Which limit is used up")
+    letters: Period | None
+    problem: str | None = Field(description="Why the last AI request failed")
+
+
+class Quota(BaseModel):
+    used: int
+    limit: int
+    remaining: int
+
+
+class AiSummary(BaseModel):
+    mode: AiMode
+    assessments_today: Quota
+    letters_today: Quota
+    fallback: Fallback | None = Field(description="Null in free mode")
+
+
+class Activity(BaseModel):
+    kind: ActivityKind
+    at: datetime
+    job_id: int | None = None
+    title: str | None = None
+    company: str | None = None
+    found: int | None = None
+    offered: int | None = None
+
+
+class DailyCount(BaseModel):
+    day: date
+    count: int
+
+
+class Discovered(BaseModel):
+    total: int
+    last_7_days: int | None = Field(description="Null until a whole week is recorded")
+    per_day: list[DailyCount] = Field(description="Only days on which it was recorded")
+
+
+class LastSearch(BaseModel):
+    finished_at: datetime
+    found: int
+    offered: int
+    failed_sources: int
+
+
+class Overview(BaseModel):
+    first_name: str | None
+    discovered: Discovered
+    strong_matches: int
+    strong_match_score: int
+    waiting_for_you: int = Field(description="Offered, with no answer yet")
+    applied: int
+    applied_last_7_days: int
+    applications: dict[ApplicationState, int]
+    top_matches: list[JobSummary]
+    recent: list[JobSummary]
+    activity: list[Activity]
+    last_search: LastSearch | None
+    run_at: str
+    ai: AiSummary
+
+
+class Cost(BaseModel):
+    usd: float | None = Field(description="An estimate from AI_PRICES. Null without prices")
+    calls_without_price: int
+
+
+class UsageTotals(BaseModel):
+    assessments: Quota
+    letters: Quota
+    requests: int
+    failed: int
+    cache_hits: int
+    input_tokens: int
+    output_tokens: int
+    cost: Cost
+
+
+class DailyUsage(BaseModel):
+    day: date
+    assessments: int
+    letters: int
+    cache_hits: int
+    input_tokens: int
+    output_tokens: int
+    cost: Cost
+
+
+class Usage(BaseModel):
+    mode: AiMode
+    assess_model: str
+    letter_model: str
+    timezone: str
+    has_prices: bool
+    today: UsageTotals
+    month: UsageTotals
+    fallback: Fallback | None
+    history: list[DailyUsage]
+
+
+class EducationView(BaseModel):
+    university: str
+    degree: str
+    year: int
+    graduation: str
+
+
+class Language(BaseModel):
+    code: str
+    level: Cefr
+
+
+class BusyTime(BaseModel):
+    start: str
+    end: str
+    label: str
+
+
+class DayPlan(BaseModel):
+    day: Weekday
+    busy: list[BusyTime]
+    free_hours: float = Field(description="Longest stretch between work_start and work_end")
+    counts: bool = Field(description="Long enough to be worth a shift")
+
+
+class Availability(BaseModel):
+    work_start: str
+    work_end: str
+    weekly_hours: float
+    shortest_shift_hours: float
+    longest_shift_hours: float
+    days: list[DayPlan]
+
+
+class CommutePreferences(BaseModel):
+    max_minutes: int
+    accepts_remote: bool
+
+
+class ProfileView(BaseModel):
+    name: str
+    education: EducationView
+    skills: list[str]
+    interests: list[str]
+    languages: list[Language]
+    availability: Availability
+    commute: CommutePreferences
+    min_score: int
+    max_offers_per_day: int
+    has_cv: bool
+
+
+class IntegrationView(BaseModel):
+    name: Integration
+    state: IntegrationState
+
+
+class Limits(BaseModel):
+    per_day: int
+    per_month: int
+
+
+class AiSettings(BaseModel):
+    mode: AiMode
+    assess_model: str
+    letter_model: str
+    assessments: Limits
+    letters: Limits
+    timezone: str
+
+
+class SettingsView(BaseModel):
+    run_at: str
+    sends_real_emails: bool = Field(description="False: test mode, emails are saved as files")
+    ai: AiSettings
+    integrations: list[IntegrationView]
+    version: str
+    is_demo: bool

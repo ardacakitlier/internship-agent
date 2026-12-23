@@ -1,18 +1,51 @@
-# Internship Agent
+# InternOS
 
-A personal assistant that looks for internships in Warsaw every morning, drops the ones that do not
-fit your timetable or commute, and sends you the rest on Telegram. If you press **Apply**, it writes
-the email, shows you exactly what will be sent, and sends it only after you press **Send**.
+**Your personal AI-powered internship operating system.**
+
+InternOS looks for internships in Warsaw every morning, drops the ones that do not fit your
+timetable or commute, and sends you the rest on Telegram. If you press **Apply**, it writes the
+email, shows you exactly what will be sent, and sends it only after you press **Send**. A dashboard
+on your own computer shows what was found, why it fits, and what happened to every application.
 
 It is made for students, who have to fit an internship around classes: hours per week, required
 Polish and the trip from the university matter as much as the job itself.
 
+![The overview in dark mode: 42 internships found, the best matches, applications by state and the last search](docs/screenshots/overview-dark.png)
+
+*Every picture here is the running demo. The student, the companies and the listings are made up.*
+
+The repository, the Python package and the command keep their first name, `internship-agent`.
+
 ## Try it in a minute
 
-No accounts, no keys, no network. The student and the listings are made up.
+No accounts, no keys. After the installation, no network either. Needs Python 3.12 or newer and
+[Node.js](https://nodejs.org/) 22.22 or newer, which is used only to build the pages.
 
 ```
+git clone https://github.com/ardacakitlier/internship-agent.git
+cd internship-agent
+python -m venv .venv            # Windows: py -m venv .venv
+.venv\Scripts\activate          # macOS and Linux: source .venv/bin/activate
 pip install -e .
+npm --prefix frontend ci
+npm --prefix frontend run build
+```
+
+From then on, one command starts the dashboard and opens it in your browser:
+
+```
+internship-agent dashboard --demo
+```
+
+On Windows, use a short folder such as `C:\code\internship-agent`. If PowerShell refuses to run
+scripts, use the Command Prompt.
+
+The demo builds a made-up student, 42 listings and a month of history in a temporary folder and
+deletes it when you press Ctrl+C. It never opens your own profile, database or `.env`.
+
+There is also a demo of the search itself, in the terminal. It needs only Python:
+
+```
 internship-agent demo
 ```
 
@@ -29,6 +62,98 @@ Commute: 18 min
 --- Kararsız, saklandı / Undecided, kept for later ---
 Staż w dziale IT (Zmyślona Firma): Needs PL B2, you have A2; Needs 30 h a week, your classes leave 22 h
 ```
+
+## The dashboard
+
+`internship-agent dashboard` shows your own data at `http://127.0.0.1:8765`. It works next to
+`internship-agent start`, or without it. `--port` changes the port, and `--no-browser` only prints
+the address.
+
+| Page | What it shows |
+|---|---|
+| Overview | what was found, the best open matches, applications by state, the last search and the schedule |
+| Discover | every listing, with search, filters, sorting and pages |
+| Applications | offered, draft, sending, applied, failed, cancelled and skipped |
+| AI usage | what is left today and this month, tokens, cached answers, estimated cost, daily charts |
+| Profile | your week with its free hours, skills, languages and commute limit |
+| Settings | theme and language, and a read-only view of the configuration |
+
+| | |
+|---|---|
+| ![The list of internships with match, place, commute, hours and status](docs/screenshots/discover.png) | ![One internship: how it fits the week, the commute and the languages, with reasons for and against](docs/screenshots/internship.png) |
+| ![AI usage: limits, tokens and requests per day](docs/screenshots/ai-usage.png) | ![The overview in light mode](docs/screenshots/overview-light.png) |
+
+<img src="docs/screenshots/mobile.png" width="260" alt="The overview on a phone-sized screen">
+
+English and Turkish, dark and light. Ctrl+K searches and jumps, and everything works with the
+keyboard.
+
+An **open match** is recommended, was shown by a source in the last 30 days, and is neither answered
+nor being sent. "Strong matches" counts the open matches that reach the score, and opens exactly
+that list. Everything else stays in Discover and Applications.
+
+**It only looks.** The dashboard has no button that searches, sends, or asks the AI. Applying stays
+in Telegram, with the preview and the approval described below. Opening or refreshing a page costs
+nothing.
+
+**It does not guess.** What a listing does not say is shown as "Not stated". A travel time that is
+only an estimate says so. Numbers per day start on the day this version first opened your
+database, because older versions did not record when something happened.
+
+### How it is built
+
+```mermaid
+flowchart LR
+    subgraph agent [internship-agent start]
+        P[Search and decisions] --> W[(private/agent.db)]
+        T[Telegram: approve and send] --> W
+    end
+    subgraph dashboard [internship-agent dashboard]
+        W -->|read-only connection| V[Views: what may be shown]
+        V --> A[FastAPI, GET only]
+        A --> B[React pages, same address]
+    end
+```
+
+- **Python decides, the pages only show.** Scores, "strong match", free hours, commute, limits and
+  costs come from the modules that the agent itself uses. The browser does no such calculation.
+- **One contract.** The types of the pages are generated from the API's OpenAPI description. A test
+  fails when the two differ.
+- **Safe next to the bot.** Every request opens SQLite in read-only mode, reads one consistent
+  snapshot and closes it.
+- **Another language** is one more file next to [`en.json`](frontend/src/i18n/en.json) and
+  [`tr.json`](frontend/src/i18n/tr.json), named in `i18n/index.ts` and `lib/preferences.ts`. A test
+  checks that every text and plural form is there.
+
+Python, FastAPI, Pydantic, Uvicorn and SQLite. React, TypeScript, Vite, Tailwind CSS, Radix
+primitives in the style of shadcn/ui, TanStack Query, React Router, Recharts and react-i18next.
+
+### The API
+
+While the dashboard runs, its API is described at `http://127.0.0.1:8765/api-docs/index.html`, and
+as OpenAPI at `/api/v1/openapi.json`. The documentation is served from your computer too.
+
+| Address | Answer |
+|---|---|
+| `/api/v1/health` | version, and whether this is the demo |
+| `/api/v1/overview` | the numbers and lists of the first page |
+| `/api/v1/jobs`, `/api/v1/jobs/{id}`, `/api/v1/jobs/filters` | listings, one listing, what can be filtered |
+| `/api/v1/applications` | states of applications, without letters or recipients |
+| `/api/v1/usage` | limits, tokens and estimated cost |
+| `/api/v1/profile`, `/api/v1/settings` | what is safe to show of both |
+
+### Privacy
+
+- It listens on `127.0.0.1` only, and there is no option to change that. It has no login, so do not
+  put it behind a proxy or a tunnel.
+- Requests from other websites and for other host names are refused.
+- Every answer is built from a list of allowed fields. Keys, passwords, tokens, your email address,
+  phone number, home location, CV, letters and recipients are on none of them. A test fills all of
+  them in and searches every answer for them.
+- Listings are text from strangers. They are shown as plain text, only `http` and `https` links can
+  be opened, and the page runs no script but its own.
+- Fonts, icons and documentation are part of the build. The pages load nothing from the internet,
+  and nothing is measured or reported.
 
 ## How it works
 
@@ -86,16 +211,15 @@ university to the office. Gaps under four hours do not count.
 
 ## Set it up for yourself
 
-Needs Python 3.12 or newer. On Windows, use a short folder such as `C:\code\internship-agent`.
+Install it as described in [Try it in a minute](#try-it-in-a-minute). Only the dashboard needs
+Node.js. Then:
 
 ```
-python -m venv .venv            # Windows: py -m venv .venv
-.venv\Scripts\activate          # macOS and Linux: source .venv/bin/activate
-pip install -e .
 internship-agent setup          # asks about you, your week and your keys
 internship-agent preview        # real listings in the terminal, nothing is sent
 internship-agent check          # tests every connection
 internship-agent start          # runs every day, talks on Telegram
+internship-agent dashboard      # in a second terminal: your data in the browser
 ```
 
 Put your CV at `private/cv.pdf`. `start` must keep running. If the computer was off at the search
@@ -202,8 +326,9 @@ runaway answer can cost. If an answer is cut off, the program says so and names 
 
 - `USE_CLAUDE=true` without `AI_MODE` now means `economy`. `USE_CLAUDE=false`, or nothing, means
   `free`. A key alone never starts paid requests. When both are set, `AI_MODE` counts.
-- `agent.db` gets two new tables when a command first opens it. The old file is kept as `agent.db.v1.bak`, or
-  `agent.db.v0.bak` for the first release. Offers, drafts and applications stay as they are.
+- `agent.db` gets new tables when a command first opens it. The old file is kept next to it as
+  `agent.db.v2.bak`, with the number of the version it came from. Offers, drafts and
+  applications stay as they are.
 - Listings that rules rejected in the past stay rejected, unless the company edits them.
 - Good listings that were still waiting to be offered are read once more, within your limits, because
   older versions did not keep the answers.
@@ -226,6 +351,12 @@ These are synthetic requests, not measured savings: no real API usage was measur
 
 ## Limits
 
+- The dashboard is for one person on one computer. It has no accounts.
+- It shows the states that the program knows. It cannot know about interviews, rejections or offers,
+  because the answers of companies arrive in your mailbox.
+- The reasons for and against a listing are shown as they were written during the search, in the
+  language of your Telegram messages. Listings stay in their own language.
+- The pages are built once after the installation, and again after an update.
 - Many companies accept applications only through a form on their site. For those, the bot writes
   the letter and gives the link, and you fill in the form.
 - Many listings do not give the office address. The bot then shows the time to the city centre,
@@ -233,7 +364,8 @@ These are synthetic requests, not measured savings: no real API usage was measur
 - Travel times are typical for leaving home between 7:30 and 8:10 on a normal weekday.
 - Without Claude, matching is by keywords, so expect some odd scores. `preview` lists the undecided
   listings with the reasons, and `/status` counts them.
-- A listing that no source has shown for 30 days is treated as closed and is not read anymore.
+- A listing that no source has shown for 30 days is treated as closed. It is not read or recommended
+  anymore, but stays in the lists. When any source shows it again, it is open again.
 
 ## Development
 
@@ -244,6 +376,22 @@ ruff check . && ruff format --check . && mypy
 ```
 
 The tests use no network and no keys: Claude, Telegram and Gmail are replaced by pretend ones.
+
+For the pages, in `frontend/`:
+
+```
+npm ci
+npm run dev             # with "internship-agent dashboard" running, reloads while you edit
+npm run lint && npm run format:check && npm run typecheck
+npm test                # components, with a pretend API
+npm run build
+npx playwright install chromium
+npm run e2e             # a real browser against the real demo
+npm run screenshots     # takes the pictures in docs/screenshots again
+```
+
+After a change to the API, run `python -m internship_agent.dashboard.contract` and then
+`npm run api:types`.
 
 | File | What it does |
 |---|---|
@@ -257,6 +405,10 @@ The tests use no network and no keys: Claude, Telegram and Gmail are replaced by
 | `pipeline.py` | one search, from sources to offers |
 | `bot.py`, `telegram.py` | the conversation |
 | `store.py` | SQLite: what was seen, offered and sent, and every AI request |
+| `dashboard/api.py`, `security.py`, `server.py` | addresses, protection and the local server |
+| `dashboard/queries.py`, `views.py`, `schemas.py` | reading SQLite, choosing what may be shown, and its shape |
+| `dashboard/demo.py` | the made-up student and a month of history |
+| `frontend/src/pages`, `job`, `layout`, `components` | the pages and their parts |
 
 ## Data
 

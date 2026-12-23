@@ -6,7 +6,7 @@ command running at the same time therefore cannot get around a limit.
 
 from collections.abc import Callable, Sequence
 from dataclasses import dataclass
-from datetime import UTC, datetime
+from datetime import UTC, date, datetime, time, timedelta
 
 from .errors import BudgetExhausted, Period
 from .settings import CallLimits, Settings
@@ -22,6 +22,19 @@ class Attempt:
 
     model: str
     tokens: Tokens
+
+
+@dataclass(frozen=True)
+class Fallback:
+    """Which work the rules do at the moment instead of the AI, and why."""
+
+    assessments: Period | None  # the limit that is used up
+    letters: Period | None
+    problem: str | None  # why the last request failed
+
+    @property
+    def is_on(self) -> bool:
+        return bool(self.assessments or self.letters or self.problem)
 
 
 def open_ledger(settings: Settings) -> Store:
@@ -60,6 +73,30 @@ class AiBudget:
 
     def usage(self, period: Period) -> AiUsage:
         return self._store.ai_usage(self._start_of(period))
+
+    def daily_usage(self, days: int) -> list[tuple[date, AiUsage]]:
+        """One entry per day where the student lives, the last one being today."""
+        timezone = self._settings.budget_timezone
+        today = self._clock().astimezone(timezone).date()
+
+        def midnight(day: date) -> str:
+            return _stamp(datetime.combine(day, time(), timezone))
+
+        window = [today - timedelta(days=ago) for ago in reversed(range(days))]
+        return [
+            (day, self._store.ai_usage(midnight(day), midnight(day + timedelta(days=1))))
+            for day in window
+        ]
+
+    def fallback(self) -> Fallback | None:
+        """None in free mode, where the rules are not a fallback."""
+        if not self._settings.use_claude:
+            return None
+        return Fallback(
+            assessments=self._spent_period("assessment"),
+            letters=self._spent_period("letter"),
+            problem=self._store.get_meta(_PROBLEM),
+        )
 
     def reserve(self, operation: Operation, model: str) -> int:
         """Take one call from the budget. Must come before the request, and pays for one only."""
@@ -188,16 +225,13 @@ class AiBudget:
         }
 
     def _fallback_line(self, text: Texts) -> str:
-        """Which work the rules do at the moment instead of the AI, and why."""
-        if not self._settings.use_claude:
+        fallback = self.fallback()
+        if fallback is None:
             return ""
-        spent = {
-            "for_assessments": self._spent_period("assessment"),
-            "for_letters": self._spent_period("letter"),
-        }
+        spent = {"for_assessments": fallback.assessments, "for_letters": fallback.letters}
         reasons = [
             f"{text(name)}: {text(f'budget_{period}')}" for name, period in spent.items() if period
         ]
-        if problem := self._store.get_meta(_PROBLEM):
-            reasons.append(text("last_request_failed", error=problem))
+        if fallback.problem:
+            reasons.append(text("last_request_failed", error=fallback.problem))
         return text("fallback_on", reasons="; ".join(reasons)) if reasons else text("fallback_off")

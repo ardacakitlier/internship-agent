@@ -1,4 +1,4 @@
-"""Command line: setup, check, preview, start, usage, demo."""
+"""Command line: setup, check, preview, start, usage, dashboard, demo."""
 
 import argparse
 import imaplib
@@ -169,6 +169,16 @@ def start(settings: Settings) -> None:
             store.close()
 
 
+def dashboard(is_demo: bool, port: int, browser: bool) -> None:
+    from .dashboard.server import PortInUse, run_dashboard  # slow to load, and only needed here
+
+    try:
+        run_dashboard(load_settings, is_demo, port, browser)
+    except PortInUse as problem:
+        raise SetupProblem(str(problem)) from problem
+
+
+# Commands without options of their own.
 _COMMANDS: dict[str, tuple[Callable[[Settings], None], str]] = {
     "setup": (setup, "answer questions to create your profile and keys"),
     "check": (check, "test every connection"),
@@ -193,9 +203,16 @@ def main() -> None:
     commands = parser.add_subparsers(dest="command", required=True)
     for name, (_, summary) in _COMMANDS.items():
         commands.add_parser(name, help=summary)
+    page = commands.add_parser("dashboard", help="open InternOS, the web page about all of this")
+    page.add_argument("--demo", action="store_true", help="with made-up data, and no accounts")
+    page.add_argument("--port", type=int, choices=range(1024, 65536), default=8765, metavar="PORT")
+    page.add_argument("--no-browser", action="store_true", help="only print the address")
     args = parser.parse_args()
     try:
-        _COMMANDS[args.command][0](load_settings())
+        if args.command == "dashboard":
+            dashboard(args.demo, args.port, not args.no_browser)
+        else:
+            _COMMANDS[args.command][0](load_settings())
     except (SetupProblem, SettingsError, StoreError) as problem:
         sys.exit(str(problem))
     except httpx.HTTPError as error:

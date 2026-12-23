@@ -16,7 +16,7 @@ from .sources import JobFilter
 from .store import Store
 from .telegram import Event, Keyboard
 from .text import find_application_email
-from .transit import Point, distance
+from .transit import RoughCommute
 
 DEMO_PROFILE = Profile.model_validate(
     {
@@ -110,14 +110,6 @@ class DemoSource:
         return [job for job in DEMO_JOBS if wanted(job)]
 
 
-class DemoCommute:
-    """A rough guess, so the demo does not have to download the city's timetable."""
-
-    def minutes_to(self, target: Point) -> int | None:
-        home = (DEMO_PROFILE.home.lat, DEMO_PROFILE.home.lon)
-        return 10 + round(distance(home, target) / 250)
-
-
 def print_not_offered(store: Store) -> None:
     """With the reasons, so that nothing disappears without an explanation."""
     undecided = [job for job in store.jobs("new") if job.decision and not job.decision.keep]
@@ -150,9 +142,8 @@ def run_demo() -> None:
             run_at="08:00",
         )
         print("=== 1. Search ===")
-        result = search(
-            [DemoSource()], store, DEMO_PROFILE, assistant, DemoCommute(), lambda _: None
-        )
+        commute = RoughCommute((DEMO_PROFILE.home.lat, DEMO_PROFILE.home.lon))
+        result = search([DemoSource()], store, DEMO_PROFILE, assistant, commute, lambda _: None)
         for stored in result.offers:
             bot.offer(stored)
             store.set_status(stored.id, "offered")

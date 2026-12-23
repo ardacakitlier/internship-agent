@@ -12,3 +12,10 @@ dist/
 .pytest_cache/
 .mypy_cache/
 .ruff_cache/
+
+# Dashboard: installed packages, test reports and the built pages
+node_modules/
+frontend/test-results/
+frontend/playwright-report/
+src/internship_agent/dashboard/static/
+*.tsbuildinfo

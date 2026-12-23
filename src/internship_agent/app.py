@@ -8,6 +8,7 @@ from pathlib import Path
 import anthropic
 import httpx
 
+from . import __version__
 from .assistant import Assistant, ClaudeAssistant, RuleAssistant
 from .bot import Bot
 from .budget import AiBudget, open_ledger
@@ -27,7 +28,7 @@ from .transit import WarsawTransit
 
 log = logging.getLogger(__name__)
 
-USER_AGENT = "internship-agent/0.1 (personal internship search)"
+USER_AGENT = f"internship-agent/{__version__} (personal internship search)"
 _POLL_SECONDS = 25
 _RETRY_SECONDS = 15
 
@@ -127,6 +128,8 @@ class App:
         for stored in result.offers:
             self.bot.offer(stored)
             self._store.set_status(stored.id, "offered")
+        if result.was_read:
+            self._store.add_search(result.found, len(result.offers), len(result.failed_sources))
         lines = [self._text("summary", found=result.found, offered=len(result.offers))]
         if result.failed_sources:
             lines.append(self._text("source_failed", sources=", ".join(result.failed_sources)))

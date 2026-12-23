@@ -1,0 +1,298 @@
+"""Made-up listings for `internship-agent dashboard --demo`.
+
+No company, person or opening here is real. The numbers are only facts, as an assistant would read
+them from a listing. Scores and reasons are worked out from them by the agent's own rules.
+"""
+
+from dataclasses import dataclass
+from typing import Literal
+
+from ..models import Cefr
+
+Outcome = Literal[
+    "new", "rejected", "offered", "draft", "sending", "failed", "cancelled", "sent", "manual",
+    "skipped",
+]  # fmt: skip
+
+DEMO_PROFILE: dict[str, object] = {
+    "name": "Mira Halden",
+    "email": "mira@example.com",
+    "education": {
+        "university": "Northbridge University of Technology",
+        "degree": "Computer Engineering",
+        "year": 3,
+        "graduation": "2028",
+    },
+    "skills": ["Python", "SQL", "TypeScript", "Git", "Linux", "Docker"],
+    "interests": ["backend", "data engineering", "developer tools"],
+    "languages": {"en": "C1", "pl": "B1", "de": "A2"},
+    "home": {"lat": 52.2206, "lon": 21.0110},
+    "max_commute_minutes": 45,
+    "weekly_busy": {
+        "mon": ["08:00-12:00 lectures"],
+        "tue": ["13:00-17:00 labs"],
+        "wed": ["09:00-13:00 lectures", "14:00-16:00 project"],
+        "thu": ["08:00-12:00 seminar"],
+    },
+    "message_language": "en",
+}
+
+# Real districts, so that travel times look right. (latitude, longitude)
+PLACES: dict[str, tuple[float, float]] = {
+    "Śródmieście": (52.2310, 21.0100),
+    "Wola": (52.2360, 20.9580),
+    "Mokotów": (52.1920, 21.0180),
+    "Ochota": (52.2120, 20.9720),
+    "Praga-Północ": (52.2540, 21.0350),
+    "Żoliborz": (52.2680, 20.9830),
+    "Włochy": (52.1900, 20.9300),
+    "Wilanów": (52.1640, 21.0900),
+    "Bielany": (52.2910, 20.9350),
+    "Piaseczno": (52.0810, 21.0240),
+}
+
+
+@dataclass(frozen=True)
+class Role:
+    summary: str
+    tasks: tuple[str, ...]
+    wanted: tuple[str, ...]
+    reasons_for: tuple[str, ...]
+    reasons_against: tuple[str, ...] = ()
+
+
+ROLES: dict[str, Role] = {
+    "backend": Role(
+        "You will join a small backend team and build services that other teams rely on.",
+        (
+            "Write and test Python services, from the first idea to production",
+            "Design tables and queries together with a senior engineer",
+            "Take part in code reviews from your first week",
+        ),
+        ("Good basics in Python and SQL", "Comfort with Git", "Curiosity about how systems fail"),
+        ("Python and SQL are the main tools", "Code review from the first week"),
+    ),
+    "data": Role(
+        "You will help turn raw events into tables that people can trust.",
+        (
+            "Build and monitor data pipelines in Python and SQL",
+            "Write checks that notice bad data before a dashboard does",
+            "Document data sets for analysts",
+        ),
+        ("SQL beyond simple joins", "Some Python", "An eye for detail"),
+        ("Data pipelines match your interests", "SQL is used every day"),
+    ),
+    "tools": Role(
+        "You will work on the tools that our own engineers use every day.",
+        (
+            "Improve the command-line tool that starts our test environments",
+            "Shorten build times and show where they go",
+            "Collect feedback from the teams that use your work",
+        ),
+        ("Python or TypeScript", "Linux on a daily basis", "Interest in developer tools"),
+        ("Developer tools are one of your interests", "Linux and Docker are used daily"),
+    ),
+    "frontend": Role(
+        "You will build parts of a web application that thousands of people use for work.",
+        (
+            "Turn designs into accessible React components",
+            "Write tests for the parts that must not break",
+            "Measure and improve loading times",
+        ),
+        ("TypeScript and React", "HTML and CSS without a framework", "Care for details"),
+        ("TypeScript is the main language",),
+        ("Mostly interface work, little backend",),
+    ),
+    "fullstack": Role(
+        "You will own small features from the database to the screen.",
+        (
+            "Build features in TypeScript and Python",
+            "Watch how people use them, and improve them",
+            "Fix real bugs with a mentor next to you",
+        ),
+        ("One of TypeScript or Python", "SQL basics", "Willingness to learn the other half"),
+        ("Python and TypeScript are both used", "A mentor for the whole internship"),
+    ),
+    "ml": Role(
+        "You will support the team that trains and evaluates our models.",
+        (
+            "Prepare training data and describe its limits",
+            "Run experiments and write down what they show",
+            "Move one model from a notebook into a tested service",
+        ),
+        ("Python with NumPy or PyTorch", "Statistics at university level", "Clear writing"),
+        ("Python is the main language",),
+        ("Expects experience with PyTorch",),
+    ),
+    "devops": Role(
+        "You will learn how a platform with many services is kept running.",
+        (
+            "Automate routine work with Python and shell scripts",
+            "Improve alerts so that they are fewer and more useful",
+            "Join the team that reviews incidents",
+        ),
+        ("Linux and basic networking", "Docker", "Calm under pressure"),
+        ("Linux and Docker are on your list",),
+    ),
+    "qa": Role(
+        "You will make sure that releases do not surprise anybody.",
+        (
+            "Write automated tests in Python",
+            "Describe problems so clearly that they can be fixed the same day",
+            "Plan tests together with developers",
+        ),
+        ("Python basics", "Patience", "Clear written English"),
+        ("Tests are written in Python",),
+        ("Testing is not one of your interests",),
+    ),
+    "embedded": Role(
+        "You will write software for small devices that measure air, light and movement.",
+        (
+            "Write drivers in C for new sensors",
+            "Test devices in our lab",
+            "Build small Python tools for measurements",
+        ),
+        ("C or C++", "Basics of electronics", "Laboratory work on site"),
+        (),
+        ("C is the main language and not on your list",),
+    ),
+    "analytics": Role(
+        "You will answer questions with data and explain the answers to people without SQL.",
+        (
+            "Write queries and build reports",
+            "Check whether a number means what everybody thinks it means",
+            "Present findings to a product team",
+        ),
+        ("SQL", "Spreadsheets", "Clear communication"),
+        ("SQL is the main tool",),
+        ("Little programming beyond queries",),
+    ),
+    "security": Role(
+        "You will help find weak points before somebody else does.",
+        (
+            "Review configurations and write small scanners in Python",
+            "Help teams fix what you find",
+            "Keep the list of known risks up to date",
+        ),
+        ("Networking and Linux", "Python scripting", "Discretion"),
+        ("Python and Linux are used daily",),
+    ),
+    "marketing": Role(
+        "You will support campaigns and keep our channels up to date.",
+        ("Prepare posts and newsletters", "Follow campaign results", "Coordinate with designers"),
+        ("Good writing", "Basics of analytics", "Fluent Polish"),
+        (),
+        ("Not a technical position",),
+    ),
+}
+
+
+@dataclass(frozen=True)
+class Listing:
+    title: str
+    company: str
+    place: str  # a district, or 'remote'
+    role: str
+    source: str
+    days_ago: int
+    skill_match: int
+    hours: int | None
+    outcome: Outcome
+    needs: tuple[tuple[str, Cefr], ...] = (("en", "B2"),)
+    is_summer: bool = False
+    by_rules: bool = False
+    has_address: bool = True
+    also_on: str = ""
+
+
+_PL: tuple[tuple[str, Cefr], ...] = (("pl", "C1"),)
+_BOTH: tuple[tuple[str, Cefr], ...] = (("en", "B2"), ("pl", "B1"))
+
+LISTINGS: tuple[Listing, ...] = (
+    # Found by the newest search
+    Listing("Backend Engineering Intern (Python)", "Tramline Labs", "Śródmieście", "backend",
+            "greenhouse", 0, 94, 20, "offered", also_on="linkedin.com alert"),
+    Listing("Data Platform Intern", "Lumenleaf", "Wola", "data", "ashby", 0, 89, 20, "offered"),
+    Listing("Developer Tools Intern", "Quillstack", "remote", "tools", "lever", 0, 91, 16, "new"),
+    Listing("Stażysta / Stażystka ds. testów", "Oakthread", "Ochota", "qa", "adzuna", 0, 58, None,
+            "new", _BOTH, by_rules=True),
+    Listing("Embedded Software Intern", "Bursztyn Robotics", "Włochy", "embedded", "adzuna", 0, 41,
+            40, "rejected"),
+    Listing("Marketing Intern", "Copperpine", "Mokotów", "marketing", "pracuj.pl alert", 0, 18,
+            None, "rejected", _PL),
+    # This week
+    Listing("Software Engineering Intern, Payments", "Amberline Payments", "Wola", "backend",
+            "greenhouse", 1, 87, 20, "offered", also_on="adzuna"),
+    Listing("Full-stack Intern", "Paperkite Software", "Mokotów", "fullstack", "ashby", 1, 85, 20,
+            "draft"),
+    Listing("Site Reliability Intern", "Northlight Grid", "Wola", "devops", "smartrecruiters", 1,
+            76, 32, "rejected"),
+    Listing("Junior Data Analyst Internship", "Blue Samovar Analytics", "Śródmieście", "analytics",
+            "linkedin.com alert", 1, 69, 16, "offered", has_address=False),
+    Listing("Machine Learning Intern", "Nimbrook Health", "Mokotów", "ml", "greenhouse", 2, 78, 20,
+            "offered"),
+    Listing("Platform Tools Intern", "Mazurka Cloud", "Śródmieście", "tools", "lever", 2, 88, 20,
+            "failed"),
+    Listing("Praktyki: administracja systemami", "Tindergrove", "Praga-Północ", "devops",
+            "olx.pl alert", 2, 63, 30, "rejected", _PL),
+    Listing("Frontend Intern (React)", "Fernweh Mobility", "Żoliborz", "frontend", "adzuna", 2, 74,
+            20, "skipped"),
+    Listing("Security Engineering Intern", "Owlgate Security", "Wola", "security", "ashby", 3, 82,
+            20, "sent"),
+    Listing("Data Engineering Intern", "Kestrelway", "Śródmieście", "data", "greenhouse", 3, 92, 20,
+            "sending"),
+    Listing("QA Automation Intern", "Vistulane", "Ochota", "qa", "smartrecruiters", 3, 66, 20,
+            "skipped"),
+    Listing("Warehouse Systems Intern", "Oakthread", "Piaseczno", "backend", "adzuna", 3, 77, 20,
+            "rejected"),
+    Listing("Python Automation Intern", "Zapiekanka Studio", "Praga-Północ", "devops",
+            "justjoin.it alert", 4, 80, None, "offered", has_address=False),
+    Listing("Business Intelligence Trainee", "Amberline Payments", "Wola", "analytics",
+            "greenhouse", 4, 64, 20, "cancelled"),
+    Listing("Firmware Intern", "Northlight Grid", "Bielany", "embedded", "smartrecruiters", 4, 38,
+            32, "rejected"),
+    Listing("Web Platform Intern", "Quillstack", "remote", "frontend", "lever", 5, 73, 16,
+            "manual"),
+    Listing("Backend Intern, Search", "Paperkite Software", "Mokotów", "backend", "ashby", 5, 90,
+            20, "sent", also_on="linkedin.com alert"),
+    Listing("Stażysta w dziale analiz", "Blue Samovar Analytics", "Śródmieście", "analytics",
+            "pracuj.pl alert", 5, 61, 40, "rejected", _PL),
+    # Last week
+    Listing("Cloud Infrastructure Intern", "Mazurka Cloud", "Śródmieście", "devops", "lever", 7, 81,
+            20, "sent"),
+    Listing("Summer Internship: Data and Tools", "Lumenleaf", "Wola", "data", "ashby", 7, 86, 40,
+            "offered", is_summer=True),
+    Listing("Mobile QA Intern", "Fernweh Mobility", "Żoliborz", "qa", "adzuna", 8, 59, 20, "new",
+            by_rules=True),
+    Listing("Research Engineering Intern", "Nimbrook Health", "Mokotów", "ml", "greenhouse", 8, 71,
+            32, "rejected"),
+    Listing("Internal Tools Intern", "Kestrelway", "Śródmieście", "tools", "greenhouse", 9, 88, 16,
+            "sent"),
+    Listing("Junior SOC Intern", "Owlgate Security", "Wola", "security", "ashby", 9, 68, 30,
+            "rejected", _BOTH),
+    Listing("React Developer Intern", "Copperpine", "Mokotów", "frontend", "justjoin.it alert", 10,
+            70, 20, "skipped"),
+    Listing("Data Quality Intern", "Vistulane", "Ochota", "data", "smartrecruiters", 11, 84, 20,
+            "manual", also_on="indeed.com alert"),
+    Listing("Robotics Software Intern", "Bursztyn Robotics", "Włochy", "embedded", "adzuna", 12, 52,
+            None, "new", by_rules=True),
+    Listing("Growth Marketing Intern", "Zapiekanka Studio", "Praga-Północ", "marketing",
+            "olx.pl alert", 12, 15, 20, "rejected", _PL),
+    # Earlier
+    Listing("API Engineering Intern", "Tramline Labs", "Śródmieście", "backend", "greenhouse", 15,
+            89, 20, "sent"),
+    Listing("Analytics Engineering Intern", "Lumenleaf", "Wola", "data", "ashby", 17, 83, 20,
+            "skipped"),
+    Listing("Test Engineering Trainee", "Northlight Grid", "Wola", "qa", "smartrecruiters", 19, 62,
+            20, "cancelled"),
+    Listing("Full-stack Trainee", "Tindergrove", "Wilanów", "fullstack", "adzuna", 21, 79, 20,
+            "skipped"),
+    Listing("Computer Vision Intern", "Bursztyn Robotics", "Włochy", "ml", "adzuna", 24, 57, 40,
+            "rejected"),
+    Listing("Platform Engineering Intern", "Amberline Payments", "Wola", "backend", "greenhouse",
+            27, 86, 20, "sent"),
+    Listing("Open Source Tooling Intern", "Quillstack", "remote", "tools", "lever", 31, 90, 16,
+            "manual"),
+    Listing("Data Migration Intern", "Oakthread", "Ochota", "data", "adzuna", 36, 75, 20,
+            "skipped"),
+)  # fmt: skip
