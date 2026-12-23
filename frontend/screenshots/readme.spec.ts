@@ -15,6 +15,7 @@ const PICTURES: [name: string, path: string, theme: Look["theme"]][] = [
   ["applications", "/applications?group=submitted", "dark"],
   ["calendar", "/calendar", "dark"],
   ["commute", "/commute", "dark"],
+  ["skills", "/skills", "dark"],
   ["ai-usage", "/usage", "dark"],
 ];
 

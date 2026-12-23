@@ -18,12 +18,12 @@ from zoneinfo import ZoneInfo
 import yaml
 
 from ..agenda import CalendarEvent, midnight
+from ..assistant import RuleAssistant
 from ..budget import AiBudget, Attempt
 from ..models import Assessment, Job, LanguageNeed, Letter
 from ..profile import Profile
 from ..scoring import decide
 from ..settings import Settings, demo_settings
-from ..skills import keywords
 from ..store import REPLIES_READ_AT, Store, Tokens
 from ..text import normalize
 from ..transit import Point, RoughCommute, table_path, write_table
@@ -152,11 +152,9 @@ class _DemoStore(Store):
         job_id = int(self._db.execute("SELECT MAX(id) FROM jobs").fetchone()[0])
         assessment = _assessment(listing)
         if listing.by_rules:
-            found = keywords(job, self._profile)
-            reasons = [", ".join(found.skills)] if found.skills else []
-            assessment = assessment.model_copy(
-                update={"skill_match": found.score, "reasons_for": reasons, "reasons_against": []}
-            )
+            read = RuleAssistant().assess(job, self._profile)
+            judged = {"skill_match", "reasons_for", "reasons_against"}
+            assessment = assessment.model_copy(update=read.model_dump(include=judged))
         decision = decide(job, assessment, self._profile, self._commute, lambda _: None)
         decision = decision.model_copy(update={"by_rules": listing.by_rules})
         self.save_evaluation(job_id, assessment, decision)

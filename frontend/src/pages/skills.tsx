@@ -31,17 +31,18 @@ function HaveIcon({ has, className }: { has: boolean; className?: string }) {
   );
 }
 
-/** Required and nice to have after each other. The numbers stand next to it as text. */
+/** Filled where required, and an outline where nice to have. The numbers stand next to it as text. */
 function Bar({ skill, most }: { skill: Skill; most: number }) {
-  const color = skill.yours ? "bg-chart-1" : "bg-chart-2";
+  const required = skill.yours ? "bg-chart-1" : "bg-chart-2";
+  const optional = skill.yours ? "border-chart-1 bg-chart-1/20" : "border-chart-2 bg-chart-2/20";
   const width = (jobs: number[]) => ({ width: `${(jobs.length / most) * 100}%` });
   return (
     <span aria-hidden className="flex h-2 gap-0.5">
       {skill.required_in.length > 0 && (
-        <span className={cn("rounded-r-xs", color)} style={width(skill.required_in)} />
+        <span className={cn("rounded-r-xs", required)} style={width(skill.required_in)} />
       )}
       {skill.optional_in.length > 0 && (
-        <span className={cn("rounded-r-xs opacity-40", color)} style={width(skill.optional_in)} />
+        <span className={cn("rounded-r-xs border", optional)} style={width(skill.optional_in)} />
       )}
     </span>
   );
@@ -150,7 +151,7 @@ function Legend() {
         {t("skills.required")}
       </li>
       <li className="flex items-center gap-1.5">
-        <span aria-hidden className="h-2 w-4 rounded-r-xs bg-foreground/30" />{" "}
+        <span aria-hidden className="h-2 w-4 rounded-r-xs border border-foreground/70" />{" "}
         {t("skills.optional")}
       </li>
     </ul>

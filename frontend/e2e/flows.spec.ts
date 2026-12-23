@@ -229,7 +229,9 @@ test("leads from a missing skill to the listings that ask for it", async ({ page
   await expect(page).toHaveURL(/\/skills\?show=missing$/);
   const wanted = page.getByRole("region", { name: "What listings ask for" });
   await wanted.getByRole("button", { name: /^Show all/ }).click();
-  const row = wanted.getByRole("button", { name: new RegExp(`^${skill}, Not in your profile`) });
+  const row = wanted.getByRole("button", {
+    name: new RegExp(`^${skill}\\s*, Not in your profile`),
+  });
   await row.click();
   await expect(row).toHaveAttribute("aria-expanded", "true");
   await wanted.getByText("Required in").locator("..").getByRole("link").first().click();
