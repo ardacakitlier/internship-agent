@@ -305,6 +305,18 @@ describe("discover", () => {
 });
 
 describe("internship panel", () => {
+  it("stays open when the search before it was only just typed", async () => {
+    const app = openApp("/discover");
+    const row = await screen.findByRole("link", { name: "Python Intern" });
+    await app.user.type(screen.getByRole("searchbox"), "py");
+    await app.user.click(row);
+    await waitFor(() => {
+      expect(app.address()).toContain("q=py");
+    });
+    expect(app.address()).toContain("job=1");
+    expect(screen.getByRole("dialog", { name: /Python Intern/ })).toBeInTheDocument();
+  });
+
   it("opens from the list, keeps the filters, and closes with Escape", async () => {
     const app = openApp("/discover?q=python");
     await app.user.click(await screen.findByRole("link", { name: "Python Intern" }));
