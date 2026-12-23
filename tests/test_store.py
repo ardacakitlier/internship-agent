@@ -2,7 +2,7 @@
 
 import pytest
 
-from internship_agent.models import Letter
+from internship_agent.models import Decision, Letter
 from internship_agent.store import Store
 
 LETTER = Letter(subject="S", body="B")
@@ -68,3 +68,53 @@ def test_two_programs_cannot_both_claim(tmp_path, make_job) -> None:
     assert [store.claim_draft(1, 7, "hash") for store in (first, second)] == ["claimed", "unclear"]
     first.close()
     second.close()
+
+
+def first_party(make_job, **changes):
+    return make_job(source="greenhouse", provider_id="greenhouse:1", **changes)
+
+
+@pytest.mark.parametrize("status", ["new", "rejected"])
+def test_an_edited_listing_is_judged_again(store, make_job, make_assessment, status) -> None:
+    store.add_job(first_party(make_job))
+    store.save_evaluation(1, make_assessment(), Decision(keep=False, score=10))
+    store.set_status(1, status, "too many hours")
+    assert not store.add_job(first_party(make_job)), "the same text changes nothing"
+    assert store.job(1).assessment
+    assert not store.add_job(first_party(make_job, description="Now only 12 hours per week"))
+    stored = store.job(1)
+    assert (stored.status, stored.assessment, stored.decision) == ("new", None, None)
+    assert stored.job.description == "Now only 12 hours per week"
+
+
+@pytest.mark.parametrize("status", ["offered", "skipped", "applied"])
+def test_a_listing_the_student_saw_is_left_alone(store, make_job, status) -> None:
+    store.add_job(first_party(make_job))
+    store.set_status(1, status)
+    store.add_job(first_party(make_job, description="Edited"))
+    stored = store.job(1)
+    assert stored.status == status
+    assert stored.job.description != "Edited"
+
+
+def test_shortened_copies_do_not_count_as_edits(store, make_job, make_assessment) -> None:
+    """Otherwise every search would ask the AI about the same opening again."""
+    store.add_job(first_party(make_job))
+    copy = make_job(source="adzuna", provider_id="adzuna:7", description="Python and…")
+    store.add_job(copy)
+    store.save_evaluation(1, make_assessment(), Decision(keep=False, score=10))
+    store.set_status(1, "rejected")
+    store.add_job(copy.model_copy(update={"description": "…SQL"}))
+    store.add_job(first_party(make_job, description=""))
+    assert store.job(1).status == "rejected"
+
+
+def test_listings_that_disappeared_are_not_read_anymore(store, make_job) -> None:
+    jobs = [make_job(title=f"{n} Intern", url=f"https://x.example/{n}") for n in (1, 2)]
+    store.add_jobs(jobs)
+    with store._db:
+        store._db.execute("UPDATE jobs SET seen_at = datetime('now', '-31 days')")
+    store.add_jobs(jobs[:1])
+    assert [stored.job.title for stored in store.open_jobs()] == ["1 Intern"]
+    store.add_jobs(jobs[1:])
+    assert len(store.open_jobs()) == 2, "back when it is listed again"

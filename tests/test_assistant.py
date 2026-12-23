@@ -1,12 +1,19 @@
 import json
 from collections.abc import Callable
+from dataclasses import replace
+from pathlib import Path
 
 import anthropic
 import httpx2
 import pytest
 
 from internship_agent.assistant import AssistantError, ClaudeAssistant, RuleAssistant
+from internship_agent.budget import AiBudget
 from internship_agent.models import Letter
+from internship_agent.settings import CallLimits, load_settings
+from internship_agent.store import Store
+
+LIMITS = {"assess_limits": CallLimits(100, 100), "letter_limits": CallLimits(100, 100)}
 
 
 def claude(respond: Callable[[dict], tuple[int, dict]]) -> tuple[ClaudeAssistant, list[dict]]:
@@ -23,7 +30,9 @@ def claude(respond: Callable[[dict], tuple[int, dict]]) -> tuple[ClaudeAssistant
         max_retries=0,
         http_client=anthropic.DefaultHttpxClient(transport=httpx2.MockTransport(handler)),
     )
-    return ClaudeAssistant(client, "claude-haiku-5-5", "claude-opus-5-6"), requests
+    settings = replace(load_settings(Path(__file__).parent), **LIMITS)
+    budget = AiBudget(Store(":memory:"), settings)
+    return ClaudeAssistant(lambda: client, "claude-haiku-5-5", "claude-opus-5-6", budget), requests
 
 
 def answer(content: object, stop_reason: str = "end_turn") -> tuple[int, dict]:

@@ -118,6 +118,20 @@ class DemoCommute:
         return 10 + round(distance(home, target) / 250)
 
 
+def print_not_offered(store: Store) -> None:
+    """With the reasons, so that nothing disappears without an explanation."""
+    undecided = [job for job in store.jobs("new") if job.decision and not job.decision.keep]
+    for title, jobs in (
+        ("Elenenler / Filtered out", store.jobs("rejected")),
+        ("Kararsız, saklandı / Undecided, kept for later", undecided),
+    ):
+        if jobs:
+            print(f"\n--- {title} ---")
+        for stored in jobs:
+            reasons = "; ".join(stored.decision.cons) if stored.decision else ""
+            print(f"{stored.job.title} ({stored.job.company}): {reasons}")
+
+
 def run_demo() -> None:
     with tempfile.TemporaryDirectory() as folder:
         cv = Path(folder) / "cv.pdf"
@@ -142,10 +156,7 @@ def run_demo() -> None:
         for stored in result.offers:
             bot.offer(stored)
             store.set_status(stored.id, "offered")
-        print("\n--- Filtered out ---")
-        for stored in store.jobs("rejected"):
-            reasons = "; ".join(stored.decision.cons) if stored.decision else ""
-            print(f"{stored.job.title}: {reasons}")
+        print_not_offered(store)
 
         first = next(o for o in result.offers if find_application_email(o.job.description))
         print("\n=== 2. The student presses Apply ===")

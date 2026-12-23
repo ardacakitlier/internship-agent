@@ -216,10 +216,18 @@ class Wizard:
             values["GMAIL_APP_PASSWORD"] = self._ask_secret(
                 t("Gmail uygulama şifresi (normal şifren değil): ", "Gmail app password: ")
             ).strip()
+        self._say(
+            t(
+                "Yapay zekâ isteğe bağlı ve ücretlidir. Boş geçersen ilanları kurallar okur, "
+                "mektuplar şablondan gelir.",
+                "The AI is optional and paid. Without it, rules read the listings and letters use "
+                "a template.",
+            )
+        )
         key = self._ask_secret(t("Claude API anahtarı: ", "Claude API key: ")).strip()
         if key:
             values["ANTHROPIC_API_KEY"] = key
-            values["USE_CLAUDE"] = "true"
+            values["AI_MODE"] = "economy"
         return values
 
 

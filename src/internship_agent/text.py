@@ -22,18 +22,48 @@ _FOR_APPLICATIONS = re.compile(
 )
 
 
+# Statements that are the same in every listing and say nothing about the job.
+_LEGAL_NOTICE = re.compile(
+    r"\bequal (?:employment )?opportunit(?:y|ies) employer|\b(?:without regard to|regardless of|"
+    r"based (?:up)?on|on the basis of) (?:\w+, )?(?:race|gender|age)\b|"
+    r"\b(?:reasonable|request(?: an)?|assistance or) accommodation|"
+    r"\b(?:candidate|applicant) privacy (?:notice|policy|statement)|\brecruitment scams?\b|"
+    r"\bprzetwarzani\w+ (?:\w+ ){0,2}danych osobowych|\badministrator\w* (?:\w+ )?danych osobowych"
+)
+# A line that may also say something about the job is never left out.
+_ABOUT_THE_JOB = re.compile(
+    r"\d|\b(?:interns?|internships?|students?|studen\w+|hours?|weeks?|week|part-time|full-time|hybrid|"
+    r"remote|office|salary|paid|skills?|experience|degree|knowledge|fluent|english|polish|german|"
+    r"godzin\w*|staz\w*|praktyk\w*|biur\w*|znajomosc\w*|angielsk\w*|polsk\w*)\b"
+)
+
+
 def normalize(text: str) -> str:
     """Lowercase without accents, so 'Staż' and 'staz' compare equal."""
-    text = text.casefold().replace("ł", "l").replace("ı", "i")
-    decomposed = unicodedata.normalize("NFKD", text)
-    without_accents = "".join(c for c in decomposed if not unicodedata.combining(c))
-    return " ".join(without_accents.split())
+    text = text.casefold()
+    if not text.isascii():  # the slow part, and most English lines do not need it
+        decomposed = unicodedata.normalize("NFKD", text.replace("ł", "l").replace("ı", "i"))
+        text = "".join(c for c in decomposed if not unicodedata.combining(c))
+    return " ".join(text.split())
 
 
 def html_to_text(markup: str) -> str:
     text = _TAGS.sub("", _BLOCK_TAGS.sub("\n", markup))
     lines = (" ".join(line.split()) for line in html.unescape(text).splitlines())
     return "\n".join(line for line in lines if line)
+
+
+def without_legal_notices(text: str) -> str:
+    """Leave out whole lines about equal opportunity and data protection.
+
+    Only for the copy that is sent to the AI. Everything else, however long, is kept.
+    """
+
+    def is_notice(line: str) -> bool:
+        plain = normalize(line)
+        return bool(_LEGAL_NOTICE.search(plain)) and not _ABOUT_THE_JOB.search(plain)
+
+    return "\n".join(line for line in text.splitlines() if not is_notice(line))
 
 
 def find_application_email(text: str) -> str | None:

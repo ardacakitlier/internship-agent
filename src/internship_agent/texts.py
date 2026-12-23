@@ -14,6 +14,10 @@ _TEXTS: dict[str, tuple[str, str]] = {
         "Commute: office address not given ({minutes} min to the centre)",
     ),
     "commute_unknown": ("Yol: hesaplanamadı", "Commute: unknown"),
+    "by_rules": (
+        "🔎 Anahtar kelimelerle değerlendirildi, yapay zekâ okumadı",
+        "🔎 Judged by keywords, not read by the AI",
+    ),
     "open": ("İlanı aç", "Open listing"),
     "apply": ("✅ Başvur", "✅ Apply"),
     "skip": ("⏭ Geç", "⏭ Skip"),
@@ -30,6 +34,19 @@ _TEXTS: dict[str, tuple[str, str]] = {
     "revise_hint": (
         "Değiştirmek için bu mesajı yanıtla ve ne istediğini yaz.",
         "To change it, reply to this message and say what you want.",
+    ),
+    "template_hint": (
+        "Bu hazır bir şablon. İsteğine göre değiştirmek için yapay zekâ gerekiyor (AI_MODE).",
+        "This is a fixed template. Changing it on request needs the AI (AI_MODE).",
+    ),
+    "template_used": (
+        "⚠️ Yapay zekâ bu mektubu yazamadı: {error}\nAşağıdaki hazır şablon, dikkatle oku.",
+        "⚠️ The AI could not write this letter: {error}\nBelow is a fixed template, so read it "
+        "with care.",
+    ),
+    "not_revised": (
+        "⚠️ Mektup DEĞİŞMEDİ: {error}\nAşağıdaki, önceki hali.",
+        "⚠️ The letter was NOT changed: {error}\nBelow is the previous version.",
     ),
     "form_only": (
         "Bu ilanda başvuru maili yok, başvuru sitedeki formdan yapılıyor. "
@@ -73,18 +90,87 @@ _TEXTS: dict[str, tuple[str, str]] = {
     ),
     "source_failed": ("⚠️ Okunamayan kaynak: {sources}", "⚠️ Could not read: {sources}"),
     "not_assessed": (
-        "⚠️ {count} ilan değerlendirilemedi, sonraki aramada tekrar denerim: {error}",
-        "⚠️ {count} listings could not be assessed, I will retry next time: {error}",
+        "⚠️ Yedek mod: {count} ilanı yapay zekâ okuyamadı ({error}). Onlara anahtar kelimelerle "
+        "baktım. Net olmayanları silmedim, sonraki aramada yapay zekâyı tekrar denerim.",
+        "⚠️ Fallback mode: the AI could not read {count} listings ({error}). I judged them by "
+        "keywords. The unclear ones are kept, and I will try the AI again in the next search.",
+    ),
+    "undecided": (
+        "🤔 {count} yeni ilanı kurallar önermedi ama kesin de eleyemedi. Silmedim, saklıyorum.",
+        "🤔 The rules do not recommend {count} new listings, but cannot rule them out. "
+        "They are kept.",
     ),
     "help": (
-        "Merhaba! Her gün {run_at} gibi staj ararım.\n/ara: şimdi ara\n/durum: sayılar",
+        "Merhaba! Her gün {run_at} gibi staj ararım.\n/ara: şimdi ara\n/durum: sayılar\n"
+        "/kullanim: yapay zekâ kullanımı",
         "Hi! I look for internships every day around {run_at}.\n"
-        "/search: search now\n/status: numbers",
+        "/search: search now\n/status: numbers\n/usage: AI usage",
     ),
     "status": (
-        "Bekleyen: {offered}\nBaşvurulan: {applied}\nGeçilen: {skipped}\nElenen: {rejected}",
-        "Waiting: {offered}\nApplied: {applied}\nSkipped: {skipped}\nFiltered out: {rejected}",
+        "Bekleyen: {offered}\nBaşvurulan: {applied}\nGeçilen: {skipped}\nElenen: {rejected}\n"
+        "Kararsız: {undecided}",
+        "Waiting: {offered}\nApplied: {applied}\nSkipped: {skipped}\nFiltered out: {rejected}\n"
+        "Undecided: {undecided}",
     ),
+    # AI usage
+    "budget_day": (
+        "günlük yapay zekâ sınırı doldu, gece yarısı sıfırlanır",
+        "the daily AI limit is reached, it starts again at midnight",
+    ),
+    "budget_month": (
+        "aylık yapay zekâ sınırı doldu, ayın birinde sıfırlanır",
+        "the monthly AI limit is reached, it starts again on the 1st",
+    ),
+    "usage_mode": ("Yapay zekâ modu: {mode}", "AI mode: {mode}"),
+    "usage_free": (
+        "Ücretli istek yapılmaz. İlanları kurallar okur, mektuplar şablondan gelir.",
+        "No paid requests are made. Rules read the listings, and letters use a template.",
+    ),
+    "usage_assessments": (
+        "İlan okuma: bugün {day}/{day_limit} (kalan {day_left}), "
+        "bu ay {month}/{month_limit} (kalan {month_left})",
+        "Listings read: today {day}/{day_limit} ({day_left} left), "
+        "this month {month}/{month_limit} ({month_left} left)",
+    ),
+    "usage_letters": (
+        "Mektup: bugün {day}/{day_limit} (kalan {day_left}), "
+        "bu ay {month}/{month_limit} (kalan {month_left})",
+        "Letters: today {day}/{day_limit} ({day_left} left), "
+        "this month {month}/{month_limit} ({month_left} left)",
+    ),
+    "today": ("Bugün", "Today"),
+    "this_month": ("Bu ay", "This month"),
+    "usage_period": (
+        "\n{period}\n  İstek: {requests} (başarısız çağrı: {failed})\n"
+        "  Önbellekten, isteksiz: {cache_hits}\n"
+        "  Token: {input} giriş, {output} çıkış\n  Tahmini maliyet: {cost}",
+        "\n{period}\n  Requests: {requests} (failed calls: {failed})\n"
+        "  From the cache, no request: {cache_hits}\n"
+        "  Tokens: {input} in, {output} out\n  Estimated cost: {cost}",
+    ),
+    "cost_no_prices": (
+        "fiyat girilmemiş (.env: AI_PRICES)",
+        "no prices set (.env: AI_PRICES)",
+    ),
+    "cost_partial": (
+        "(+ maliyeti bilinmeyen {count} çağrı)",
+        "(+ {count} calls of unknown cost)",
+    ),
+    "usage_estimate": (
+        "\nMaliyet bir tahmindir, fatura değildir. Gerçek tutar Claude Console'da yazar.",
+        "\nThe cost is an estimate, not a bill. The real amount is in the Claude Console.",
+    ),
+    "for_assessments": ("ilan okuma", "reading listings"),
+    "for_letters": ("mektup", "letters"),
+    "last_request_failed": (
+        "son istek başarısız oldu ({error})",
+        "the last request failed ({error})",
+    ),
+    "fallback_on": (
+        "Yedek mod: AÇIK, bu işleri kurallar yapıyor. {reasons}",
+        "Fallback mode: ON, the rules do this work. {reasons}",
+    ),
+    "fallback_off": ("Yedek mod: kapalı", "Fallback mode: off"),
     # Reasons that Python adds to a card
     "summer_only": (
         "Yaz döneminde, derslerinle çakışmıyor",

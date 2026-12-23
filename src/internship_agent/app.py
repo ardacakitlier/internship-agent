@@ -10,6 +10,7 @@ import httpx
 
 from .assistant import Assistant, ClaudeAssistant, RuleAssistant
 from .bot import Bot
+from .budget import AiBudget, open_ledger
 from .geocode import Geocoder
 from .mailer import FileMailer, GmailMailer, Mailer
 from .pipeline import SearchResult, search
@@ -44,10 +45,18 @@ def build_sources(client: httpx.Client, settings: Settings, profile: Profile) ->
     return sources
 
 
-def build_assistant(settings: Settings) -> Assistant:
+def build_assistant(settings: Settings, budget: AiBudget) -> Assistant:
     if not settings.use_claude:
         return RuleAssistant()
-    return ClaudeAssistant(anthropic.Anthropic(), settings.assess_model, settings.letter_model)
+    return ClaudeAssistant(
+        anthropic.Anthropic,
+        settings.assess_model,
+        settings.letter_model,
+        budget,
+        assess_effort="medium" if settings.ai_mode == "quality" else "low",
+        assess_max_tokens=settings.assess_max_tokens,
+        letter_max_tokens=settings.letter_max_tokens,
+    )
 
 
 def build_mailer(settings: Settings) -> Mailer:
@@ -72,7 +81,12 @@ class App:
         self._chat = chat
         self._text = Texts(profile.message_language)
         self._sources = build_sources(client, settings, profile)
-        self._assistant = build_assistant(settings)
+        # Opened here and not passed in: `store` may live in memory, as it does for `preview`, and
+        # the limits must hold there too.
+        self._ledger = open_ledger(settings)
+        self.budget = AiBudget(self._ledger, settings)
+        self._assistant = build_assistant(settings, self.budget)
+        self._read_conflicts = settings.ai_mode == "quality"
         self._transit = WarsawTransit(
             settings.private / "transit", (profile.home.lat, profile.home.lon)
         )
@@ -86,7 +100,11 @@ class App:
             cv=cv,
             search=self.search_and_offer,
             run_at=settings.run_at,
+            usage=lambda: self.budget.report(self._text),
         )
+
+    def close(self) -> None:
+        self._ledger.close()
 
     def search(self) -> SearchResult:
         try:
@@ -101,6 +119,7 @@ class App:
             self._assistant,
             self._transit,
             self._geocoder.find,
+            self._read_conflicts,
         )
 
     def search_and_offer(self) -> None:
@@ -111,6 +130,8 @@ class App:
         lines = [self._text("summary", found=result.found, offered=len(result.offers))]
         if result.failed_sources:
             lines.append(self._text("source_failed", sources=", ".join(result.failed_sources)))
+        if result.undecided:
+            lines.append(self._text("undecided", count=result.undecided))
         if result.not_assessed:
             lines.append(
                 self._text("not_assessed", count=result.not_assessed, error=result.assistant_error)

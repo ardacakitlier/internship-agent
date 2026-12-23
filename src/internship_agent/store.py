@@ -1,7 +1,8 @@
 """SQLite storage: which jobs were seen, and how far each application got.
 
 `jobs` holds one row per opening. `listings` holds every place it was seen, so one opening can
-have an id from the company's own page and another from a search engine.
+have an id from the company's own page and another from a search engine. `ai_calls` counts every AI
+request, and `ai_answers` keeps what the AI said about a listing, so it is not asked twice.
 """
 
 import sqlite3
@@ -11,15 +12,21 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Literal
 
-from .identity import FIRST_PARTY, contradict, listing_keys, title_key
+from .identity import FIRST_PARTY, contradict, has_changed, listing_keys, title_key
 from .models import Assessment, Decision, Job, Letter
+from .settings import CallLimits
 
 JobStatus = Literal["new", "rejected", "offered", "skipped", "applied"]
 DraftStatus = Literal["draft", "sending", "sent", "failed", "manual", "cancelled"]
 Claim = Literal["claimed", "changed", "unclear", "closed"]
+Operation = Literal["assessment", "letter", "revision"]
+# 'started' stays when the program is closed in the middle of a request.
+# 'unsent' failed before leaving this computer, and 'cached' did not need a request.
+CallStatus = Literal["started", "ok", "failed", "unsent", "cached"]
 
 # Version 0 is the first release, which did not number its databases.
-SCHEMA_VERSION = 1
+# Version 1 tells openings apart by id. Version 2 adds the two AI tables.
+SCHEMA_VERSION = 2
 
 _JOBS = """CREATE TABLE {name} (
     id INTEGER PRIMARY KEY,
@@ -48,6 +55,32 @@ _DRAFTS = """CREATE TABLE drafts (
     content_hash TEXT
 )"""
 _META = "CREATE TABLE meta (key TEXT PRIMARY KEY, value TEXT NOT NULL)"
+# Never the prompt, the listing, the CV or a key: only what is needed to count and to add up.
+_AI_CALLS = """CREATE TABLE ai_calls (
+    id INTEGER PRIMARY KEY,
+    started_at TEXT NOT NULL,
+    model TEXT NOT NULL,
+    operation TEXT NOT NULL,
+    status TEXT NOT NULL,
+    requests INTEGER NOT NULL,
+    input_tokens INTEGER,
+    output_tokens INTEGER,
+    cache_read_tokens INTEGER,
+    cache_write_tokens INTEGER,
+    cost_usd REAL
+)"""
+_AI_CALLS_INDEX = "CREATE INDEX ai_calls_by_time ON ai_calls(started_at)"
+# The key is a hash of the whole request, so any change to it asks again.
+_AI_ANSWERS = """CREATE TABLE ai_answers (
+    key TEXT PRIMARY KEY,
+    answer TEXT,
+    saved_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+)"""
+
+# Failed and interrupted requests count too: it is unknown whether they were billed.
+_COUNTED = "status IN ('started', 'ok', 'failed')"
+# An opening that no source has shown for this long is probably closed.
+_LISTED_WITHIN = "-30 days"
 
 
 class StoreError(Exception):
@@ -72,6 +105,35 @@ class Draft:
     message_id: int | None
 
 
+@dataclass(frozen=True)
+class Tokens:
+    input: int = 0
+    output: int = 0
+    cache_read: int = 0
+    cache_write: int = 0
+
+
+@dataclass(frozen=True)
+class SavedAnswer:
+    """What the AI answered to one request; None when that could not be used."""
+
+    json: str | None
+
+
+@dataclass(frozen=True)
+class AiUsage:
+    """Totals since one moment."""
+
+    assessments: int
+    letters: int
+    failed: int
+    cache_hits: int
+    requests: int
+    tokens: Tokens
+    cost_usd: float
+    without_cost: int  # calls that no price was known for
+
+
 class Store:
     def __init__(self, path: Path | str) -> None:
         self._db = sqlite3.connect(path)
@@ -88,27 +150,27 @@ class Store:
             return
         if version > SCHEMA_VERSION:
             raise StoreError(f"{path} was written by a newer version of internship-agent")
-        has_data = self._db.execute("SELECT 1 FROM sqlite_master WHERE name = 'jobs'").fetchone()
-        if has_data and str(path) != ":memory:":
-            self._back_up(Path(f"{path}.v{version}.bak"))
         # One transaction: if anything fails, the old database is left as it was.
         with self._db:
             self._db.execute("BEGIN IMMEDIATE")
-            if has_data:
-                self._migrate_from_0()
-            else:
+            version = self._db.execute("PRAGMA user_version").fetchone()[0]
+            if version == SCHEMA_VERSION:
+                return  # Another command updated it while this one waited.
+            has_data = self._db.execute(
+                "SELECT 1 FROM sqlite_master WHERE name = 'jobs'"
+            ).fetchone()
+            if has_data and str(path) != ":memory:":
+                _back_up(path, Path(f"{path}.v{version}.bak"))
+            if not has_data:
                 for statement in (_JOBS.format(name="jobs"), _DRAFTS, _META):
                     self._db.execute(statement)
                 for statement in (_JOBS_INDEX, _LISTINGS, _LISTINGS_INDEX):
                     self._db.execute(statement)
+            elif version == 0:
+                self._migrate_from_0()
+            for statement in (_AI_CALLS, _AI_CALLS_INDEX, _AI_ANSWERS):
+                self._db.execute(statement)
             self._db.execute(f"PRAGMA user_version = {SCHEMA_VERSION}")
-
-    def _back_up(self, path: Path) -> None:
-        copy = sqlite3.connect(path)
-        try:
-            self._db.backup(copy)
-        finally:
-            copy.close()
 
     def _migrate_from_0(self) -> None:
         """Version 0 allowed one job per company and title, through a UNIQUE column.
@@ -179,13 +241,35 @@ class Store:
 
     def _is_known_listing(self, job: Job) -> bool:
         best, *others = listing_keys(job)
-        if self._db.execute("SELECT 1 FROM listings WHERE key = ?", (best,)).fetchone():
-            return True
-        # Stored by its link when no id was known, for example by the first release.
-        return any(
+        is_known = bool(
+            self._db.execute("SELECT 1 FROM listings WHERE key = ?", (best,)).fetchone()
+        ) or any(
+            # Stored by its link when no id was known, for example by the first release.
             self._db.execute("UPDATE listings SET key = ? WHERE key = ?", (best, key)).rowcount
             for key in others
         )
+        if is_known:
+            self._see_again(best, job)
+        return is_known
+
+    def _see_again(self, key: str, job: Job) -> None:
+        """Note that it is still listed, and judge it again if its text was edited.
+
+        An opening the student already saw keeps the text they saw.
+        """
+        row = self._db.execute(
+            """SELECT jobs.id, jobs.job, jobs.status FROM jobs
+               JOIN listings ON listings.job_id = jobs.id WHERE listings.key = ?""",
+            (key,),
+        ).fetchone()
+        self._db.execute("UPDATE jobs SET seen_at = CURRENT_TIMESTAMP WHERE id = ?", (row["id"],))
+        is_unseen = row["status"] in {"new", "rejected"}
+        if is_unseen and has_changed(Job.model_validate_json(row["job"]), job):
+            self._db.execute(
+                """UPDATE jobs SET job = ?, title_key = ?, status = 'new', reason = '',
+                       assessment = NULL, decision = NULL WHERE id = ?""",
+                (job.model_dump_json(), title_key(job), row["id"]),
+            )
 
     def _same_opening_elsewhere(self, job: Job, is_only_one: bool) -> int | None:
         if not title_key(job):
@@ -216,6 +300,15 @@ class Store:
 
     def jobs(self, status: JobStatus) -> list[StoredJob]:
         rows = self._db.execute("SELECT * FROM jobs WHERE status = ? ORDER BY id", (status,))
+        return [_to_job(row) for row in rows]
+
+    def open_jobs(self) -> list[StoredJob]:
+        """Openings with no final answer yet, without those that are no longer listed."""
+        rows = self._db.execute(
+            """SELECT * FROM jobs WHERE status = 'new' AND seen_at >= datetime('now', ?)
+               ORDER BY id""",
+            (_LISTED_WITHIN,),
+        )
         return [_to_job(row) for row in rows]
 
     def set_status(self, job_id: int, status: JobStatus, reason: str = "") -> None:
@@ -344,9 +437,118 @@ class Store:
                 (status, job_id),
             )
 
+    def reserve_ai_call(
+        self,
+        operation: Operation,
+        model: str,
+        now: str,
+        since: tuple[str, str],
+        limits: CallLimits,
+    ) -> int | None:
+        """Count a request before it is made; None when a limit is reached.
+
+        Checking and counting are one statement, so two searches at the same moment cannot both
+        take the last call. `since` is the start of the day and of the month.
+        """
+        used = f"""SELECT COUNT(*) FROM ai_calls WHERE {_COUNTED}
+                   AND (operation = 'assessment') = (:operation = 'assessment')"""
+        with self._db:
+            cursor = self._db.execute(
+                f"""INSERT INTO ai_calls (started_at, model, operation, status, requests)
+                    SELECT :now, :model, :operation, 'started', 1
+                    WHERE ({used} AND started_at >= :day) < :per_day
+                      AND ({used} AND started_at >= :month) < :per_month""",
+                {
+                    "now": now,
+                    "model": model,
+                    "operation": operation,
+                    "day": since[0],
+                    "month": since[1],
+                    "per_day": limits.per_day,
+                    "per_month": limits.per_month,
+                },
+            )
+        return cursor.lastrowid if cursor.rowcount == 1 else None
+
+    def finish_ai_call(
+        self,
+        call_id: int,
+        status: CallStatus,
+        requests: int = 1,
+        tokens: Tokens | None = None,
+        cost_usd: float | None = None,
+    ) -> None:
+        counts = (
+            (tokens.input, tokens.output, tokens.cache_read, tokens.cache_write)
+            if tokens
+            else (None, None, None, None)
+        )
+        with self._db:
+            self._db.execute(
+                """UPDATE ai_calls SET status = ?, requests = ?, input_tokens = ?,
+                       output_tokens = ?, cache_read_tokens = ?, cache_write_tokens = ?,
+                       cost_usd = ? WHERE id = ?""",
+                (status, requests, *counts, cost_usd, call_id),
+            )
+
+    def ai_usage(self, since: str) -> AiUsage:
+        row = self._db.execute(
+            f"""SELECT
+                COALESCE(SUM({_COUNTED} AND operation = 'assessment'), 0) AS assessments,
+                COALESCE(SUM({_COUNTED} AND operation != 'assessment'), 0) AS letters,
+                COALESCE(SUM(status = 'failed'), 0) AS failed,
+                COALESCE(SUM(status = 'cached'), 0) AS cache_hits,
+                COALESCE(SUM(requests), 0) AS requests,
+                COALESCE(SUM(input_tokens), 0) AS input_tokens,
+                COALESCE(SUM(output_tokens), 0) AS output_tokens,
+                COALESCE(SUM(cache_read_tokens), 0) AS cache_read_tokens,
+                COALESCE(SUM(cache_write_tokens), 0) AS cache_write_tokens,
+                COALESCE(SUM(cost_usd), 0.0) AS cost_usd,
+                COALESCE(SUM({_COUNTED} AND cost_usd IS NULL), 0) AS without_cost
+                FROM ai_calls WHERE started_at >= ?""",
+            (since,),
+        ).fetchone()
+        return AiUsage(
+            assessments=row["assessments"],
+            letters=row["letters"],
+            failed=row["failed"],
+            cache_hits=row["cache_hits"],
+            requests=row["requests"],
+            tokens=Tokens(
+                row["input_tokens"],
+                row["output_tokens"],
+                row["cache_read_tokens"],
+                row["cache_write_tokens"],
+            ),
+            cost_usd=row["cost_usd"],
+            without_cost=row["without_cost"],
+        )
+
+    def add_cache_hit(self, operation: Operation, model: str, now: str) -> None:
+        with self._db:
+            self._db.execute(
+                """INSERT INTO ai_calls (started_at, model, operation, status, requests)
+                   VALUES (?, ?, ?, 'cached', 0)""",
+                (now, model, operation),
+            )
+
+    def save_answer(self, key: str, answer: str | None) -> None:
+        with self._db:
+            self._db.execute(
+                "INSERT OR REPLACE INTO ai_answers (key, answer) VALUES (?, ?)", (key, answer)
+            )
+
+    def saved_answer(self, key: str) -> SavedAnswer | None:
+        row = self._db.execute("SELECT answer FROM ai_answers WHERE key = ?", (key,)).fetchone()
+        return SavedAnswer(row["answer"]) if row else None
+
     def get_meta(self, key: str) -> str | None:
         row = self._db.execute("SELECT value FROM meta WHERE key = ?", (key,)).fetchone()
         return str(row["value"]) if row else None
+
+    def delete_meta(self, key: str) -> None:
+        with self._db:
+            self._db.execute("DELETE FROM meta WHERE key = ?", (key,))
 
     def set_meta(self, key: str, value: str) -> None:
         with self._db:
@@ -354,6 +556,16 @@ class Store:
                 "INSERT INTO meta VALUES (?, ?) ON CONFLICT(key) DO UPDATE SET value = ?",
                 (key, value, value),
             )
+
+
+def _back_up(path: Path | str, copy_path: Path) -> None:
+    """Through a second connection, which sees the file as it was before the update."""
+    source, copy = sqlite3.connect(path), sqlite3.connect(copy_path)
+    try:
+        source.backup(copy)
+    finally:
+        source.close()
+        copy.close()
 
 
 def _to_job(row: sqlite3.Row) -> StoredJob:

@@ -20,14 +20,18 @@ class Source:
 
 class Reader:
     def __init__(self, answer) -> None:
-        self.answer, self.calls = answer, 0
+        self.answer, self.calls, self.known = answer, 0, {}
 
     def assess(self, job, profile):
         self.calls += 1
         result = self.answer(job)
         if isinstance(result, Exception):
             raise result
+        self.known[job.model_dump_json()] = result
         return result
+
+    def recall(self, job, profile):
+        return self.known.get(job.model_dump_json())
 
 
 class NoCommute:
