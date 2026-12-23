@@ -194,6 +194,9 @@
     "onSite": "Ofiste",
     "minScore": "Uygunluk",
     "minScoreValue": "En az {{score, number}}",
+    "openMatches": "Açık eşleşmeler",
+    "openMatchesHint": "Önerilen, hâlâ yayında olan, yanıtlanmamış ve gönderilmekte olmayan ilanlar.",
+    "removeOpenMatches": "Açık eşleşmeler: bu filtreyi kaldır",
     "sort": {
       "score": "En uygun",
       "found": "En yeni bulunan",

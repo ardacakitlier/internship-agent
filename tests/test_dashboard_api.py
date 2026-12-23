@@ -355,6 +355,116 @@ def test_the_overview_counts_stored_data(add, agent: Store, ask) -> None:
     }  # fmt: skip
 
 
+def last_seen(agent: Store, job_id: int, *age: str) -> None:
+    """`age` is one or more SQLite modifiers such as '-31 days'."""
+    marks = ", ".join("?" * len(age))
+    agent._db.execute(
+        f"UPDATE jobs SET seen_at = datetime('now', {marks}) WHERE id = ?", (*age, job_id)
+    )
+    agent._db.commit()
+
+
+def ids(items: list[dict]) -> list[int]:
+    return [item["id"] for item in items]
+
+
+def strong_matches(ask) -> list[int]:
+    """What the page behind the number lists, after checking that the number says the same."""
+    overview = ask("overview")
+    page = ask("jobs", open_match=True, min_score=overview["strong_match_score"], page_size=100)
+    assert overview["strong_matches"] == page["total"] == len(page["items"])
+    return ids(page["items"])
+
+
+@pytest.mark.parametrize(
+    ("age", "is_open"),
+    [
+        (["-29 days"], True),
+        (["-30 days", "+60 seconds"], True),
+        (["-30 days", "-1 seconds"], False),
+        (["-31 days"], False),
+        (["-90 days"], False),
+    ],
+)
+@pytest.mark.parametrize("status", ["new", "offered"])
+def test_only_listings_seen_in_the_last_30_days_are_recommended(
+    add, agent: Store, ask, status, age, is_open
+) -> None:
+    add(95, status=status)
+    last_seen(agent, 1, *age)
+    expected = [1] if is_open else []
+    assert strong_matches(ask) == expected
+    assert ids(ask("overview")["top_matches"]) == expected
+    assert [job.id for job in agent.open_jobs()] == (expected if status == "new" else [])
+
+
+def test_an_expired_listing_and_its_application_stay_visible(add, agent: Store, ask) -> None:
+    add(95, status="offered")
+    agent.save_draft(1, "jobs@example.com", LETTER, "hash")
+    last_seen(agent, 1, "-90 days")
+    assert ids(ask("jobs")["items"]) == ids(ask("overview")["recent"]) == [1]
+    assert ask("jobs/1")["application"] == "draft"
+    assert ask("overview")["discovered"]["total"] == ask("overview")["waiting_for_you"] == 1
+    assert ask("applications", state="draft")["total"] == 1
+
+
+def test_a_listing_found_on_another_site_is_recommended_again(
+    add, agent: Store, make_job, ask
+) -> None:
+    add(95, source="greenhouse", provider_id="greenhouse:1", title="Intern")
+    found_at = ask("jobs/1")["found_at"]
+    last_seen(agent, 1, "-31 days")
+    assert strong_matches(ask) == []
+    copy = make_job(source="adzuna", provider_id="adzuna:7", title="Intern", url="https://a.pl/7")
+    assert not agent.add_job(copy)
+    assert strong_matches(ask) == [1]
+    job = ask("jobs/1")
+    assert job["sources"] == ["adzuna", "greenhouse"]
+    assert job["found_at"] == found_at
+
+
+def test_the_number_of_strong_matches_is_the_number_behind_it(add, agent: Store, ask) -> None:
+    add(95)
+    add(80, status="offered")
+    add(79)
+    add(92, status="offered", title="Sending")
+    agent.save_draft(4, "jobs@example.com", LETTER, "hash")
+    agent.link_draft_message(4, 7)
+    assert agent.claim_draft(4, 7, "hash") == "claimed"
+    add(94, keep=False)
+    add(None)
+    add(99, status="offered", title="Expired")
+    last_seen(agent, 7, "-31 days")
+    for status in ("rejected", "skipped", "applied"):
+        add(98, status=status)
+    assert strong_matches(ask) == [1, 2]
+    assert ids(ask("overview")["top_matches"]) == ids(ask("jobs", open_match=True)["items"])
+    assert ids(ask("jobs", open_match=True)["items"]) == [1, 2, 3]
+    assert ask("jobs")["total"] == 10, "without the filter nothing is hidden"
+
+
+def test_the_students_own_minimum_can_be_higher(home: Path, add, ask) -> None:
+    add(95)
+    add(85)
+    path = home / "private" / "profile.yaml"
+    path.write_text(
+        yaml.safe_dump(yaml.safe_load(path.read_text("utf-8")) | {"min_score": 90}), "utf-8"
+    )
+    assert ask("overview")["strong_match_score"] == 90
+    assert strong_matches(ask) == [1]
+
+
+def test_open_matches_can_be_filtered_further(add, ask) -> None:
+    add(95, location="Remote", is_remote=True, title="Data Intern")
+    add(90, status="offered", title="Data Intern", company="Beta")
+    add(85, title="Web Intern")
+    assert ids(ask("jobs", open_match=True, q="data")["items"]) == [1, 2]
+    assert ids(ask("jobs", open_match=True, remote=True)["items"]) == [1]
+    assert ids(ask("jobs", open_match=True, status="offered", min_score=80)["items"]) == [2]
+    second = ask("jobs", open_match=True, page_size=2, page=2)
+    assert (second["total"], ids(second["items"])) == (3, [3])
+
+
 def test_days_before_the_recording_are_left_out(add, agent: Store, ask) -> None:
     """Listings of an older version have only a last-seen time, which is not a discovery."""
     for _ in range(3):

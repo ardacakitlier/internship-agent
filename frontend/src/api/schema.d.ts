@@ -950,6 +950,8 @@ export interface operations {
                 remote?: boolean | null;
                 location?: string | null;
                 min_score?: number | null;
+                /** @description Only recommended listings that are still listed, not answered and not being sent. With `min_score`, these are the strong matches of the overview */
+                open_match?: boolean;
                 sort?: "score" | "found" | "posted" | "company";
                 order?: "asc" | "desc";
                 page?: number;

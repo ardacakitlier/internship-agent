@@ -152,8 +152,45 @@ describe("discover", () => {
     });
   });
 
+  it("lists exactly what the strong matches of the overview count", async () => {
+    const app = openApp("/", { overview: { ...overview, strong_match_score: 85 } });
+    await app.user.click(await screen.findByRole("link", { name: /^Strong matches/ }));
+    await screen.findByRole("table");
+    expect(app.address()).toBe("/discover?match=open&min_score=85");
+    expect(app.lastQuery("jobs")?.toString()).toBe(
+      "page=1&sort=score&order=desc&min_score=85&open_match=true",
+    );
+  });
+
+  it("keeps the other filters when open matches are filtered further, or not any more", async () => {
+    const app = openApp("/discover?match=open&min_score=80&work=remote&page=2");
+    await screen.findByRole("table");
+    await app.user.type(screen.getByRole("searchbox"), "data");
+    await waitFor(() => {
+      expect(app.lastQuery("jobs")?.get("q")).toBe("data");
+    });
+    expect(app.lastQuery("jobs")?.get("open_match")).toBe("true");
+    await app.user.click(screen.getByRole("button", { name: /^Open matches/ }));
+    await waitFor(() => {
+      expect(app.lastQuery("jobs")?.has("open_match")).toBe(false);
+    });
+    expect(app.address()).toBe("/discover?min_score=80&work=remote&q=data");
+    expect(screen.queryByRole("button", { name: /^Open matches/ })).not.toBeInTheDocument();
+  });
+
+  it("opens all top matches from the overview", async () => {
+    const app = openApp("/");
+    await app.user.click(await screen.findByRole("link", { name: "View all: Top matches" }));
+    await screen.findByRole("table");
+    expect(app.lastQuery("jobs")?.get("open_match")).toBe("true");
+    await app.user.click(screen.getByRole("button", { name: "Clear filters" }));
+    expect(app.address()).toBe("/discover");
+  });
+
   it("ignores filters that do not exist", async () => {
-    const app = openApp("/discover?status=secret&min_score=abc&sort=id&page=-3&work=maybe");
+    const app = openApp(
+      "/discover?status=secret&min_score=abc&sort=id&page=-3&work=maybe&match=closed",
+    );
     await screen.findByRole("table");
     expect(app.lastQuery("jobs")?.toString()).toBe("page=1&sort=score&order=desc");
   });

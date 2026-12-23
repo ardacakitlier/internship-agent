@@ -19,7 +19,7 @@ from ..scoring import week_fit
 from ..settings import CallLimits, Settings
 from ..store import AiUsage
 from . import schemas
-from .queries import JobRow, ReadOnlyStore
+from .queries import JobRow, Page, ReadOnlyStore
 
 STRONG_MATCH = 80
 _CHART_DAYS = 14
@@ -191,16 +191,19 @@ def overview(
     searches = store.recent_searches(_ACTIVITY_LENGTH)
     last = searches[0] if searches else None
     week_ago = _as_stored(now - timedelta(days=7))
+    # The list on Discover comes from the same query, so its length is this number.
+    best, _ = store.find_jobs(Page(1, _LIST_LENGTH), only_open_matches=True)
+    _, strong = store.find_jobs(Page(1, 1), min_score=jobs.strong, only_open_matches=True)
     return schemas.Overview(
         first_name=profile.name.split()[0] if profile and profile.name.strip() else None,
         discovered=_discovered(store, settings.budget_timezone, now),
-        strong_matches=store.count_matches(jobs.strong),
+        strong_matches=strong,
         strong_match_score=jobs.strong,
         waiting_for_you=states["offered"] + states["draft"] + states["failed"],
         applied=states["applied"],
         applied_last_7_days=store.count_applied_since(week_ago),
         applications=states,
-        top_matches=[jobs.summary(row) for row in store.top_matches(_LIST_LENGTH)],
+        top_matches=[jobs.summary(row) for row in best],
         recent=[jobs.summary(row) for row in store.newest_jobs(_LIST_LENGTH)],
         activity=_activity(store),
         last_search=schemas.LastSearch(

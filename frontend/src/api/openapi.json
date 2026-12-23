@@ -204,6 +204,18 @@
             }
           },
           {
+            "name": "open_match",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "boolean",
+              "description": "Only recommended listings that are still listed, not answered and not being sent. With `min_score`, these are the strong matches of the overview",
+              "default": false,
+              "title": "Open Match"
+            },
+            "description": "Only recommended listings that are still listed, not answered and not being sent. With `min_score`, these are the strong matches of the overview"
+          },
+          {
             "name": "sort",
             "in": "query",
             "required": false,

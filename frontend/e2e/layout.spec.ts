@@ -27,7 +27,7 @@ for (const viewport of SIZES) {
     test(`every page fits and is accessible at ${name}`, async ({ page }) => {
       await page.setViewportSize(viewport);
       await choose(page, look);
-      for (const path of [...PATHS, "/discover?job=3"]) {
+      for (const path of [...PATHS, "/discover?job=3", "/discover?match=open&min_score=80"]) {
         await test.step(path, async () => {
           await visit(page, path);
           await expectNothingCutOff(page);

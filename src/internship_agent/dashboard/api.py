@@ -125,6 +125,13 @@ def _router(settings: Settings, is_demo: bool, now: Callable[[], datetime]) -> A
         remote: bool | None = None,
         location: Annotated[str | None, Query(max_length=200)] = None,
         min_score: Annotated[int | None, Query(ge=0, le=100)] = None,
+        open_match: Annotated[
+            bool,
+            Query(
+                description="Only recommended listings that are still listed, not answered and not "
+                "being sent. With `min_score`, these are the strong matches of the overview"
+            ),
+        ] = False,
         sort: JobSort = "score",
         order: Order = "desc",
         page: PageNumber = 1,
@@ -132,7 +139,15 @@ def _router(settings: Settings, is_demo: bool, now: Callable[[], datetime]) -> A
     ) -> schemas.JobPage:
         """Listings the agent has found. Unknown values come last in both orders."""
         rows, total = data.store.find_jobs(
-            Page(page, page_size), q, status, remote, location, min_score, sort, order
+            Page(page, page_size),
+            q,
+            status,
+            remote,
+            location,
+            min_score,
+            sort,
+            order,
+            only_open_matches=open_match,
         )
         describe = views.Jobs(data.profile_or_none())
         return schemas.JobPage(

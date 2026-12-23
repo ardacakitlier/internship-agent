@@ -9,6 +9,7 @@ from typing import Literal, get_args
 from ..store import (
     HISTORY_SINCE,
     SCHEMA_VERSION,
+    STILL_LISTED,
     EventKind,
     JobStatus,
     Store,
@@ -40,9 +41,9 @@ _TITLE_AND_COMPANY = """normalize(
 _FROM = "FROM jobs LEFT JOIN drafts ON drafts.job_id = jobs.id"
 _COLUMNS = f"""jobs.*, {_STATE} AS state, {_FOUND_AT} AS found_at, {_CHANGED_AT} AS changed_at,
     drafts.job_id IS NOT NULL AS has_draft, drafts.recipient IS NOT NULL AS has_recipient"""
-# Still possible, and recommended: neither answered nor ruled out.
-_OPEN_MATCH = """jobs.status IN ('new', 'offered') AND COALESCE(drafts.status, '') != 'sending'
-    AND json_extract(jobs.decision, '$.keep') = 1"""
+# Still possible, and recommended: listed, and neither answered nor ruled out.
+_OPEN_MATCH = f"""jobs.status IN ('new', 'offered') AND COALESCE(drafts.status, '') != 'sending'
+    AND json_extract(jobs.decision, '$.keep') = 1 AND {STILL_LISTED}"""
 
 _JOB_SORTS: dict[JobSort, str] = {
     "score": _SCORE,
@@ -121,8 +122,11 @@ class ReadOnlyStore(Store):
         min_score: int | None = None,
         sort: JobSort = "score",
         order: Order = "desc",
+        only_open_matches: bool = False,
     ) -> tuple[list[JobRow], int]:
         where, values = _text_filter(text)
+        if only_open_matches:
+            where.append(_OPEN_MATCH)
         if statuses:
             where.append(f"jobs.status IN ({_marks(statuses)})")
             values += statuses
@@ -204,21 +208,6 @@ class ReadOnlyStore(Store):
             (limit,),
         )
         return [SearchRow(**row) for row in rows]
-
-    def top_matches(self, limit: int) -> list[JobRow]:
-        rows = self._db.execute(
-            f"""SELECT {_COLUMNS} {_FROM} WHERE {_OPEN_MATCH}
-                ORDER BY {_SCORE} DESC, jobs.id DESC LIMIT ?""",
-            (limit,),
-        )
-        return [_to_row(row) for row in rows]
-
-    def count_matches(self, min_score: int) -> int:
-        """Open listings that are recommended and reach a score."""
-        row = self._db.execute(
-            f"SELECT COUNT(*) {_FROM} WHERE {_OPEN_MATCH} AND {_SCORE} >= ?", (min_score,)
-        ).fetchone()
-        return int(row[0])
 
     def newest_jobs(self, limit: int) -> list[JobRow]:
         """By id, because that order is right even when the time was not recorded."""

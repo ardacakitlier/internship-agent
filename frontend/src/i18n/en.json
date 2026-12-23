@@ -194,6 +194,9 @@
     "onSite": "On site",
     "minScore": "Match",
     "minScoreValue": "{{score, number}} or more",
+    "openMatches": "Open matches",
+    "openMatchesHint": "Recommended and still listed, and neither answered nor being sent.",
+    "removeOpenMatches": "Open matches: remove this filter",
     "sort": {
       "score": "Best match",
       "found": "Newest found",

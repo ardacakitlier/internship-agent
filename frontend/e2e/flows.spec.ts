@@ -52,6 +52,48 @@ test("clears filters and moves between pages", async ({ page }) => {
   await expect(page.getByRole("button", { name: "Next" })).toBeDisabled();
 });
 
+test("lists as many strong matches as the overview counts", async ({ page, request }) => {
+  // The demo has a strong match that is being sent, which is no longer open.
+  const sending = await request.get("/api/v1/applications?state=sending");
+  const { items } = (await sending.json()) as { items: { title: string; match: object }[] };
+  expect(items).toEqual([
+    expect.objectContaining({ match: expect.objectContaining({ level: "strong" }) }),
+  ]);
+
+  await visit(page, "/");
+  const figure = page.getByRole("link", { name: /^Strong matches/ });
+  const count = Number(/^Strong matches\s+(\d+)/.exec(await figure.innerText())?.[1]);
+  expect(count).toBeGreaterThan(0);
+  await figure.click();
+  const expectTheSameListings = async () => {
+    await expect(page.getByText(`${count} internships`, { exact: true })).toBeVisible();
+    await expect(page.getByRole("row", { name: /^\d+/ })).toHaveCount(count);
+    await expect(page.getByRole("row", { name: items[0]?.title ?? "" })).toHaveCount(0);
+    await expect(page.getByRole("button", { name: /^Open matches/ })).toBeVisible();
+  };
+  await expectTheSameListings();
+  await expect(page.getByRole("combobox", { name: "Match: 80 or more" })).toBeVisible();
+  await page.reload();
+  await expectTheSameListings();
+
+  await page.getByRole("button", { name: /^Open matches/ }).click();
+  await expect(page).toHaveURL(/\/discover\?min_score=80$/);
+  await expect(page.getByRole("row", { name: items[0]?.title ?? "" })).toBeVisible();
+});
+
+for (const [figure, unit] of [
+  ["Internships found", "internships"],
+  ["Applications sent", "applications"],
+] as const) {
+  test(`"${figure}" on the overview is the length of the list behind it`, async ({ page }) => {
+    await visit(page, "/");
+    const link = page.getByRole("link", { name: new RegExp(`^${figure}`) });
+    const count = new RegExp(`^${figure}\\s+(\\d+)`).exec(await link.innerText())?.[1] ?? "none";
+    await link.click();
+    await expect(page.getByText(`${count} ${unit}`, { exact: true })).toBeVisible();
+  });
+}
+
 test("filters applications by state", async ({ page }) => {
   await visit(page, "/applications");
   await page.getByRole("button", { name: /^Applied/ }).click();

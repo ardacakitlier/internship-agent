@@ -1,4 +1,4 @@
-import { Compass, SearchX } from "lucide-react";
+import { Compass, SearchX, X } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import type { JobStatus, JobSummary } from "@/api/client";
 import { useJobFilterOptions, useJobs } from "@/api/queries";
@@ -22,6 +22,7 @@ import { useIsWide } from "@/lib/use-media-query";
 const STATUSES: JobStatus[] = ["new", "offered", "applied", "skipped", "rejected"];
 const SORTS = ["score", "found", "posted", "company"] as const;
 const WORK = ["remote", "onSite"] as const;
+const MATCHES = ["open"] as const;
 const SCORES = ["60", "70", "80", "90"] as const;
 /** A choice needs a value, and the empty text is not allowed as one. */
 const ANY = "any";
@@ -35,14 +36,16 @@ function useJobFilters() {
   const work = address.choice("work", WORK);
   const score = Number(address.text("min_score"));
   const minScore = Number.isInteger(score) && score > 0 && score <= 100 ? score : undefined;
+  const isOpenMatch = address.choice("match", MATCHES) === "open";
   const sort = address.choice("sort", SORTS) ?? "score";
   const page = address.page();
   return {
-    ...{ q, status, place, work, minScore, sort, page },
+    ...{ q, status, place, work, minScore, isOpenMatch, sort, page },
     change: address.change,
-    isFiltered: Boolean(q || status.length || place || work || minScore),
+    isFiltered: Boolean(q || status.length || place || work || minScore || isOpenMatch),
     clear: () => {
-      address.change({ q: null, status: null, location: null, work: null, min_score: null });
+      const names = ["q", "status", "location", "work", "min_score", "match"];
+      address.change(Object.fromEntries(names.map((name) => [name, null])));
     },
     minScoreLabel: (value: number) => t("discover.minScoreValue", { score: value }),
     query: {
@@ -54,6 +57,7 @@ function useJobFilters() {
       ...(place ? { location: place } : {}),
       ...(work ? { remote: work === "remote" } : {}),
       ...(minScore ? { min_score: minScore } : {}),
+      ...(isOpenMatch ? { open_match: true } : {}),
     },
   };
 }
@@ -131,6 +135,19 @@ function FilterBar({ filters }: { filters: Filters }) {
           change({ min_score: score === ANY ? null : score });
         }}
       />
+      {filters.isOpenMatch && (
+        <Button
+          aria-label={t("discover.removeOpenMatches")}
+          title={t("discover.openMatchesHint")}
+          className="border-accent px-2.5 hover:border-accent"
+          onClick={() => {
+            change({ match: null });
+          }}
+        >
+          {t("discover.openMatches")}
+          <X className="text-muted" aria-hidden />
+        </Button>
+      )}
       {filters.isFiltered && (
         <Button variant="ghost" onClick={filters.clear}>
           {t("common.clear")}

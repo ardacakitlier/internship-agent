@@ -88,6 +88,10 @@ the address.
 English and Turkish, dark and light. Ctrl+K searches and jumps, and everything works with the
 keyboard.
 
+An **open match** is recommended, was shown by a source in the last 30 days, and is neither answered
+nor being sent. "Strong matches" counts the open matches that reach the score, and opens exactly
+that list. Everything else stays in Discover and Applications.
+
 **It only looks.** The dashboard has no button that searches, sends, or asks the AI. Applying stays
 in Telegram, with the preview and the approval described below. Opening or refreshing a page costs
 nothing.
@@ -360,7 +364,8 @@ These are synthetic requests, not measured savings: no real API usage was measur
 - Travel times are typical for leaving home between 7:30 and 8:10 on a normal weekday.
 - Without Claude, matching is by keywords, so expect some odd scores. `preview` lists the undecided
   listings with the reasons, and `/status` counts them.
-- A listing that no source has shown for 30 days is treated as closed and is not read anymore.
+- A listing that no source has shown for 30 days is treated as closed. It is not read or recommended
+  anymore, but stays in the lists. When any source shows it again, it is open again.
 
 ## Development
 

@@ -28,6 +28,9 @@ const ACTIVITY_ICONS: Record<Exclude<Activity["kind"], "search">, AnyStatus> = {
   manual: "applied",
 };
 
+/** The API decides what is an open match, here and on the page behind this address. */
+const OPEN_MATCHES = "/discover?match=open";
+
 function Greeting({ data }: { data: Data }) {
   const { t } = useTranslation();
   const hour = new Date().getHours();
@@ -85,7 +88,7 @@ function Figures({ data }: { data: Data }) {
         }
       />
       <Figure
-        to={`/discover?min_score=${data.strong_match_score}&status=new&status=offered`}
+        to={`${OPEN_MATCHES}&min_score=${data.strong_match_score}`}
         name={t("overview.strong")}
         value={format.number(data.strong_matches)}
         hint={t("overview.strongHint", { score: data.strong_match_score })}
@@ -335,7 +338,7 @@ export function Component() {
             <>
               <Panel
                 title={t("overview.topMatches")}
-                action={<ViewAll to="/discover" of={t("overview.topMatches")} />}
+                action={<ViewAll to={OPEN_MATCHES} of={t("overview.topMatches")} />}
               >
                 {data.top_matches.length === 0 ? (
                   <p className="px-4 py-8 text-center text-sm text-muted">
