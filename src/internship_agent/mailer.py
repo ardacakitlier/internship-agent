@@ -11,9 +11,10 @@ from email.message import EmailMessage
 from pathlib import Path
 from typing import Protocol
 
-from .models import Letter, MailProblem
+from .models import Assessment, Letter, MailProblem
 from .profile import Profile
 
+_POLISH_LETTER_LEVEL = 4  # B2: below that, a Polish letter would promise too much
 _HOST, _PORT, _TIMEOUT = "smtp.gmail.com", 465, 30
 
 
@@ -35,10 +36,20 @@ class Mailer(Protocol):
         ...
 
 
+def letter_language(assessment: Assessment | None, profile: Profile) -> str:
+    is_polish = assessment is not None and assessment.listing_language == "pl"
+    return "pl" if is_polish and profile.language_level("pl") >= _POLISH_LETTER_LEVEL else "en"
+
+
+def closing_in(language: str) -> str:
+    return "Z wyrazami szacunku" if language == "pl" else "Best regards"
+
+
 def sign(letter: Letter, profile: Profile, language: str) -> str:
-    closing = "Z wyrazami szacunku" if language == "pl" else "Best regards"
     details = [profile.name, profile.phone, profile.email, *profile.links.values()]
-    return f"{letter.body.strip()}\n\n{closing},\n" + "\n".join(d for d in details if d)
+    return f"{letter.body.strip()}\n\n{closing_in(language)},\n" + "\n".join(
+        d for d in details if d
+    )
 
 
 def attachment_name(profile: Profile, cv: Path) -> str:

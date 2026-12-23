@@ -206,6 +206,28 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/cv": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Cv
+         * @description The CV as it would be made now, what a program finds in the file, and its versions.
+         *
+         *     Contact details, the files and the letters are never part of the answer.
+         */
+        get: operations["cv_api_v1_cv_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/usage": {
         parameters: {
             query?: never;
@@ -352,6 +374,11 @@ export interface components {
              * @description What the company's answer seems to say, by local rules. Null once the student has said what it means
              */
             open_reply: ("received" | "interview" | "job_offer" | "rejection" | "unclear" | "undelivered") | null;
+            /**
+             * Cv Version
+             * @description The version of the CV that was sent. Null when none was, or when that was not recorded yet
+             */
+            cv_version: number | null;
         };
         /** ApplicationPage */
         ApplicationPage: {
@@ -724,6 +751,211 @@ export interface components {
             value: string;
             /** Count */
             count: number;
+        };
+        /**
+         * CvAdvice
+         * @description What the CV says about one thing that the listing asks for. Never changed by itself.
+         */
+        CvAdvice: {
+            /**
+             * Kind
+             * @enum {string}
+             */
+            kind: "shown" | "listed" | "other_word" | "implied" | "not_listed" | "missing";
+            /** Options */
+            options: string[];
+            /** Is Optional */
+            is_optional: boolean;
+            /**
+             * Yours
+             * @description The skill, as the CV or the profile writes it
+             */
+            yours: string | null;
+            /**
+             * Listing Word
+             * @description Only for 'other_word'
+             */
+            listing_word: string | null;
+            /**
+             * Where
+             * @description Jobs and projects of the CV that show it
+             */
+            where: string[];
+        };
+        /**
+         * CvCheck
+         * @description What a program finds in the file. `found` never holds a contact detail.
+         */
+        CvCheck: {
+            /**
+             * Name
+             * @enum {string}
+             */
+            name: "opens" | "text" | "letters" | "contact" | "headings" | "length" | "skills" | "extra_skills";
+            /**
+             * State
+             * @enum {string}
+             */
+            state: "good" | "warning" | "problem";
+            /** Found */
+            found: string[];
+        };
+        /** CvEntry */
+        CvEntry: {
+            /** Title */
+            title: string;
+            /** Place */
+            place: string;
+            /** When */
+            when: string;
+            /**
+             * Address
+             * @description Of a web page. Only text, not a link
+             */
+            address: string;
+            /** Text */
+            text: string;
+            /** Points */
+            points: string[];
+            /** Skills */
+            skills: string[];
+        };
+        /**
+         * CvFile
+         * @description The file that goes with an application.
+         */
+        CvFile: {
+            /**
+             * Version
+             * @description Null for the student's own file
+             */
+            version: number | null;
+            /** Is For Listing */
+            is_for_listing: boolean;
+            /** Exists */
+            exists: boolean;
+            /**
+             * Is Up To Date
+             * @description False when a new version would say something else. Null for the own file
+             */
+            is_up_to_date: boolean | null;
+            /** Checks */
+            checks: components["schemas"]["CvCheck"][];
+        };
+        /**
+         * CvLetter
+         * @description That there is a letter, and not what it says.
+         */
+        CvLetter: {
+            listing: components["schemas"]["NamedListing"];
+            /** State */
+            state: ("offered" | "draft" | "sending" | "unconfirmed" | "failed" | "cancelled" | "skipped" | "applied" | "interview" | "job_offer" | "rejection") | null;
+            /** Changed At */
+            changed_at: string | null;
+            /** Cv Version */
+            cv_version: number | null;
+        };
+        /**
+         * CvPreview
+         * @description The CV as it would be made now, from what the student wrote.
+         */
+        CvPreview: {
+            /** Name */
+            name: string;
+            /** Title */
+            title: string;
+            /**
+             * Contact
+             * @description Only which details stand there: 'email', 'phone', or the name of a link
+             */
+            contact: string[];
+            /** Summary */
+            summary: string;
+            education: components["schemas"]["CvEntry"];
+            /** Experience */
+            experience: components["schemas"]["CvEntry"][];
+            /** Projects */
+            projects: components["schemas"]["CvEntry"][];
+            /** Skills */
+            skills: string[];
+            /** Languages */
+            languages: string[];
+            /** Certificates */
+            certificates: string[];
+            /** Consent */
+            consent: string;
+            /** Pages */
+            pages: number;
+            /**
+             * Left Out
+             * @description Projects that made room for a single page
+             */
+            left_out: string[];
+            /**
+             * Unprintable
+             * @description Letters that the font does not have
+             */
+            unprintable: string;
+        };
+        /** CvVersionView */
+        CvVersionView: {
+            /** Number */
+            number: number;
+            /**
+             * Kind
+             * @enum {string}
+             */
+            kind: "studio" | "own";
+            /**
+             * Saved At
+             * Format: date-time
+             */
+            saved_at: string;
+            /** Pages */
+            pages: number | null;
+            /** @description The one it was made for */
+            listing: components["schemas"]["NamedListing"] | null;
+            /**
+             * Is In Use
+             * @description Goes with every listing that has no version of its own
+             */
+            is_in_use: boolean;
+            /** Exists */
+            exists: boolean;
+            /** Sent To */
+            sent_to: components["schemas"]["NamedListing"][];
+        };
+        /** CvView */
+        CvView: {
+            /** @description Null for the CV for all listings */
+            listing: components["schemas"]["NamedListing"] | null;
+            /**
+             * Has Details
+             * @description Whether private/cv.yaml exists
+             */
+            has_details: boolean;
+            preview: components["schemas"]["CvPreview"];
+            file: components["schemas"]["CvFile"];
+            /**
+             * Advice
+             * @description What the listing asks for, the required things first. Null without a listing
+             */
+            advice: components["schemas"]["CvAdvice"][] | null;
+            /**
+             * Versions
+             * @description The newest first
+             */
+            versions: components["schemas"]["CvVersionView"][];
+            /**
+             * Letters
+             * @description The newest first
+             */
+            letters: components["schemas"]["CvLetter"][];
+            /**
+             * Listings
+             * @description Open listings, the best match first
+             */
+            listings: components["schemas"]["NamedListing"][];
         };
         /** DailyCount */
         DailyCount: {
@@ -2083,6 +2315,65 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["SkillsView"];
+                };
+            };
+            /** @description Asked by another website */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorAnswer"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorAnswer"];
+                };
+            };
+            /** @description A parameter is not valid */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorAnswer"];
+                };
+            };
+            /** @description Local data cannot be read */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorAnswer"];
+                };
+            };
+        };
+    };
+    cv_api_v1_cv_get: {
+        parameters: {
+            query?: {
+                /** @description For this one. Empty for all listings */
+                listing?: number | null;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CvView"];
                 };
             };
             /** @description Asked by another website */

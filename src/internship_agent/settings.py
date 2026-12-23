@@ -92,6 +92,15 @@ class Settings:
         return self.private / "agent.db"
 
     @property
+    def cv_details(self) -> Path:
+        return self.private / "cv.yaml"
+
+    @property
+    def cvs(self) -> Path:
+        """The versions of the CV that this program made or sent."""
+        return self.private / "cv"
+
+    @property
     def use_claude(self) -> bool:
         return self.ai_mode != "free"
 

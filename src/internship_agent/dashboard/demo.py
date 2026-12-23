@@ -19,17 +19,21 @@ import yaml
 
 from ..agenda import CalendarEvent, midnight
 from ..budget import AiBudget, Attempt
+from ..cv import CvDetails, compose
+from ..cv_files import CvFiles, plan_cv
+from ..cv_pdf import write_cv
 from ..models import Assessment, Job, LanguageNeed, Letter
 from ..profile import Profile
 from ..scoring import decide
 from ..settings import Settings, demo_settings
 from ..skills import keywords
-from ..store import REPLIES_READ_AT, Store, Tokens
+from ..store import CV_IN_USE, REPLIES_READ_AT, Store, Tokens
 from ..text import normalize
 from ..texts import Texts
 from ..transit import Point, RoughCommute, table_path, write_table
 from .demo_data import (
     CITY_LIMITS,
+    DEMO_CV,
     DEMO_PROFILE,
     EVENTS,
     LISTINGS,
@@ -41,6 +45,7 @@ from .demo_data import (
 
 _LATEST_SEARCH_HOUR = 8
 _HISTORY_DAYS = 45
+_FIRST_CV_DAYS_AGO = 18  # Before that, the student sent a file of their own.
 _TIMEZONE = ZoneInfo("Europe/Warsaw")
 _FIRST_PARTY = {"greenhouse", "ashby", "lever", "smartrecruiters"}
 
@@ -75,9 +80,14 @@ def build_demo(home: Path, now: datetime) -> Settings:
     settings.private.mkdir(parents=True)
     profile = Profile.model_validate(DEMO_PROFILE)
     (settings.private / "profile.yaml").write_text(
-        yaml.safe_dump(DEMO_PROFILE, allow_unicode=True), encoding="utf-8"
+        yaml.safe_dump(DEMO_PROFILE, allow_unicode=True, sort_keys=False), encoding="utf-8"
     )
-    (settings.home / profile.cv_path).write_bytes(b"%PDF-1.4 demo")
+    settings.cv_details.write_text(
+        yaml.safe_dump(DEMO_CV, allow_unicode=True, sort_keys=False), encoding="utf-8"
+    )
+    older = profile.model_copy(update={"skills": profile.skills[:4]})
+    own = write_cv(compose(older, CvDetails()), now)
+    (settings.home / profile.cv_path).write_bytes(own.content)
     commute = RoughCommute(profile.home.point, profile.campus.point if profile.campus else None)
     _write_travel_times(settings.private / "transit", profile, commute)
     store = _DemoStore(settings, profile, commute, now)
@@ -121,6 +131,8 @@ class _DemoStore(Store):
         self._today = now.astimezone(_TIMEZONE).date()
         self._commute = commute
         self._random = random.Random(7)  # the same demo every time
+        self._details = CvDetails.model_validate(DEMO_CV)
+        self._cvs = CvFiles(self, settings.home / profile.cv_path, settings.cvs)
         search = now.astimezone(_TIMEZONE).replace(
             hour=int(settings.run_at[:2]), minute=0, second=0, microsecond=0
         )
@@ -130,6 +142,8 @@ class _DemoStore(Store):
     def fill(self) -> None:
         by_day = Counter(listing.days_ago for listing in LISTINGS)
         for days_ago in reversed(range(_HISTORY_DAYS)):
+            if days_ago == _FIRST_CV_DAYS_AGO:
+                self.set_meta(CV_IN_USE, str(self._make_cv(None, days_ago)))
             offered = 0
             for listing in (item for item in LISTINGS if item.days_ago == days_ago):
                 offered += self._play(listing)
@@ -177,6 +191,23 @@ class _DemoStore(Store):
         self._db.commit()
         self._answer(job_id, listing)
         return listing.outcome not in {"new", "rejected"}
+
+    def _make_cv(self, job_id: int | None, days_ago: int) -> int:
+        stored = self.job(job_id) if job_id else None
+        plan = plan_cv(self._profile, self._details, stored.job if stored else None)
+        number = self._cvs.build(plan, stored, self._now).version.id
+        self._set_time_of_last_cv(self._at(days_ago, 15))
+        return number
+
+    def _cv_that_is_sent(self, job_id: int) -> int:
+        chosen = self._cvs.chosen_for(job_id)
+        return (chosen.version or self._cvs.keep_own(chosen.path.read_bytes())).id
+
+    def _set_time_of_last_cv(self, at: datetime) -> None:
+        self._db.execute(
+            "UPDATE cvs SET saved_at = ? WHERE id = (SELECT MAX(id) FROM cvs)", (_stored(at),)
+        )
+        self._db.commit()
 
     def _answer(self, job_id: int, listing: Listing) -> None:
         for kind, days in listing.answers:
@@ -230,6 +261,8 @@ class _DemoStore(Store):
         if outcome in {"new", "rejected"}:
             return {}
         self.set_status(job_id, "offered")
+        if listing.has_own_cv:
+            self._make_cv(job_id, listing.days_ago)
         reaction = self._random.uniform(25, 300)
         if outcome == "offered":
             return {}
@@ -243,7 +276,11 @@ class _DemoStore(Store):
         steps = {"drafted": reaction}
         answer = reaction + self._random.uniform(4, 40)
         if outcome in {"unconfirmed", "failed", "sent"}:
-            self.claim_draft(job_id, job_id, "demo")
+            known = len(self.cvs())
+            version = self._cv_that_is_sent(job_id)
+            if len(self.cvs()) > known:
+                self._set_time_of_last_cv(self._at(listing.days_ago, answer))
+            self.claim_draft(job_id, job_id, "demo", cv_id=version)
             steps["sending"] = answer
             answer += 0.5
         if outcome == "sent" or outcome == "manual":

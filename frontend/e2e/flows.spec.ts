@@ -241,6 +241,39 @@ test("leads from a missing skill to the listings that ask for it", async ({ page
   await expect(listing.getByText("How the score came about")).toBeVisible();
 });
 
+test("compares the CV with a listing, and copies the command for it", async ({ page, context }) => {
+  await context.grantPermissions(["clipboard-read", "clipboard-write"]);
+  await visit(page, "/discover");
+  await page.getByRole("searchbox").fill("Full-stack Intern");
+  await page.getByRole("link", { name: "Full-stack Intern" }).click();
+  await page.getByRole("dialog").getByRole("link", { name: "Compare with your CV" }).click();
+  await expect(page).toHaveURL(/\/cv\?for=\d+$/);
+
+  const advice = page.getByRole("region", { name: "What the listing asks for" });
+  await expect(advice.getByRole("listitem").filter({ hasText: "TypeScript" })).toContainText(
+    "Your CV shows it",
+  );
+  await expect(advice.getByRole("listitem").filter({ hasText: "React" })).toContainText(
+    "Neither in your profile nor in your CV",
+  );
+  const file = page.getByRole("region", { name: "The file that is sent" });
+  await expect(file.getByText(/^Version \d+, made for this listing$/)).toBeVisible();
+  await expect(file.getByText("It has the usual headings")).toBeVisible();
+  await expect(page.getByRole("article").getByText("Mira Halden")).toBeVisible();
+  await expect(page.getByRole("main")).not.toContainText("mira@example.com");
+  await expectAccessible(page);
+
+  await page.getByRole("button", { name: /^Copy/ }).click();
+  await expect(page.getByText("Copied")).toBeAttached();
+  const command = await page.evaluate(() => navigator.clipboard.readText());
+  expect(command).toMatch(/^internship-agent cv build \d+ --open$/);
+
+  await page.getByRole("combobox", { name: /^CV for/ }).click();
+  await page.getByRole("option", { name: "All listings" }).click();
+  await expect(page).toHaveURL(/\/cv$/);
+  await expect(advice).toBeHidden();
+});
+
 test("shows the same free hours on the profile and in a listing", async ({ page }) => {
   await visit(page, "/profile");
   const total = await page.getByText(/^\d+ h free for work$/).innerText();

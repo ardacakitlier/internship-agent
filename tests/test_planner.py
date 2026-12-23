@@ -50,13 +50,13 @@ def clock(monkeypatch) -> type:
 
 
 @pytest.fixture
-def world(store, profile, cv, make_job, clock):
+def world(store, profile, cvs, make_job, clock):
     class World:
         chat = Chat()
 
         def __init__(self) -> None:
             self.store = store
-            self.bot = Bot(self.chat, store, profile, None, None, cv, lambda: None, "08:00")
+            self.bot = Bot(self.chat, store, profile, None, None, cvs, lambda: None, "08:00")
 
         def applied(self, number: int = 1, **changes) -> int:
             store.add_job(make_job(url=f"https://example.com/{number}", **changes))
@@ -118,7 +118,7 @@ def test_a_class_without_a_name_is_still_called_something(world, profile) -> Non
     unnamed = {"weekly_busy": {"mon": ["08:00-14:00"]}}
     world.bot = Bot(
         world.chat, world.store, Profile.model_validate(profile.model_dump() | unnamed),
-        None, None, world.bot._cv, lambda: None, "08:00",
+        None, None, world.bot._cvs, lambda: None, "08:00",
     )  # fmt: skip
     world.command("/calendar")
     assert "08:00–14:00 class" in world.chat.messages[-1][0]

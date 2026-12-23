@@ -76,6 +76,13 @@ export const useSkills = () =>
     queryFn: ({ signal }) => get("/api/v1/skills", { signal }),
   });
 
+export const useCv = (listing: number | undefined) =>
+  useQuery({
+    queryKey: ["cv", listing],
+    queryFn: ({ signal }) => get("/api/v1/cv", { query: listing ? { listing } : {}, signal }),
+    placeholderData: keepPreviousData,
+  });
+
 export const useCalendar = (week: string | undefined) =>
   useQuery({
     queryKey: ["calendar", week],

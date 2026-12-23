@@ -3,6 +3,7 @@ from pathlib import Path
 
 import pytest
 
+from internship_agent.cv_files import CvFiles
 from internship_agent.models import Assessment, Job
 from internship_agent.profile import Profile
 from internship_agent.settings import Settings, load_settings
@@ -102,3 +103,9 @@ def cv(tmp_path: Path) -> Path:
     path = tmp_path / "cv.pdf"
     path.write_bytes(b"%PDF-1.4")
     return path
+
+
+@pytest.fixture
+def cvs(store: Store, cv: Path, tmp_path: Path) -> CvFiles:
+    """The versions of that CV, and those that the program makes."""
+    return CvFiles(store, cv, tmp_path / "cv")

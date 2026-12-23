@@ -14,6 +14,7 @@ from .agenda import with_timetable
 from .assistant import Assistant, ClaudeAssistant, RuleAssistant
 from .bot import Bot
 from .budget import AiBudget, open_ledger
+from .cv_files import CvFiles
 from .geocode import Geocoder
 from .ics import CalendarError, download, read_calendar
 from .inbox import InboxError, open_inbox
@@ -112,7 +113,7 @@ class App:
             profile=profile,
             assistant=self._assistant,
             mailer=build_mailer(settings),
-            cv=cv,
+            cvs=CvFiles(store, cv, settings.cvs),
             search=self.search_and_offer,
             run_at=settings.run_at,
             usage=lambda: self.budget.report(self._text),

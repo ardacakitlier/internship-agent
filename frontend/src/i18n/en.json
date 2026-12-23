@@ -14,6 +14,7 @@
     "calendar": "Calendar",
     "commute": "Commute",
     "skills": "Skills",
+    "cv": "CV",
     "usage": "AI usage",
     "profile": "Profile",
     "settings": "Settings",
@@ -40,7 +41,9 @@
     "actions": "Actions",
     "useTheme": "Use {{theme}} theme",
     "useLanguage": "Switch to {{language}}",
-    "searching": "Searching…"
+    "searching": "Searching…",
+    "copy": "Copy “{{command}}”",
+    "copied": "Copied"
   },
   "theme": {
     "label": "Theme",
@@ -80,6 +83,7 @@
     "offline": "The InternOS program does not answer. Start it again with “internship-agent dashboard”.",
     "profile_missing": "Run “internship-agent setup” in the terminal to create one.",
     "profile_invalid": "private/profile.yaml has a mistake. “internship-agent check” shows where.",
+    "cv_details_invalid": "private/cv.yaml has a mistake. “internship-agent check” shows where.",
     "job_not_found": "This listing does not exist, or the database was replaced.",
     "database_unavailable": "The database cannot be read right now. If you updated the program, restart the dashboard.",
     "invalid_request": "A filter in the address is not valid. Clear the filters and try again.",
@@ -346,6 +350,7 @@
     "description": "Description",
     "noDescription": "The source gave no description.",
     "noLink": "This listing has no safe web link.",
+    "cv": "Compare with your CV",
     "telegramNote": "Answer in Telegram. InternOS only reads, so it cannot send anything.",
     "weekFreeTrip": "{{needed, number}} h needed. The commute leaves {{free, number}} of your {{total, number}} free hours.",
     "weekUnknownTrip": "Hours not stated. The commute leaves {{free, number}} of your {{total, number}} free hours.",
@@ -549,6 +554,108 @@
       "other": "use {{skill}} for the next change to {{project}}."
     }
   },
+  "cv": {
+    "intro": "One CV for all listings, made from what you wrote yourself. Choose a listing to see it in the order that fits.",
+    "introListing": "The same facts, with what this listing asks for first.",
+    "for": "CV for",
+    "allListings": "All listings",
+    "preview": "Preview",
+    "sources": "From private/profile.yaml and private/cv.yaml. Nothing stands here that you did not write.",
+    "onlyProfile": "Only from your profile so far. Jobs, details of projects and certificates go into private/cv.yaml; cv.example.yaml shows how.",
+    "pages_one": "{{count, number}} page.",
+    "pages_other": "{{count, number}} pages. One is enough for an internship.",
+    "contactHidden": "Your contact details are in the PDF. This page leaves them out.",
+    "leftOut": "Left out to fit on one page, because the listing asks for nothing they show: {{projects}}.",
+    "unprintable": "The font of the PDF does not have these letters: {{letters}}",
+    "build": "Makes the PDF and opens it. It is not sent before you choose it.",
+    "buildFor": "Makes the PDF and opens it. It goes with the email for this listing, once you approve that in Telegram.",
+    "file": "The file that is sent",
+    "fileHint": "What goes with the next application, and what a program can read in it.",
+    "ownFile": "Your own file",
+    "version": "Version {{number}}",
+    "versionFor": "Version {{number}}, made for this listing",
+    "fileMissing": "The file is missing, so no application can be sent with it.",
+    "notTailored": "This listing has no version of its own yet, so it gets the same one as all others.",
+    "outdated": "Your profile or private/cv.yaml says something else by now. A new version would differ.",
+    "checksNote": "Employers’ programs differ, and none of them tells its score. These are the things that they all depend on.",
+    "state": {
+      "good": "Good",
+      "warning": "Can be better",
+      "problem": "Problem"
+    },
+    "check": {
+      "opens": {
+        "good": "The file opens",
+        "bad": "It does not open as a PDF: damaged, locked with a password, or another kind of file"
+      },
+      "text": {
+        "good": "Its text can be read",
+        "bad": "It has hardly any text. If the page is a picture, programs cannot read it"
+      },
+      "letters": {
+        "good": "The letters are read correctly",
+        "bad": "Some letters cannot be read, so a search may not find your words"
+      },
+      "contact": {
+        "good": "Your contact details were found",
+        "bad": "Not found: {{found}}"
+      },
+      "headings": {
+        "good": "It has the usual headings",
+        "bad": "No usual heading on a line of its own for: {{found}}"
+      },
+      "length": {
+        "good": "One page",
+        "bad": "{{found}} pages. One is enough for an internship"
+      },
+      "skills": {
+        "good": "It names every skill in your profile",
+        "bad": "In your profile, but not in the CV: {{found}}"
+      },
+      "extra_skills": {
+        "good": "It names no technology that your profile lacks",
+        "bad": "In the CV, but not in your profile: {{found}}. If it is true, add it to private/profile.yaml, so that listings match it too"
+      }
+    },
+    "part": {
+      "name": "name",
+      "email": "email",
+      "phone": "phone number",
+      "education": "education",
+      "experience": "experience or projects",
+      "skills": "skills"
+    },
+    "advice": "What the listing asks for",
+    "optional": "a plus",
+    "advise": {
+      "shown": "Your CV shows it: {{where}}",
+      "listed": "Only in your list of skills. If you used it in a project, say so there",
+      "other_word": "Your CV writes {{yours}}, the listing {{word}}. Use the listing’s word too",
+      "implied": "{{yours}} covers it, but your CV does not name it. Name it too",
+      "not_listed": "Your CV shows it, but your profile does not list it: {{where}}. Add it to private/profile.yaml",
+      "missing": "Neither in your profile nor in your CV. Add it only if you really know it"
+    },
+    "noAdvice": "The listing names no technology that is known here.",
+    "adviceNote": "These are only suggestions. InternOS never adds a skill or a job to your CV.",
+    "versions": "Versions",
+    "versionsHint": "A version made for a listing goes with that listing. “{{command}}” chooses one for all others.",
+    "madeFor": "Made for",
+    "general": "For all listings",
+    "ownCopy": "Copy of your own file",
+    "inUse": "Goes with every listing that has no version of its own",
+    "versionMissing": "The file is no longer in private/cv.",
+    "sent": "Sent to this company",
+    "sentTo_one": "Sent to {{count, number}} company",
+    "sentTo_other": "Sent to {{count, number}} companies",
+    "showAll": "Show all {{count, number}}",
+    "noVersions": "No versions yet",
+    "noVersionsHint": "Until you make and choose one, your own file is sent.",
+    "letters": "Cover letters",
+    "lettersHint": "You read and approve them in Telegram. “{{command}}” saves one as a PDF, for a form that asks for a file.",
+    "withVersion": "with CV version {{number}}",
+    "noLetters": "No letters yet",
+    "noLettersHint": "One is written when you press Apply in Telegram."
+  },
   "usage": {
     "mode": "Mode",
     "modes": {
@@ -621,7 +728,7 @@
     "cv": "CV",
     "cvYes": "CV file found",
     "cvNo": "CV file not found",
-    "cvHint": "InternOS checks only that the file exists. It does not open it.",
+    "cvHint": "The CV page shows what a program can read in it.",
     "nothing": "Nothing added",
     "countedHours": "{{hours, number}} h counted",
     "imported": "With the regular classes of your imported calendars."

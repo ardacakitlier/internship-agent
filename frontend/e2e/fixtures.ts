@@ -8,6 +8,7 @@ export const PATHS = [
   "/calendar",
   "/commute",
   "/skills",
+  "/cv",
   "/usage",
   "/profile",
   "/settings",

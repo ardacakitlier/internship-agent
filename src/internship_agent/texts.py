@@ -42,6 +42,16 @@ _TEXTS: dict[str, tuple[str, str]] = {
     "to": ("Kime", "To"),
     "subject": ("Konu", "Subject"),
     "attachment": ("Ek", "Attached"),
+    "cv_version": ("CV sürümü {number}", "CV version {number}"),
+    "cv_for_listing": (
+        "CV sürümü {number}, bu ilan için hazırlandı",
+        "CV version {number}, made for this listing",
+    ),
+    "letter_claims": (
+        "⚠️ Mektupta geçiyor, profilinde yok: {names}. Doğru değilse gönderme.",
+        "⚠️ The letter names this, and your profile does not: {names}. Do not send it unless it "
+        "is true.",
+    ),
     "revise_hint": (
         "Değiştirmek için bu mesajı yanıtla ve ne istediğini yaz.",
         "To change it, reply to this message and say what you want.",
@@ -353,6 +363,84 @@ _TEXTS: dict[str, tuple[str, str]] = {
     "too_far": ("Yol {minutes} dk, sınırın {limit} dk", "Commute is {minutes} min, limit {limit}"),
     "skills_missing": ("Profilinde yok: {names}", "Not in your profile: {names}"),
     "low_score": ("Uygunluk düşük: {score}", "Low match: {score}"),
+    # What a program finds in the CV: cv_<name of the check>_<whether it is good>
+    "cv_opens_good": ("Dosya açılıyor", "The file opens"),
+    "cv_opens_bad": (
+        "PDF olarak açılmıyor: bozuk, şifreli ya da başka tür bir dosya",
+        "It does not open as a PDF: damaged, locked with a password, or another kind of file",
+    ),
+    "cv_text_good": ("Metni okunuyor", "Its text can be read"),
+    "cv_text_bad": (
+        "Neredeyse hiç metin yok. Sayfa bir resimse programlar okuyamaz",
+        "It has hardly any text. If the page is a picture, programs cannot read it",
+    ),
+    "cv_letters_good": ("Harfler doğru okunuyor", "The letters are read correctly"),
+    "cv_letters_bad": (
+        "Bazı harfler okunamıyor, bu yüzden aranan kelimeler bulunmayabilir",
+        "Some letters cannot be read, so a search may not find your words",
+    ),
+    "cv_contact_good": ("İletişim bilgilerin bulundu", "Your contact details were found"),
+    "cv_contact_bad": ("Bulunamadı: {found}", "Not found: {found}"),
+    "cv_headings_good": ("Bilinen başlıklar var", "It has the usual headings"),
+    "cv_headings_bad": (
+        "Tek başına bir satırda duran bilinen başlık yok: {found}",
+        "No usual heading on a line of its own for: {found}",
+    ),
+    "cv_length_good": ("Tek sayfa", "One page"),
+    "cv_length_bad": (
+        "{found} sayfa. Staj için bir sayfa yeter",
+        "{found} pages. One is enough for an internship",
+    ),
+    "cv_skills_good": ("Profilindeki becerilerin hepsi var", "It names every skill you have"),
+    "cv_skills_bad": (
+        "Profilinde var, CV'de yok: {found}",
+        "In your profile, but not in the CV: {found}",
+    ),
+    "cv_extra_skills_good": (
+        "Profilinde olmayan bir teknoloji geçmiyor",
+        "It names no technology that your profile lacks",
+    ),
+    "cv_extra_skills_bad": (
+        "CV'de var, profilinde yok: {found}. Doğruysa profile.yaml'a ekle, ilanlar onunla da "
+        "eşleşsin",
+        "In the CV, but not in your profile: {found}. If it is true, add it to profile.yaml, so "
+        "that listings match it too",
+    ),
+    "cv_part_name": ("ad", "name"),
+    "cv_part_email": ("e-posta", "email"),
+    "cv_part_phone": ("telefon", "phone"),
+    "cv_part_education": ("eğitim", "education"),
+    "cv_part_experience": ("deneyim ya da projeler", "experience or projects"),
+    "cv_part_skills": ("beceriler", "skills"),
+    # What the CV says about one thing that a listing asks for
+    "cv_asked": ("İlanın istedikleri:", "What the listing asks for:"),
+    "cv_asked_nothing": (
+        "İlanda tanınan bir teknoloji yok, bu yüzden öneri de yok.",
+        "The listing names no technology that is known here, so there is no advice.",
+    ),
+    "cv_or": (" ya da ", " or "),
+    "cv_optional": (" (artı)", " (a plus)"),
+    "cv_advice_shown": ("CV'n gösteriyor: {where}", "your CV shows it: {where}"),
+    "cv_advice_listed": (
+        "yalnızca beceri listende. Bir projede kullandıysan orada da yaz",
+        "only in your list of skills. If you used it in a project, say so there",
+    ),
+    "cv_advice_other_word": (
+        "CV'nde {yours}, ilanda {listing_word} diye geçiyor. İlandaki yazımı da kullan",
+        "your CV writes {yours}, the listing {listing_word}. Use the listing's word too",
+    ),
+    "cv_advice_implied": (
+        "{yours} bunu kapsıyor ama CV'nde adı geçmiyor. Adını da yaz",
+        "{yours} covers it, but your CV does not name it. Name it too",
+    ),
+    "cv_advice_not_listed": (
+        "{where} bunu gösteriyor ama profilinde yok. profile.yaml'a ekle",
+        "{where} shows it, but your profile does not list it. Add it to profile.yaml",
+    ),
+    "cv_advice_missing": (
+        "ne profilinde ne CV'nde var. Ancak gerçekten biliyorsan ekle",
+        "neither in your profile nor in your CV. Add it only if you really know it",
+    ),
 }
 
 

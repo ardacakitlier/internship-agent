@@ -10,12 +10,14 @@ from typing import Literal
 from pydantic import BaseModel, Field
 
 from ..agenda import EntryKind
+from ..cv import AdviceKind
+from ..cv_check import CheckName, CheckState
 from ..errors import AiProblem
 from ..models import Cefr, EventDetail, MailProblem, ReplyKind, Workplace
 from ..profile import Weekday
 from ..settings import AiMode
 from ..skills import SkillKind
-from ..store import EventKind, JobStatus
+from ..store import CvKind, EventKind, JobStatus
 
 ApplicationState = Literal[
     "offered", "draft", "sending", "unconfirmed", "failed", "cancelled", "skipped",
@@ -189,6 +191,10 @@ class ApplicationDetail(BaseModel):
     open_reply: ReplyKind | None = Field(
         description="What the company's answer seems to say, by local rules. "
         "Null once the student has said what it means"
+    )
+    cv_version: int | None = Field(
+        description="The version of the CV that was sent. Null when none was, or when that was "
+        "not recorded yet"
     )
 
 
@@ -436,6 +442,101 @@ class SkillsView(BaseModel):
     learn: list[LearningStep] = Field(description="The most useful first")
     not_asked_for: list[str] = Field(description="Skills of the profile that no listing names")
     listings: list[NamedListing] = Field(description="Every listing that `wanted` and `learn` name")
+
+
+class CvEntry(BaseModel):
+    title: str
+    place: str
+    when: str
+    address: str = Field(description="Of a web page. Only text, not a link")
+    text: str
+    points: list[str]
+    skills: list[str]
+
+
+class CvPreview(BaseModel):
+    """The CV as it would be made now, from what the student wrote."""
+
+    name: str
+    title: str
+    contact: list[str] = Field(
+        description="Only which details stand there: 'email', 'phone', or the name of a link"
+    )
+    summary: str
+    education: CvEntry
+    experience: list[CvEntry]
+    projects: list[CvEntry]
+    skills: list[str]
+    languages: list[str]
+    certificates: list[str]
+    consent: str
+    pages: int
+    left_out: list[str] = Field(description="Projects that made room for a single page")
+    unprintable: str = Field(description="Letters that the font does not have")
+
+
+class CvCheck(BaseModel):
+    """What a program finds in the file. `found` never holds a contact detail."""
+
+    name: CheckName
+    state: CheckState
+    found: list[str]
+
+
+class CvFile(BaseModel):
+    """The file that goes with an application."""
+
+    version: int | None = Field(description="Null for the student's own file")
+    is_for_listing: bool
+    exists: bool
+    is_up_to_date: bool | None = Field(
+        description="False when a new version would say something else. Null for the own file"
+    )
+    checks: list[CvCheck]
+
+
+class CvAdvice(BaseModel):
+    """What the CV says about one thing that the listing asks for. Never changed by itself."""
+
+    kind: AdviceKind
+    options: list[str]
+    is_optional: bool
+    yours: str | None = Field(description="The skill, as the CV or the profile writes it")
+    listing_word: str | None = Field(description="Only for 'other_word'")
+    where: list[str] = Field(description="Jobs and projects of the CV that show it")
+
+
+class CvVersionView(BaseModel):
+    number: int
+    kind: CvKind
+    saved_at: datetime
+    pages: int | None
+    listing: NamedListing | None = Field(description="The one it was made for")
+    is_in_use: bool = Field(description="Goes with every listing that has no version of its own")
+    exists: bool
+    sent_to: list[NamedListing]
+
+
+class CvLetter(BaseModel):
+    """That there is a letter, and not what it says."""
+
+    listing: NamedListing
+    state: ApplicationState | None
+    changed_at: datetime | None
+    cv_version: int | None
+
+
+class CvView(BaseModel):
+    listing: NamedListing | None = Field(description="Null for the CV for all listings")
+    has_details: bool = Field(description="Whether private/cv.yaml exists")
+    preview: CvPreview
+    file: CvFile
+    advice: list[CvAdvice] | None = Field(
+        description="What the listing asks for, the required things first. Null without a listing"
+    )
+    versions: list[CvVersionView] = Field(description="The newest first")
+    letters: list[CvLetter] = Field(description="The newest first")
+    listings: list[NamedListing] = Field(description="Open listings, the best match first")
 
 
 class CommuteTrip(BaseModel):

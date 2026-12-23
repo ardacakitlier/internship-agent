@@ -2,6 +2,7 @@ import {
   Check,
   CircleQuestionMark,
   ExternalLink,
+  FileText,
   History,
   type LucideIcon,
   Minus,
@@ -10,6 +11,7 @@ import {
 } from "lucide-react";
 import type { ReactNode } from "react";
 import { useTranslation } from "react-i18next";
+import { Link } from "react-router";
 import type { ApplicationDetail, JobDetail } from "@/api/client";
 import { useJob } from "@/api/queries";
 import { Fact, Facts } from "@/components/panel";
@@ -316,6 +318,12 @@ function Application({ job }: { job: JobDetail }) {
           {t(`channel.${application.channel}`)}
         </p>
       )}
+      {application && application.cv_version !== null && (
+        <p className="mt-1 text-sm">
+          <span className="text-muted">{t("nav.cv")}</span>{" "}
+          {t("cv.version", { number: application.cv_version })}
+        </p>
+      )}
       <h4 className="mt-4 mb-2 text-sm text-muted">{t("job.history")}</h4>
       {job.history.length === 0 ? (
         <p className="text-sm text-muted">{t("job.historyEmpty")}</p>
@@ -430,7 +438,7 @@ function Listing({ job }: { job: JobDetail }) {
           </div>
         )}
 
-        <div className="mt-5">
+        <div className="mt-5 flex flex-wrap items-center gap-2">
           {job.url ? (
             <Button variant="primary" asChild>
               <a href={job.url} target="_blank" rel="noopener noreferrer nofollow">
@@ -442,6 +450,12 @@ function Listing({ job }: { job: JobDetail }) {
           ) : (
             <p className="text-sm text-muted">{t("job.noLink")}</p>
           )}
+          <Button asChild>
+            <Link to={`/cv?for=${job.id}`}>
+              <FileText aria-hidden />
+              {t("job.cv")}
+            </Link>
+          </Button>
         </div>
       </div>
       <Assessment job={job} />

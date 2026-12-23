@@ -4,9 +4,10 @@ import html
 from collections.abc import Callable
 from email.message import EmailMessage
 from email.utils import make_msgid
-from pathlib import Path
 
 from .assistant import Assistant, RuleAssistant
+from .cv import not_in_profile
+from .cv_files import ChosenCv, CvFiles
 from .errors import AssistantError, explain
 from .mailer import (
     DeliveryUnknown,
@@ -15,6 +16,7 @@ from .mailer import (
     body_of,
     build_message,
     content_hash,
+    letter_language,
     sign,
 )
 from .models import Letter, ReplyKind, Stage
@@ -27,7 +29,6 @@ from .text import find_application_email
 from .texts import Texts
 from .workplace import place_of
 
-_POLISH_LETTER_LEVEL = 4  # B2: below that, a Polish letter would promise too much
 _MOST_CHOICES = 20
 # What each button records. None: the company has not decided yet.
 _STAGES: dict[str, Stage | None] = {
@@ -50,7 +51,7 @@ class Bot:
         profile: Profile,
         assistant: Assistant,
         mailer: Mailer,
-        cv: Path,
+        cvs: CvFiles,
         search: Callable[[], None],
         run_at: str,
         usage: Callable[[], str] | None = None,
@@ -60,7 +61,7 @@ class Bot:
         self._profile = profile
         self._assistant = assistant
         self._mailer = mailer
-        self._cv = cv
+        self._cvs = cvs
         self._search = search
         self._run_at = run_at
         self._usage = usage
@@ -187,23 +188,19 @@ class Bot:
             self._chat.remove_buttons(draft.message_id)
         self._chat.send(self._text("skipped"))
 
-    def _letter_language(self, stored: StoredJob) -> str:
-        is_polish = stored.assessment is not None and stored.assessment.listing_language == "pl"
-        speaks_it = self._profile.language_level("pl") >= _POLISH_LETTER_LEVEL
-        return "pl" if is_polish and speaks_it else "en"
-
     def _prepare(
         self, stored: StoredJob, previous: Letter | None = None, request: str = ""
     ) -> None:
         """Write or rewrite the letter, then show it."""
         # The recipient comes from the listing's text, never from the AI model.
         recipient = find_application_email(stored.job.description)
-        if recipient and not self._cv.is_file():
+        cv = self._cvs.chosen_for(stored.id).path
+        if recipient and not cv.is_file():
             # Checked first, because a letter that cannot be sent still costs money.
-            self._chat.send(self._text("cv_problem", error=_esc(f"CV not found: {self._cv}")))
+            self._chat.send(self._text("cv_problem", error=_esc(f"CV not found: {cv}")))
             return
         self._chat.send(self._text("writing"))
-        language, warning = self._letter_language(stored), ""
+        language, warning = letter_language(stored.assessment, self._profile), ""
         try:
             letter = self._assistant.write_letter(
                 stored.job, self._profile, language, previous, request
@@ -217,9 +214,11 @@ class Bot:
                 warning = self._text("template_used", error=reason)
         self._show(stored, recipient, letter, warning)
 
-    def _email(self, stored: StoredJob, recipient: str, letter: Letter) -> EmailMessage:
-        body = sign(letter, self._profile, self._letter_language(stored))
-        return build_message(self._profile, recipient, letter.subject, body, self._cv)
+    def _email(
+        self, stored: StoredJob, recipient: str, letter: Letter, cv: ChosenCv
+    ) -> EmailMessage:
+        body = sign(letter, self._profile, letter_language(stored.assessment, self._profile))
+        return build_message(self._profile, recipient, letter.subject, body, cv.path)
 
     def _show(
         self, stored: StoredJob, recipient: str | None, letter: Letter, warning: str = ""
@@ -228,19 +227,25 @@ class Bot:
 
         A warning stands in the same message, so it cannot be missed before pressing Send.
         """
+        unknown = not_in_profile(f"{letter.subject}\n{letter.body}", self._profile, stored.job)
+        if unknown:
+            claims = self._text("letter_claims", names=", ".join(unknown))
+            warning = f"{warning}\n\n{claims}" if warning else claims
         if recipient:
+            cv = self._cvs.chosen_for(stored.id)
             try:
-                message = self._email(stored, recipient, letter)
+                message = self._email(stored, recipient, letter, cv)
             except MailError as error:
                 self._chat.send(self._text("cv_problem", error=_esc(str(error))))
                 return
-            preview, fingerprint = self._email_preview(message), content_hash(message)
+            preview, fingerprint = self._email_preview(message, cv), content_hash(message)
             buttons = [
                 Button(self._text("send"), f"send:{stored.id}"),
                 Button(self._text("cancel"), f"cancel:{stored.id}"),
             ]
         else:
-            body = _esc(sign(letter, self._profile, self._letter_language(stored)))
+            language = letter_language(stored.assessment, self._profile)
+            body = _esc(sign(letter, self._profile, language))
             preview, fingerprint = f"{self._text('form_only')}\n\n{body}", None
             buttons = [
                 Button(self._text("open"), url=stored.job.url),
@@ -258,12 +263,15 @@ class Bot:
         else:
             self._store.link_draft_message(stored.id, self._chat.send(preview, [buttons]))
 
-    def _email_preview(self, message: EmailMessage) -> str:
+    def _email_preview(self, message: EmailMessage, cv: ChosenCv) -> str:
         """Built from the finished email, so it cannot show something else than what is sent."""
         files = [
             f"{file.get_filename()} ({max(1, round(len(file.get_content()) / 1024))} KB)"
             for file in message.iter_attachments()
         ]
+        if cv.version:
+            key = "cv_for_listing" if cv.is_for_listing else "cv_version"
+            files.append(self._text(key, number=cv.version.id))
         return (
             f"<b>{self._text('preview')}</b>\n"
             f"{self._text('to')}: {_esc(str(message['To']))}\n"
@@ -290,16 +298,23 @@ class Bot:
         if stored.status != "offered":
             self._chat.send(self._text("already_handled"))
             return
+        cv = self._cvs.chosen_for(stored.id)
         try:
             # The CV is read once. The bytes that are checked are the bytes that are sent.
-            message = self._email(stored, draft.recipient, draft.letter)
+            message = self._email(stored, draft.recipient, draft.letter, cv)
+            (attached,) = message.iter_attachments()
+            version = cv.version or self._cvs.keep_own(attached.get_content())
         except MailError as error:
             self._chat.send(self._text("send_failed", error=_esc(str(error))))
+            return
+        except OSError as error:
+            problem = f"no copy of the CV could be saved ({type(error).__name__})"
+            self._chat.send(self._text("send_failed", error=_esc(problem)))
             return
         # An answer names this id. The library would take the name of this computer into it.
         message["Message-ID"] = make_msgid(domain=self._profile.email.rpartition("@")[2])
         claim = self._store.claim_draft(
-            stored.id, message_id, content_hash(message), message["Message-ID"]
+            stored.id, message_id, content_hash(message), message["Message-ID"], version.id
         )
         if claim == "changed":
             self._chat.remove_buttons(message_id)

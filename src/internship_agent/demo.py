@@ -10,6 +10,7 @@ from pathlib import Path
 
 from .assistant import RuleAssistant
 from .bot import Bot
+from .cv_files import CvFiles
 from .mailer import FileMailer
 from .models import Job
 from .pipeline import search
@@ -176,7 +177,7 @@ def run_demo() -> None:
             profile=DEMO_PROFILE,
             assistant=assistant,
             mailer=FileMailer(Path(folder)),
-            cv=cv,
+            cvs=CvFiles(store, cv, Path(folder) / "cv"),
             search=lambda: None,
             run_at="08:00",
         )
