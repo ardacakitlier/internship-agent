@@ -2809,7 +2809,8 @@
           },
           "exists": {
             "type": "boolean",
-            "title": "Exists"
+            "title": "Exists",
+            "description": "False when the file is missing, empty or damaged"
           },
           "is_up_to_date": {
             "anyOf": [
@@ -2821,7 +2822,7 @@
               }
             ],
             "title": "Is Up To Date",
-            "description": "False when a new version would say something else. Null for the own file"
+            "description": "False when a new version would say something else. Null for the own file, and when the file cannot be sent"
           },
           "checks": {
             "items": {
@@ -3055,7 +3056,8 @@
           },
           "exists": {
             "type": "boolean",
-            "title": "Exists"
+            "title": "Exists",
+            "description": "False when the file is missing or damaged"
           },
           "sent_to": {
             "items": {

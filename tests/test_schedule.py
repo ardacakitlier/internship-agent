@@ -1,3 +1,5 @@
+from datetime import time
+
 import pytest
 
 from internship_agent.profile import BusyBlock, Profile
@@ -119,3 +121,39 @@ def test_too_few_days_for_the_office_leave_only_shifts_there(profile: Profile) -
 def test_time_on_the_way_in_a_week(weekly_hours, office_days, travel) -> None:
     """30 minutes each way. 20 hours need three days of at most eight."""
     assert weekly_travel_hours(30, weekly_hours, office_days) == travel
+
+
+def every_day(profile: Profile, *blocks: str) -> Profile:
+    """Work from 09:00 to 17:00, and the same classes on every day."""
+    hours = {"work_start": time(9), "work_end": time(17)}
+    days = {day: list(blocks) for day in ("mon", "tue", "wed", "thu", "fri")}
+    return week(profile, **days).model_copy(update=hours)
+
+
+@pytest.mark.parametrize(
+    ("block", "travel", "slot"),
+    [
+        ("08:00-09:00 ends when work begins", 30, 7.5),
+        ("07:45-08:45 ends a quarter before", 30, 7.75),
+        ("07:30-08:30 leaves just enough time", 30, 8),
+        ("07:00-08:00 ends long before", 30, 8),
+        ("08:30-09:30 goes on into it", 30, 7),
+        ("17:00-18:00 begins when work ends", 30, 7.5),
+        ("17:15-18:00 begins a quarter after", 30, 7.75),
+        ("17:30-18:30 leaves just enough time", 30, 8),
+        ("18:00-19:00 begins long after", 30, 8),
+        ("08:00-09:00 but no trip", 0, 8),
+    ],
+)
+def test_the_trip_beside_a_class_at_the_edge_of_the_day(profile, block, travel, slot) -> None:
+    busy = every_day(profile, block)
+    assert longest_free_slot(busy, day_index=0, travel_minutes=travel) == slot
+    assert available_weekly_hours(busy, travel) == 5 * slot
+
+
+def test_the_trip_beside_an_early_class_on_some_days_only(profile: Profile) -> None:
+    busy = every_day(profile, "08:00-09:00 class")
+    assert available_weekly_hours(busy) == 40, "at home, the class costs nothing"
+    assert available_weekly_hours(busy, travel_minutes=30, office_days=2) == 39
+    mixed = busy.model_copy(update={"weekly_busy": busy.weekly_busy | {"wed": []}})
+    assert available_weekly_hours(mixed, travel_minutes=30, office_days=1) == 40

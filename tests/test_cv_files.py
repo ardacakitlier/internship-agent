@@ -312,3 +312,55 @@ def test_wrong_numbers_are_explained(command, words, text) -> None:
     with pytest.raises(SystemExit) as problem:
         command(*words)
     assert text in str(problem.value)
+
+
+def cut(content: bytes) -> bytes:
+    return content[: len(content) // 2]
+
+
+def scratched(content: bytes) -> bytes:
+    """In the middle of a font, where no text is lost."""
+    middle = len(content) // 2
+    return content[:middle] + bytes(20) + content[middle + 20 :]
+
+
+@pytest.mark.parametrize("damage", [lambda _: b"", cut, scratched, None])
+def test_a_damaged_version_is_made_again_and_kept(cvs, store, student, damage) -> None:
+    plan = plan_cv(student, CvDetails(), None)
+    first = cvs.build(plan, None, NOW)
+    broken = damage(first.pdf.content) if damage else None
+    if broken is None:
+        first.path.unlink()
+    else:
+        first.path.write_bytes(broken)
+    second = cvs.build(plan, None, NOW.replace(day=5))
+    assert second.is_new and second.version.id == 2
+    assert second.path.read_bytes() == second.pdf.content
+    assert read_pdf(second.path.read_bytes()).pages == second.version.pages
+    assert [version.id for version in store.cvs()] == [2, 1], "nothing is forgotten"
+    assert (first.path.read_bytes() if first.path.exists() else None) == broken
+    assert not cvs.build(plan, None, NOW.replace(day=6)).is_new
+
+
+def test_a_damaged_version_that_was_sent_is_not_touched(cvs, store, student, offered) -> None:
+    stored = offered()
+    plan = plan_cv(student, CvDetails(), stored.job)
+    built = cvs.build(plan, stored, NOW)
+    sent_with(store, stored.id, built.version.id)
+    store.mark_applied(stored.id, "sent")
+    built.path.write_bytes(cut(built.pdf.content))
+    again = cvs.build(plan, stored, NOW)
+    assert again.is_new
+    assert built.path.read_bytes() == cut(built.pdf.content)
+    assert [(use.cv_id, use.job_id) for use in store.cv_uses()] == [(1, stored.id)]
+
+
+def test_a_damaged_version_cannot_be_chosen(command, tmp_path: Path) -> None:
+    command("build")
+    path = tmp_path / "private" / "cv" / "0001-general.pdf"
+    path.write_bytes(b"")
+    with pytest.raises(SystemExit) as problem:
+        command("use", "1")
+    assert "damaged" in str(problem.value) and "internship-agent cv build" in str(problem.value)
+    assert "yeni / new" in command("build")
+    assert "0002-general.pdf" in command("use", "2")

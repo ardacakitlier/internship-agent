@@ -18,6 +18,7 @@ from internship_agent.dashboard.queries import ReadOnlyStore
 from internship_agent.dashboard.views import web_link
 from internship_agent.models import Letter
 from internship_agent.profile import load_profile
+from internship_agent.scoring import decide
 from internship_agent.settings import CallLimits
 from internship_agent.store import (
     CALENDAR_FAILED_AT,
@@ -1408,9 +1409,19 @@ def test_which_cv_a_company_got(home: Path, add, agent: Store, profile, ask) -> 
     assert ask("jobs/1")["application_detail"]["cv_version"] == 1
     assert ask("jobs/2")["application_detail"]["cv_version"] is None
 
-    versions(home, agent).path_of(built.version).unlink()
-    view = ask("cv")
-    assert (view["versions"][0]["exists"], view["file"]["exists"]) == (False, False)
+    path = versions(home, agent).path_of(built.version)
+    assert (view["file"]["exists"], view["file"]["is_up_to_date"]) == (True, True)
+    for size in (100, 0, None):
+        path.unlink() if size is None else path.write_bytes(path.read_bytes()[:size])
+        view = ask("cv")
+        assert (view["versions"][0]["exists"], view["file"]["exists"]) == (False, False)
+        assert view["file"]["is_up_to_date"] is None, "a damaged file is not the newest version"
+
+
+def test_an_empty_file_of_the_student_cannot_be_sent(home: Path, ask) -> None:
+    (home / "private" / "cv.pdf").write_bytes(b"")
+    file = ask("cv")["file"]
+    assert (file["version"], file["exists"], file["checks"]) == (None, False, [])
 
 
 def test_the_cv_page_tells_no_contact_detail(home: Path, add, agent, profile, ask) -> None:
@@ -1438,3 +1449,32 @@ def test_problems_of_the_cv_page_are_explained(home: Path, ask) -> None:
     assert "SECRET" not in str(problem)
     (home / "private" / "profile.yaml").unlink()
     assert ask("cv", expect=404)["error"]["code"] == "profile_missing"
+
+
+def test_the_pages_and_the_decision_use_the_same_hours(
+    home: Path, add, ask, make_job, make_assessment
+) -> None:
+    """Classes until 09:00, work from 09:00, and half an hour from there to the office."""
+    path = home / "private" / "profile.yaml"
+    values = yaml.safe_load(path.read_text(encoding="utf-8"))
+    days = {day: ["08:00-09:00 class", "13:45-17:00 lab"] for day in ("mon", "tue")}
+    values |= {"work_start": "09:00", "work_end": "17:00", "weekly_busy": days}
+    path.write_text(yaml.safe_dump(values), encoding="utf-8")
+    needed = {"weekly_hours": 33}
+    job = add(80, **needed, commute_minutes=30, commute_is_exact=True)
+    remote = add(80, **needed, workplace="remote")
+    fit = ask(f"jobs/{job}")["fit"]
+    assert (fit["weekly_hours_before_commute"], fit["free_weekly_hours"]) == (33.5, 24)
+    assert (fit["hours"], ask(f"jobs/{remote}")["fit"]["hours"]) == ("no", "yes")
+    assert ask("profile")["availability"]["weekly_hours"] == 33.5
+
+    class HalfAnHour:
+        def minutes_to(self, target, from_campus: bool = False) -> int:
+            return 30
+
+    listing = make_job(lat=52.18, lon=21.0)
+    decision = decide(
+        listing, make_assessment(**needed), load_profile(path), HalfAnHour(), lambda _: None
+    )
+    assert not decision.keep
+    assert "leaves only 24 of your 33.5 free hours" in decision.cons[0]

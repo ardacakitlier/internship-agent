@@ -1,4 +1,7 @@
-"""Works out how many hours a week are left for an internship."""
+"""Works out how many hours a week are left for an internship.
+
+Everything is counted in whole minutes. Rounded hours are only for showing.
+"""
 
 import math
 from datetime import time
@@ -13,29 +16,27 @@ def _minutes(value: time) -> int:
     return value.hour * 60 + value.minute
 
 
-def longest_free_slot(profile: Profile, day_index: int, travel_minutes: int = 0) -> float:
-    """Longest stretch on that day, in hours, after travelling to and from the office.
+def _longest_free(profile: Profile, day_index: int, travel: int = 0) -> int:
+    """Longest stretch on that day, in minutes, after travelling to and from the office.
 
-    Travel on the side of a busy block eats into the slot. At the edges of the day it does not,
-    because that trip happens before work_start or after work_end.
+    The trip begins when a class ends, and has to be over when the next one begins. Between
+    work_start and work_end it takes some of the free time. What falls outside costs nothing, so
+    a class that ends just before work_start only costs the rest of the trip.
     """
-    day_start, day_end = _minutes(profile.work_start), _minutes(profile.work_end)
+    opens, closes = _minutes(profile.work_start), _minutes(profile.work_end)
     blocks = sorted(
         (_minutes(b.start), _minutes(b.end))
         for b in profile.weekly_busy.get(WEEKDAYS[day_index], [])
     )
-    best = 0
-    cursor = day_start
-    for start, end in [*blocks, (day_end, day_end)]:
-        slot_end = min(start, day_end)
-        length = slot_end - cursor
-        if cursor > day_start:
-            length -= travel_minutes
-        if slot_end < day_end:
-            length -= travel_minutes
-        best = max(best, length)
-        cursor = max(cursor, end)
-    return best / 60
+    best, free_from = 0, opens
+    for start, end in blocks:
+        best = max(best, min(start - travel, closes) - free_from)
+        free_from = max(free_from, end + travel)
+    return max(best, closes - free_from)
+
+
+def longest_free_slot(profile: Profile, day_index: int, travel_minutes: int = 0) -> float:
+    return _longest_free(profile, day_index, travel_minutes) / 60
 
 
 def counted_hours(slot: float) -> float:
@@ -43,17 +44,27 @@ def counted_hours(slot: float) -> float:
     return min(slot, LONGEST_SHIFT_HOURS) if slot >= SHORTEST_SHIFT_HOURS else 0
 
 
+def _counted(minutes: int) -> int:
+    return round(counted_hours(minutes / 60) * 60)
+
+
 def available_weekly_hours(
     profile: Profile, travel_minutes: int = 0, office_days: int = len(WEEKDAYS)
 ) -> float:
-    """Hours free for work, ignoring gaps too short to be worth a shift.
+    return available_weekly_minutes(profile, travel_minutes, office_days) / 60
+
+
+def available_weekly_minutes(
+    profile: Profile, travel_minutes: int = 0, office_days: int = len(WEEKDAYS)
+) -> int:
+    """Time free for work, ignoring gaps too short to be worth a shift.
 
     With fewer office days, the student goes there when the trip costs the least. Only a day that
     leaves time for a shift after the trip can be one of them.
     """
     days = range(len(WEEKDAYS))
-    at_home = [counted_hours(longest_free_slot(profile, day)) for day in days]
-    after_trip = [counted_hours(longest_free_slot(profile, day, travel_minutes)) for day in days]
+    at_home = [_counted(_longest_free(profile, day)) for day in days]
+    after_trip = [_counted(_longest_free(profile, day, travel_minutes)) for day in days]
     lost = sorted(all_ - left for all_, left in zip(at_home, after_trip, strict=True) if left)
     if len(lost) < office_days:
         return sum(after_trip)  # every shift has to be in the office

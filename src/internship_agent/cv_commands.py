@@ -148,6 +148,11 @@ class CvCommands:
     def use(self, version: CvVersion) -> None:
         if not self._files.path_of(version).is_file():
             raise CvProblem(f"{self._files.path_of(version)} yok / not found")
+        if not self._files.is_usable(version):
+            raise CvProblem(
+                f"{self._files.path_of(version)}: hasarlı / damaged. "
+                "Yenisi için / For a new one: internship-agent cv build"
+            )
         self._store.set_meta(CV_IN_USE, str(version.id))
         print(f"✅ Artık bu eklenecek / From now on this one is sent: {version.file}")
 

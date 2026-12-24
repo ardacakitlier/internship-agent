@@ -5,6 +5,7 @@ that is what the programs of employers (ATS) read best. No tables, pictures or t
 """
 
 import logging
+import re
 from collections.abc import Sequence
 from datetime import datetime
 from pathlib import Path
@@ -21,6 +22,9 @@ _MARGIN, _LINE = 18, 5.0  # millimetres
 _TEXT, _SMALL = 10.5, 9.0  # points
 _INK, _QUIET, _ACCENT = (28, 28, 32), (92, 92, 102), (30, 64, 120)
 _BULLET = 4.0
+# The only parts of a PDF that differ when the same document is drawn again. The id is a hash of
+# the rest, with the date.
+_MADE_AT = re.compile(rb"/CreationDate \([^)]*\)|/ID \[[^\]]*\]")
 
 # The library reports every letter that the font does not have. They are counted here instead.
 logging.getLogger("fpdf").setLevel(logging.ERROR)
@@ -201,6 +205,11 @@ def count_pages(document: CvDocument) -> int:
 
 def write_cv(document: CvDocument, made_at: datetime) -> Pdf:
     return _draw_cv(document).finish(document.model_dump_json(), made_at)
+
+
+def is_same_pdf(one: bytes, other: bytes) -> bool:
+    """The same file, apart from the time at which each was made."""
+    return _MADE_AT.sub(b"", one) == _MADE_AT.sub(b"", other)
 
 
 def write_letter(

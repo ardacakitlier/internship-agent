@@ -128,8 +128,14 @@ docker compose run --rm agent restore internos-2026-12-24-180000.zip
 ```
 
 **What is in it.** Everything in `private/`: your profile, the database, every version of your CV and the
-emails of test mode. You can make a backup while `start` runs. It is not encrypted, so keep it like the
-CV that is in it.
+emails of test mode. You can make a backup while `start` runs.
+
+**Do not share it.** It is not encrypted, and holds personal data: your CV, letters and calendar. Keep
+it on this computer or on your own disk, and do not upload it.
+
+**It is complete, or it is an error.** The database names every version of your CV. If the file of one is
+missing or empty, neither `backup` nor `restore` goes on: they name it and change nothing. If the file
+is lost for good, add `--allow-missing` to go on without it.
 
 **What is not in it.** Your keys in `.env`, because whoever finds the file could use them. The
 timetable, which is downloaded again. And a CV that `cv_path` in your profile names outside
@@ -142,8 +148,9 @@ brought up to date. If restoring is interrupted, there is no profile yet, and th
 start: rename the folder and restore again.
 
 **Afterwards, the program knows nothing that happened later than the backup.** Before you apply again,
-look in Sent. Open letters have to be approved again, and new listings get numbers that were never
-used, so that an old button on Telegram cannot decide about another one. If the keys are gone too, run
+look in Sent. Open letters have to be approved again. New listings, interviews and versions of the CV
+get long numbers from a place that each restore leaves to chance, so that an old button on Telegram
+cannot decide about a new listing, however often you restore. If the keys are gone too, run
 `internship-agent setup`. It keeps the profile unless you want to fill it in again.
 
 ## Updating

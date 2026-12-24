@@ -6,7 +6,7 @@ from typing import Literal, NamedTuple, Protocol
 from .agenda import Interview
 from .models import Assessment, Decision, Job
 from .profile import WEEKDAYS, Profile
-from .schedule import available_weekly_hours
+from .schedule import available_weekly_minutes
 from .store import StoredJob
 from .texts import Texts
 from .transit import CITY_CENTRE, Point
@@ -26,9 +26,9 @@ FindOffice = Callable[[str], Point | None]
 
 class WeekFit(NamedTuple):
     fits: Literal["yes", "maybe", "no"]
-    free: int  # hours left after classes and this trip
-    most: int  # hours left when the office is as near as it can be
-    total: int  # hours left after classes, before any trip
+    free: float  # hours left after classes and this trip
+    most: float  # hours left when the office is as near as it can be
+    total: float  # hours left after classes, before any trip
 
 
 class Trip(NamedTuple):
@@ -54,15 +54,16 @@ class Trip(NamedTuple):
 
 def week_fit(profile: Profile, needed: int, trip: Trip) -> WeekFit:
     days = trip.office_days or len(WEEKDAYS)
-    free = round(available_weekly_hours(profile, trip.beside_classes, days))
+    free = available_weekly_minutes(profile, trip.beside_classes, days)
     # The trip to the centre is a guess, so without an address only the hours that are left
     # with no travel at all can rule a job out.
-    total = round(available_weekly_hours(profile))
+    total = available_weekly_minutes(profile)
     most = free if trip.is_exact else total
+    # To the minute: 23 h 45 min are not 24 h, whatever they are rounded to.
     fits: Literal["yes", "maybe", "no"] = (
-        "no" if needed > most else "maybe" if needed > free else "yes"
+        "no" if needed * 60 > most else "maybe" if needed * 60 > free else "yes"
     )
-    return WeekFit(fits, free, most, total)
+    return WeekFit(fits, free / 60, most / 60, total / 60)
 
 
 def _office(job: Job, assessment: Assessment, find_office: FindOffice) -> Point | None:
@@ -137,16 +138,17 @@ def decide(
         cons.append(text("hours_unknown"))
     else:
         needed = assessment.weekly_hours
-        fits, free, most, total = week_fit(profile, needed, trip)
+        week = week_fit(profile, needed, trip)
+        free, most, total = (text.hours(hours) for hours in week[1:])
         # The trip is named when it costs hours. Otherwise the number would seem to contradict
         # the free hours of the profile.
-        if fits == "no":
-            key = "too_many_hours_with_trip" if most < total else "too_many_hours"
+        if week.fits == "no":
+            key = "too_many_hours_with_trip" if week.most < week.total else "too_many_hours"
             blockers.append(text(key, needed=needed, free=most, total=total))
-        elif fits == "maybe":
+        elif week.fits == "maybe":
             cons.append(text("hours_depend_on_office", needed=needed, free=free, most=most))
         else:
-            key = "fits_week_with_trip" if free < total else "fits_week"
+            key = "fits_week_with_trip" if week.free < week.total else "fits_week"
             pros.append(text(key, needed=needed, free=free, total=total))
 
     score = max(0, min(100, assessment.skill_match) - trip.points)

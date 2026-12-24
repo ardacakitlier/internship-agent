@@ -20,7 +20,7 @@ from pydantic import ValidationError
 
 from .agenda import regular_blocks
 from .app import App, http_client, serve
-from .backup import BackupError, restore_backup, write_backup
+from .backup import Backup, BackupError, restore_backup, write_backup
 from .budget import AiBudget, open_ledger
 from .cv_commands import CvCommands, CvProblem, read_details
 from .demo import ConsoleChat, print_not_offered, run_demo
@@ -92,6 +92,8 @@ def check(settings: Settings) -> None:
     def find_cv() -> None:
         if not cv.is_file():
             raise SetupProblem(f"{cv} yok / not found")
+        if not cv.stat().st_size:
+            raise SetupProblem(f"{cv} boş / is empty")
 
     def find_model(name: str) -> None:
         """Asks only whether the model exists, which is free."""
@@ -283,10 +285,17 @@ def cv(settings: Settings, action: str, number: int | None, open_it: bool) -> No
         CvCommands(settings, profile, store).run(action, number, open_it)
 
 
-def backup(settings: Settings, target: Path | None) -> None:
-    made = write_backup(settings, target, datetime.now(UTC))
-    print(f"✅ {made.path}: {made.files} dosya / files")
+def backup(settings: Settings, target: Path | None, allow_missing: bool = False) -> None:
+    made = write_backup(settings, target, datetime.now(UTC), allow_missing)
+    print(f"{'⚠️' if made.missing else '✅'} {made.path}: {made.files} dosya / files")
+    _print_missing(made)
     print("Anahtarların (.env) içinde değil. / Your keys (.env) are not in it.")
+    print(
+        "⚠️ Bu dosya şifreli değil ve kişisel verilerini içeriyor: CV'n, mektupların, takvimin. "
+        "Kimseyle paylaşma, internete yükleme. Bu bilgisayarda ya da kendi diskinde sakla.\n"
+        "This file is not encrypted and holds personal data: your CV, letters and calendar. "
+        "Do not share it or upload it. Keep it on this computer or on your own disk."
+    )
     if target is None:
         print("Başka bir diske de kopyala. / Copy it to another disk as well.")
     with suppress(SetupProblem):  # A mistake in the profile is no reason to have no backup.
@@ -295,11 +304,19 @@ def backup(settings: Settings, target: Path | None) -> None:
             print(f"⚠️ İçinde değil / Not in it: {cv}")
 
 
-def restore(settings: Settings, path: Path) -> None:
-    made = restore_backup(settings, path, datetime.now(UTC))
+def _print_missing(made: Backup) -> None:
+    if made.missing:
+        names = ", ".join(made.missing)
+        print(f"Dosyası eksik CV'ler / Versions of the CV with a missing file: {names}")
+
+
+def restore(settings: Settings, path: Path, allow_missing: bool = False) -> None:
+    made = restore_backup(settings, path, allow_missing)
     print(
-        f"✅ {settings.private}: {made.files} dosya / files, {made.made_at.astimezone():%Y-%m-%d}"
+        f"{'⚠️' if made.missing else '✅'} {settings.private}: {made.files} dosya / files, "
+        f"{made.made_at.astimezone():%Y-%m-%d}"
     )
+    _print_missing(made)
     print(
         "O günden sonra yaptıkların burada yok. Yeniden başvurmadan önce Gmail'de Gönderilenler'e "
         "bak.\nWhat happened after that day is not here. Look into Sent before you apply again."
@@ -357,6 +374,10 @@ def main() -> None:
     copy.add_argument("to", nargs="?", type=Path, help="a folder or a new .zip file")
     back = commands.add_parser("restore", help="bring a backup back, into an empty private folder")
     back.add_argument("file", type=Path)
+    for one in (copy, back):
+        one.add_argument(
+            "--allow-missing", action="store_true", help="also when the file of a CV is lost"
+        )
     diary = commands.add_parser("calendar", help="bring in a timetable, or take interviews out")
     diary.add_argument("action", choices=("import", "export", "list", "remove"))
     diary.add_argument("name", nargs="?", help="an .ics file; for `remove` the name in the list")
@@ -379,9 +400,9 @@ def main() -> None:
         if args.command == "dashboard":
             dashboard(args.demo, args.port, not args.no_browser, args.container)
         elif args.command == "backup":
-            backup(load_settings(), args.to)
+            backup(load_settings(), args.to, args.allow_missing)
         elif args.command == "restore":
-            restore(load_settings(), args.file)
+            restore(load_settings(), args.file, args.allow_missing)
         elif args.command == "calendar":
             calendar(load_settings(), args.action, args.name)
         elif args.command == "cv":

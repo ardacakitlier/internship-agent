@@ -568,3 +568,35 @@ def test_it_says_when_to_leave_for_the_office(world, clock, make_assessment) -> 
     assert "Leave at 14:55" in world.chat.last
     world.reply("13.01 15:30 Google Meet")
     assert "Leave at" not in world.chat.last
+
+
+@pytest.mark.parametrize(
+    "text",
+    ["tomorrow 2:30 PM Meet", "tomorrow 15:00-17 Meet", "tomorrow 14:30 UTC",
+     "yarın 12:00-13:5 Zoom"],
+)  # fmt: skip
+def test_an_unclear_time_is_not_saved_and_reminds_of_nothing(world, text: str) -> None:
+    job_id = world.applied()
+    world.press(f"interview:{job_id}")
+    world.reply(text)
+    assert world.store.interviews() == []
+    assert "24-hour clock" in world.chat.last and "Warsaw" in world.chat.last
+    assert "<code>14.01 15:30-16:30 Google Meet</code>" in world.chat.last
+    count = len(world.chat.messages)
+    for hours in range(48):
+        world.bot.planner.remind(NOW + timedelta(hours=hours))
+    assert len(world.chat.messages) == count
+    world.reply("tomorrow 14:30-15:30 Meet")
+    assert "Tuesday, 12 January 2027, 14:30–15:30" in world.chat.last
+
+
+def test_an_unclear_time_does_not_move_an_interview(world) -> None:
+    job_id = world.applied()
+    world.press(f"interview:{job_id}")
+    world.reply("14.01 10:00 Prosta 20")
+    before = world.store.interviews()
+    world.reply("15.01 2:30 PM Prosta 20")
+    assert world.store.interviews() == before
+    world.reply("15.01 14:30 Prosta 20")
+    (moved,) = world.store.interviews()
+    assert (moved.id, moved.start) == (before[0].id, datetime(2027, 1, 15, 13, 30, tzinfo=UTC))

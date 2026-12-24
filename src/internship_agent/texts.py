@@ -38,7 +38,14 @@ _TEXTS: dict[str, tuple[str, str]] = {
     "skipped": ("Geçildi.", "Skipped."),
     "cancelled": ("Vazgeçildi, mail gönderilmedi.", "Cancelled, nothing was sent."),
     "writing": ("Mektubu yazıyorum…", "Writing the letter…"),
-    "preview": ("Bu mail gidecek", "This email will be sent"),
+    "preview_real": (
+        "📨 Gerçek mail: Gönder'e basınca bu adrese gider",
+        "📨 Real email: Send delivers it to this address",
+    ),
+    "preview_test": (
+        "🧪 Deneme modu: Gönder'e basınca mail gitmez, dosyaya kaydedilir",
+        "🧪 Test mode: Send only saves this email to a file",
+    ),
     "to": ("Kime", "To"),
     "subject": ("Konu", "Subject"),
     "attachment": ("Ek", "Attached"),
@@ -89,10 +96,10 @@ _TEXTS: dict[str, tuple[str, str]] = {
         "⚠️ Could not prepare the preview: {error}\nFix it and press Apply again.",
     ),
     "content_changed": (
-        "⚠️ Bu önizlemeden sonra CV'n ya da bilgilerin değişmiş. Hiçbir şey göndermedim. "
-        "Yenisi aşağıda, uygunsa oradan gönder.",
-        "⚠️ Your CV or details have changed since this preview. Nothing was sent. "
-        "Check the new one below and send it from there.",
+        "⚠️ Bu önizlemeden sonra CV'n, bilgilerin ya da gönderme modu (deneme ya da gerçek) "
+        "değişmiş. Hiçbir şey göndermedim. Yenisi aşağıda, uygunsa oradan gönder.",
+        "⚠️ Your CV, your details or the way of sending (test or real) have changed since this "
+        "preview. Nothing was sent. Check the new one below and send it from there.",
     ),
     "already_handled": ("Bu zaten işlendi.", "This was already handled."),
     "send_unclear": (
@@ -221,10 +228,12 @@ _TEXTS: dict[str, tuple[str, str]] = {
         "<code>tomorrow 10:00 Prosta 20, Warsaw</code>",
     ),
     "time_unclear": (
-        "Bu zamanı anlayamadım. Bu mesajı yanıtla: önce gün, sonra saat. Örneğin:\n"
-        "<code>14.01 15:30</code>",
-        "I could not read this time. Reply to this message with the day, then the time. "
-        "For example:\n<code>14.01 15:30</code>",
+        "Bu zamanı tam anlayamadım, hiçbir şey kaydetmedim. Bu mesajı yanıtla: önce gün, sonra "
+        "24 saatlik biçimde Varşova saati, en sonda yer. Örneğin:\n"
+        "<code>14.01 15:30-16:30 Google Meet</code>",
+        "I could not read this time, so nothing was saved. Reply to this message with the day, "
+        "the time in Warsaw on the 24-hour clock, then the place. For example:\n"
+        "<code>14.01 15:30-16:30 Google Meet</code>",
     ),
     "time_past": (
         "Bu zaman geçmişte kalmış. Doğrusunu bu mesaja yanıt olarak yaz.",
@@ -460,6 +469,11 @@ class Texts:
 
     def __call__(self, key: str, **values: object) -> str:
         return _TEXTS[key][self._index].format(**values)
+
+    def hours(self, hours: float) -> str:
+        """'23.75', and '24' without a fraction. A minute is never rounded away."""
+        number = f"{round(hours, 2):g}"
+        return number.replace(".", ",") if self._index == 0 else number
 
     def day(self, day: date, with_year: bool = False) -> str:
         """'Thursday, 14 January', also on a computer that speaks another language."""

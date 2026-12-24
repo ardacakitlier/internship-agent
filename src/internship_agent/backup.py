@@ -1,7 +1,8 @@
 """One file with everything in `private/` that cannot be made again, and the way back.
 
 The keys in `.env` are left out, because whoever finds a lost backup could use them. Restoring only
-fills an empty place, so it can never replace newer data.
+fills an empty place, so it can never replace newer data. The database names versions of the CV, and
+both ways only succeed when the file of each one is there.
 """
 
 import json
@@ -9,6 +10,7 @@ import sqlite3
 import tempfile
 import zipfile
 import zlib
+from collections.abc import Sequence
 from contextlib import closing
 from dataclasses import dataclass
 from datetime import UTC, datetime
@@ -26,10 +28,18 @@ _BACKUPS = "backups"
 # The timetable is downloaded again, and a backup does not hold the ones before it.
 _LEFT_OUT = {"transit", _BACKUPS}
 _UNREADABLE = (zipfile.BadZipFile, zlib.error, RuntimeError, EOFError, OSError)
+_TRIES = 3
 
 
 class BackupError(Exception):
     """Nothing was written or changed. The message is safe to show."""
+
+
+class _Incomplete(Exception):
+    """These files are named, but they are gone or empty."""
+
+    def __init__(self, files: Sequence[str]) -> None:
+        super().__init__(", ".join(files))
 
 
 @dataclass(frozen=True)
@@ -37,25 +47,38 @@ class Backup:
     path: Path
     made_at: datetime
     files: int
+    missing: tuple[str, ...] = ()  # versions of the CV without their file, when that is allowed
 
 
-def write_backup(settings: Settings, target: Path | None, now: datetime) -> Backup:
+def write_backup(
+    settings: Settings, target: Path | None, now: datetime, allow_missing: bool = False
+) -> Backup:
     """`target` is a folder or a new .zip file. Without one: `private/backups`."""
+    path = _new_file(target or settings.private / _BACKUPS, now)
+    # A version of the CV can be deleted after the database was copied, and before its file is. Then
+    # a new copy of the database no longer names it. What is still missing at the end is lost.
+    for tries_left in reversed(range(_TRIES)):
+        try:
+            return _save(settings, path, now, allow_missing and not tries_left)
+        except _Incomplete as error:
+            problem = error
+    raise BackupError(_missing_text(problem))
+
+
+def _save(settings: Settings, path: Path, now: datetime, allow_missing: bool) -> Backup:
     private, database = settings.private, settings.database
-    # The database first, because it names files. What is added in between is then one file too
-    # many, and none is missing.
+    # The database first, because it names files. What is added in between is then one too many.
     copy = _copy_database(database) if database.exists() else None
     files = [
-        path for path in sorted(private.rglob("*")) if path.is_file() and _is_kept(path, settings)
+        file for file in sorted(private.rglob("*")) if file.is_file() and _is_kept(file, settings)
     ]
     count = len(files) + (copy is not None)
     if not count:
         raise BackupError(f"{private}: yedeklenecek bir şey yok / there is nothing to back up")
-    path = _new_file(target or private / _BACKUPS, now)
     path.parent.mkdir(parents=True, exist_ok=True)
     # In a folder of its own until it is complete, so that half a backup never looks like one.
     with tempfile.TemporaryDirectory(dir=path.parent, prefix="private.saving-") as folder:
-        partial = Path(folder) / path.name
+        partial, named = Path(folder) / path.name, Path(folder) / database.name
         partial.touch(mode=0o600)
         with zipfile.ZipFile(
             partial, "w", zipfile.ZIP_DEFLATED, strict_timestamps=False
@@ -65,12 +88,23 @@ def write_backup(settings: Settings, target: Path | None, now: datetime) -> Back
             if copy is not None:
                 archive.writestr(f"{_FOLDER}/{database.name}", copy)
             for file in files:
-                archive.write(file, f"{_FOLDER}/{file.relative_to(private).as_posix()}")
+                try:
+                    archive.write(file, f"{_FOLDER}/{file.relative_to(private).as_posix()}")
+                except FileNotFoundError as error:
+                    raise _Incomplete([file.name]) from error
+            saved = {entry.filename for entry in archive.infolist() if entry.file_size}
+        missing: list[str] = []
+        if copy is not None:
+            named.write_bytes(copy)
+            cvs = f"{_FOLDER}/{settings.cvs.relative_to(private).as_posix()}"
+            missing = [name for name in _cv_files(named) if f"{cvs}/{name}" not in saved]
+        if missing and not allow_missing:
+            raise _Incomplete(missing)
         partial.rename(path)
-    return Backup(path, now, count)
+    return Backup(path, now, count, tuple(missing))
 
 
-def restore_backup(settings: Settings, path: Path, now: datetime) -> Backup:
+def restore_backup(settings: Settings, path: Path, allow_missing: bool = False) -> Backup:
     """Checks the whole file first. A backup from an older version is brought up to date."""
     private = settings.private
     if not path.is_file():
@@ -98,17 +132,43 @@ def restore_backup(settings: Settings, path: Path, now: datetime) -> Backup:
                     place.write_bytes(archive.read(file))  # fails when the content is damaged
         except _UNREADABLE as error:
             raise _not_usable(path, error) from error
+        missing: list[str] = []
         if (database := folder / settings.database.name).exists():
             try:
-                _prepare_database(database, now)
+                _prepare_database(database)
+                names = _cv_files(database)
             except sqlite3.Error as error:
                 raise _not_usable(path, error) from error
+            cvs = folder / settings.cvs.relative_to(private)
+            missing = [name for name in names if not _has_content(cvs / name)]
+        if missing and not allow_missing:
+            raise BackupError(f"{path}\n{_missing_text(_Incomplete(missing))}")
         private.mkdir(exist_ok=True)
         owner_only(private)
         # The profile last. The agent does not start without it, so half a restore is never used.
         for entry in sorted(folder.iterdir(), key=lambda entry: entry.name == "profile.yaml"):
             entry.rename(private / entry.name)
-    return Backup(path, made_at, len(files))
+    return Backup(path, made_at, len(files), tuple(missing))
+
+
+def _missing_text(problem: _Incomplete) -> str:
+    return (
+        f"{problem}: kaydı var ama dosyası yok ya da boş. Hiçbir şey yazılmadı. "
+        "Bunlar olmadan devam etmek için komuta --allow-missing ekle.\n"
+        f"{problem}: in the records, but the file is missing or empty. Nothing was written. "
+        "Add --allow-missing to the command to go on without."
+    )
+
+
+def _has_content(path: Path) -> bool:
+    return path.is_file() and path.stat().st_size > 0
+
+
+def _cv_files(database: Path) -> list[str]:
+    with closing(sqlite3.connect(database)) as copy:
+        if not copy.execute("SELECT 1 FROM sqlite_master WHERE name = 'cvs'").fetchone():
+            return []  # from before version 7
+        return [name for (name,) in copy.execute("SELECT file FROM cvs ORDER BY id")]
 
 
 def _is_kept(path: Path, settings: Settings) -> bool:
@@ -183,10 +243,10 @@ def _not_usable(path: Path, reason: Exception) -> BackupError:
     return BackupError(f"{path}: bu yedek kullanılamıyor / this backup cannot be used ({reason})")
 
 
-def _prepare_database(path: Path, now: datetime) -> None:
+def _prepare_database(path: Path) -> None:
     with closing(sqlite3.connect(path)) as database:
         _check(database)
         if database.execute("PRAGMA user_version").fetchone()[0] > SCHEMA_VERSION:
             raise sqlite3.DatabaseError("made by a newer version")
     with closing(Store(path)) as store:
-        store.continue_from_backup(now)
+        store.continue_from_backup()
