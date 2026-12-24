@@ -87,6 +87,10 @@ Recharts. The [architecture](docs/architecture.md) has the details and the reaso
 - **The model reads, Python decides.** Claude turns a listing into facts, and ordinary, tested code
   compares them with your profile ([`scoring.py`](src/internship_agent/scoring.py)). Without a key,
   rules do the reading for free.
+- **A good match is not the same as being allowed to apply.** Missing skills lower the score, and the
+  page shows every point of it, but they never stop you: an internship can teach them. Hours, graduation,
+  year of studies and languages are read from English and Polish listings and compared one by one, next to
+  the sentence that says so ([`eligibility.py`](src/internship_agent/eligibility.py)).
 - **No email is sent twice by itself.** One `UPDATE` claims it with every condition in it. If the answer
   of the mail server is lost, the program does not guess and does not send again: it asks you to look
   ([`claim_draft` in `store.py`](src/internship_agent/store.py)).

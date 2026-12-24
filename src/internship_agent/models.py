@@ -8,6 +8,9 @@ from pydantic import BaseModel, Field
 Cefr = Literal["A1", "A2", "B1", "B2", "C1", "C2"]
 CEFR_ORDER: tuple[Cefr, ...] = ("A1", "A2", "B1", "B2", "C1", "C2")
 Workplace = Literal["remote", "hybrid", "office"]
+# 'beginner': seen in a course, and needs help to write something. 'intermediate': writes a small
+# program alone. 'advanced': has made projects with it alone.
+SkillLevel = Literal["beginner", "intermediate", "advanced"]
 
 
 class Job(BaseModel):
@@ -72,11 +75,18 @@ Stage = Literal["interview", "job_offer", "rejection"]
 EventDetail = MailProblem | ReplyKind | Literal["in_sent"]
 
 
+# Whether the student may apply, whatever the score is. 'conditional': something has to be asked or
+# agreed on first. 'unknown': the listing does not say enough.
+Eligibility = Literal["eligible", "conditional", "not_eligible", "unknown"]
+
+
 class Decision(BaseModel):
     keep: bool
-    score: int
+    score: int  # how well the student's skills fit, less the points of a long trip
     # Something stated in the listing rules it out, not just a low score.
     has_conflict: bool = False
+    # The AI has read it, but only the fixed rules object. They drop nothing for good.
+    is_doubtful: bool = False
     # Made from keywords. Good enough to offer a listing, not to drop one for good.
     by_rules: bool = False
     commute_minutes: int | None = None
@@ -89,5 +99,6 @@ class Decision(BaseModel):
     office_days: int | None = None
     pros: list[str] = []
     cons: list[str] = []
+    eligibility: Eligibility | None = None
     # Which state of the profile this was judged with. Decisions of older versions do not say.
     profile_key: str | None = None

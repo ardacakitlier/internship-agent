@@ -8,9 +8,16 @@ from pathlib import Path
 from typing import Literal
 
 import yaml
-from pydantic import BaseModel, ConfigDict, Field, ValidationError, field_validator
+from pydantic import (
+    BaseModel,
+    ConfigDict,
+    Field,
+    ValidationError,
+    ValidationInfo,
+    field_validator,
+)
 
-from .models import CEFR_ORDER, Cefr
+from .models import CEFR_ORDER, Cefr, SkillLevel
 
 Weekday = Literal["mon", "tue", "wed", "thu", "fri"]
 WEEKDAYS: tuple[Weekday, ...] = ("mon", "tue", "wed", "thu", "fri")
@@ -84,6 +91,7 @@ class Profile(StrictModel):
     education: Education
     about: str = ""
     skills: list[str]
+    skill_levels: dict[str, SkillLevel] = {}  # those of the skills that the student rated
     interests: list[str] = []
     projects: list[Project] = []
     languages: dict[str, Cefr]
@@ -110,6 +118,17 @@ class Profile(StrictModel):
             for day, blocks in value.items()
         }
 
+    @field_validator("skill_levels")
+    @classmethod
+    def _as_in_skills(
+        cls, levels: dict[str, SkillLevel], info: ValidationInfo
+    ) -> dict[str, SkillLevel]:
+        """Under the same spelling as in `skills`. A level of anything else is a typing mistake."""
+        written = {skill.strip().casefold(): skill for skill in info.data.get("skills", [])}
+        if any(name.strip().casefold() not in written for name in levels):
+            raise ValueError("every name here has to stand in 'skills' too")
+        return {written[name.strip().casefold()]: level for name, level in levels.items()}
+
     def language_level(self, code: str) -> int:
         """Position on the CEFR scale from 1 (A1) to 6 (C2), or 0 when not spoken."""
         level = self.languages.get(code.lower())
@@ -130,6 +149,8 @@ class Profile(StrictModel):
         )  # fmt: skip
         if self.campus:  # Without one, the key stays as it was before there could be one.
             parts["campus"] = self.campus.model_dump()
+        if self.skill_levels:  # The same.
+            parts["skill_levels"] = self.skill_levels
         return hashlib.sha256(json.dumps(parts, sort_keys=True).encode()).hexdigest()[:16]
 
     def for_assistant(self) -> str:
@@ -137,6 +158,8 @@ class Profile(StrictModel):
         shared = self.model_dump(
             include={"education", "about", "skills", "interests", "projects", "languages"}
         )
+        if self.skill_levels:  # Without any, answers that are stored already stay valid.
+            shared["skill_levels"] = self.skill_levels
         shared["first_name"] = self.name.split()[0]
         return yaml.safe_dump(shared, allow_unicode=True, sort_keys=True)
 

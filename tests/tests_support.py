@@ -11,6 +11,7 @@ import httpx2
 NOW = datetime(2026, 12, 23, 11, 0, tzinfo=UTC)
 ASSESSMENT_FIELDS = {
     "weekly_hours", "required_languages", "runs_during_term", "office_address", "skill_match",
+    "reasons_for", "reasons_against",
 }  # fmt: skip
 
 # Turns a new database into one from before version 7, before version 6, or before version 5.
@@ -53,7 +54,8 @@ def lost(before: dict[str, list[dict]], after: dict[str, list[dict]]) -> list[tu
 ANSWERS = [
     "tr", "Ada Örnek", "ada@example.com", "", "https://github.com/example", "",
     "Example University", "Computer Engineering", "üç", "3", "", "I like tools.",
-    "Python, JavaScript", "backend", "Tile Quest", "A puzzle game", "", "",
+    "Python, JavaScript, Git", "2", "çok iyi", "1", "", "backend", "Tile Quest", "A puzzle game",
+    "", "",
     "B2", "Z9", "A2", "C2", "evim", "52.2297, 21.0122", "okul", "52.2560, 20.9890", "", "e",
     "08:00-14:00 ders", "sabah", "10:00-12:00 ders, 18:00-19:30 spor", "", "", "",
 ]  # fmt: skip

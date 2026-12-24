@@ -40,15 +40,16 @@ internship-agent demo
 ```
 Backend Internship (Python)
 Made-up Maps
-Match: 80/100
+Technical match: 84/100
+✅ You can apply
 Commute: 18 min
 🔎 Judged by keywords, not read by the AI
 ➕ Python, SQL, backend, data
-➕ Needs 12 h a week. The commute leaves 14 of your 22 free hours
+➕ Needs 12 h a week. The commute leaves 13.7 of your 22 free hours
 [ ✅ Apply ]   [ ⏭ Skip ]
 
 --- Kararsız, saklandı / Undecided, kept for later ---
-Staż w dziale IT (Zmyślona Firma): Needs PL B2, you have A2; Needs 30 h a week, your classes leave 22 h
+Staż w dziale IT (Zmyślona Firma): Needs 30 h a week, your classes leave 22 h; Needs Polish B2, you have A2
 ```
 
 ## With Docker

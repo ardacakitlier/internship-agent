@@ -184,22 +184,23 @@ def test_a_listing_in_detail(add, agent: Store, make_job, ask) -> None:
     agent.add_job(make_job(title="Data Intern", source="adzuna", url="https://example.com/copy"))
     detail = ask(f"jobs/{job}")
     assert detail["description"] == "<script>alert(1)</script> Python", "text, untouched"
-    assert detail["match"] == {"score": 72, "level": "good", "assessed_by": "rules"}
+    assert detail["match"] == {
+        "score": 72, "level": "good", "eligibility": None, "assessed_by": "rules",
+    }  # fmt: skip
     assert detail["commute"] == {
         "minutes": 25, "is_exact": True, "campus_minutes": None, "points": None,
         "weekly_hours": 2.5, "is_at_least": True,
     }  # fmt: skip
-    assert detail["languages"] == [
-        {"code": "pl", "level": "C1", "yours": "A2", "is_met": False},
-        {"code": "en", "level": "B2", "yours": "B2", "is_met": True},
+    # 08:00-14:00 is taken on Monday, so the trip leaves less than one shift there.
+    assert [(one["kind"], one["state"], one["text"]["en"]) for one in detail["requirements"]] == [
+        ("time", "met", "Needs 20 h a week. The commute leaves 32 of your 36 free hours"),
+        ("language", "unmet", "Needs Polish C1, you have A2"),
+        ("language", "met", "Needs English B2, you have B2"),
+        ("commute", "met", "Commute is 25 min, limit 45"),
     ]
+    assert detail["requirements"][1]["text"]["tr"] == "Lehçe C1 istiyor, sende A2"
     assert (detail["weekly_hours"], detail["season"]) == (20, "term")
     assert detail["sources"] == ["adzuna", "greenhouse"]
-    # 08:00-14:00 is taken on Monday, so the trip leaves less than one shift there.
-    assert detail["fit"] == {
-        "free_weekly_hours": 32, "weekly_hours_before_commute": 36.0, "hours": "yes",
-        "max_commute_minutes": 45, "commute": "yes",
-    }  # fmt: skip
     assert ask("profile")["availability"]["weekly_hours"] == 36, "the same number on both pages"
     assert [event["kind"] for event in detail["history"]] == ["found"]
     assert detail["application_detail"] is None
@@ -209,8 +210,10 @@ def test_unknown_facts_stay_unknown(add, ask) -> None:
     add(None)
     add(75, commute_minutes=30, commute_is_exact=False)
     unread, vague = ask("jobs/1"), ask("jobs/2")
-    assert unread["match"] is None and unread["languages"] is None and unread["commute"] is None
-    assert vague["languages"] == [] and vague["weekly_hours"] is None and vague["season"] is None
+    assert unread["match"] is None and unread["requirements"] is None and unread["commute"] is None
+    assert vague["weekly_hours"] is None and vague["season"] is None
+    states = [(one["kind"], one["state"]) for one in vague["requirements"]]
+    assert states == [("time", "not_stated"), ("commute", "not_stated")]
     assert vague["commute"]["is_exact"] is False
 
 
@@ -221,24 +224,39 @@ def score_of(ask, job: int) -> dict:
 def test_the_skills_of_a_listing(add, ask) -> None:
     add(80, title="Intern", description="Python. Java or Kotlin. Django is a plus.")
     assert ask("jobs/1")["skills"] == [
-        {"options": ["Python"], "is_optional": False, "yours": "Python"},
-        {"options": ["Java", "Kotlin"], "is_optional": False, "yours": None},
-        {"options": ["Django"], "is_optional": True, "yours": None},
+        {"options": ["Python"], "is_optional": False, "yours": "Python", "level": None},
+        {"options": ["Java", "Kotlin"], "is_optional": False, "yours": None, "level": None},
+        {"options": ["Django"], "is_optional": True, "yours": None, "level": None},
     ]
 
 
-def test_a_score_explains_itself(add, ask) -> None:
+def test_a_score_explains_itself(add, home: Path, profile, ask) -> None:
     """The parts add up to the score that the agent decided with."""
+    data = profile.model_dump(mode="json") | {"skill_levels": {"Python": "beginner"}}
+    (home / "private" / "profile.yaml").write_text(yaml.safe_dump(data), encoding="utf-8")
     ai = add(76, skill_match=80, commute_points=4)
-    rules = add(64, skill_match=64, by_rules=True, description="Python and SQL")
+    text = "Python and SQL for the backend. React. Docker is a plus."
+    rules = add(58, skill_match=58, by_rules=True, description=text)
     assert score_of(ask, ai) == {"skills": 80, "commute": 4, "minimum": 60, "keywords": None}
     assert score_of(ask, rules) == {
-        "skills": 64, "commute": 0, "minimum": 60,
+        "skills": 58, "commute": 0, "minimum": 60,
         "keywords": {
-            "start": 40, "skills": ["Python", "SQL"], "per_skill": 12, "interests": [],
-            "per_interest": 8, "most": 95,
+            "start": 30,
+            "skills": [
+                {"options": ["Python"], "is_optional": False, "yours": "Python",
+                 "level": "beginner", "worth": 6, "most": 10},
+                {"options": ["SQL"], "is_optional": False, "yours": "SQL",
+                 "level": None, "worth": 8, "most": 10},
+                {"options": ["React"], "is_optional": False, "yours": None,
+                 "level": None, "worth": 0, "most": 10},
+                {"options": ["Docker"], "is_optional": True, "yours": None,
+                 "level": None, "worth": 0, "most": 4},
+            ],
+            "worth": 14, "asked": 34, "for_skills": 23, "most_for_skills": 55,
+            "interests": ["backend"], "for_interests": 5, "most_for_interests": 15,
         },
     }  # fmt: skip
+    assert ask("profile")["skill_levels"] == {"Python": "beginner"}
 
 
 def test_a_score_that_cannot_be_explained(add, home: Path, ask) -> None:
@@ -259,7 +277,33 @@ def test_a_summer_internship_fits_any_week(add, ask) -> None:
     """Regression: a full-time summer listing was shown as fitting and called 'no' by the API."""
     add(80, weekly_hours=40, runs_during_term=False)
     add(80, title="Same hours during the term", weekly_hours=40, runs_during_term=True)
-    assert [ask(f"jobs/{job}")["fit"]["hours"] for job in (1, 2)] == ["yes", "no"]
+    assert [ask(f"jobs/{job}")["requirements"][0]["state"] for job in (1, 2)] == ["met", "unmet"]
+
+
+def test_a_listing_with_an_unmet_requirement_is_no_strong_match(add, ask) -> None:
+    """Regression: a listing for 30 hours and Polish B2 stood on top of the list, as 'strong'."""
+    ruled_out = add(95, keep=False, has_conflict=True, eligibility="not_eligible")
+    older_version = add(99, keep=False, has_conflict=True)
+    asks_for_more = add(85, eligibility="conditional")
+    weak = add(30, keep=False, eligibility="unknown")
+    listed = ask("jobs", sort="score")["items"]
+    assert [job["id"] for job in listed] == [asks_for_more, weak, older_version, ruled_out]
+    looks = {job["id"]: (job["match"]["level"], job["match"]["eligibility"]) for job in listed}
+    assert looks == {
+        ruled_out: ("ruled_out", "not_eligible"), older_version: ("ruled_out", "not_eligible"),
+        asks_for_more: ("strong", "conditional"), weak: ("weak", "unknown"),
+    }  # fmt: skip
+    assert ask("jobs", min_score=90)["total"] == 2, "nothing is hidden"
+    overview = ask("overview")
+    assert overview["strong_matches"] == 1
+    assert [job["id"] for job in overview["top_matches"]] == [asks_for_more], "not by score alone"
+
+
+def test_a_requirement_shows_the_words_of_the_listing(add, ask) -> None:
+    add(80, by_rules=True, description="<b>Fluent Polish</b>. German is a plus.")
+    polish, german = ask("jobs/1")["requirements"][1:3]
+    assert (polish["quote"], polish["is_optional"]) == ("<b>Fluent Polish</b>", False)
+    assert (german["quote"], german["is_optional"]) == ("German is a plus.", True)
 
 
 def test_a_listing_that_does_not_exist(ask) -> None:
@@ -775,9 +819,8 @@ def test_free_hours_come_from_the_agents_own_rules(ask) -> None:
 
 def test_a_changed_profile_marks_what_was_judged_before(home: Path, add, profile, ask) -> None:
     current = load_profile(home / "private" / "profile.yaml")
-    pros = ["Needs 20 h a week, you have 36 h free"]
-    add(80, weekly_hours=20, pros=pros, profile_key=current.judging_key())
-    add(80, weekly_hours=20, pros=pros)
+    add(80, weekly_hours=20, reasons_for=["Python"], profile_key=current.judging_key())
+    add(80, weekly_hours=20)
     assert ask("jobs/1")["profile_changed"] is False
     assert ask("jobs/2")["profile_changed"] is None, "judged by an older version"
 
@@ -785,8 +828,8 @@ def test_a_changed_profile_marks_what_was_judged_before(home: Path, add, profile
     (home / "private" / "profile.yaml").write_text(yaml.safe_dump(changed), encoding="utf-8")
     job = ask("jobs/1")
     assert job["profile_changed"] is True
-    assert job["reasons_for"] == pros, "what was written then is not rewritten"
-    assert job["fit"]["weekly_hours_before_commute"] == 32, "but the comparison is of today"
+    assert job["reasons_for"] == ["Python"], "what was written then is not rewritten"
+    assert job["requirements"][0]["text"]["en"] == "Needs 20 h a week, you have 32 h free"
 
 
 # --- Calendar ---
@@ -1196,14 +1239,16 @@ def test_a_trip_from_a_university_that_changed(home: Path, add, ask) -> None:
 
     trip = at_office(CENTRE, 20, campus_minutes=90) | {"profile_key": study_at(campus)}
     job = add(80, **trip, weekly_hours=20)
-    view, near_classes = ask("commute"), ask(f"jobs/{job}")["fit"]["free_weekly_hours"]
+    view, from_campus = ask("commute"), ask(f"jobs/{job}")["requirements"][0]["text"]["en"]
     assert (view["outdated"], view["trips"][0]["commute"]["campus_minutes"]) == (0, 90)
     study_at(campus | {"lat": 52.3})
     assert ask("commute")["outdated"] == 1
     study_at(None)
     view = ask("commute")
     assert (view["outdated"], view["trips"][0]["commute"]["campus_minutes"]) == (1, None)
-    assert ask(f"jobs/{job}")["fit"]["free_weekly_hours"] > near_classes
+    from_home = ask(f"jobs/{job}")["requirements"][0]["text"]["en"]
+    assert "leaves 36.5 of your 38" in from_campus
+    assert "leaves 37.67 of your 38" in from_home, "the shorter trip"
 
 
 def test_the_map_shows_the_best_stop_of_every_square(home: Path, agent, profile, ask) -> None:
@@ -1463,9 +1508,9 @@ def test_the_pages_and_the_decision_use_the_same_hours(
     needed = {"weekly_hours": 33}
     job = add(80, **needed, commute_minutes=30, commute_is_exact=True)
     remote = add(80, **needed, workplace="remote")
-    fit = ask(f"jobs/{job}")["fit"]
-    assert (fit["weekly_hours_before_commute"], fit["free_weekly_hours"]) == (33.5, 24)
-    assert (fit["hours"], ask(f"jobs/{remote}")["fit"]["hours"]) == ("no", "yes")
+    near, at_home = (ask(f"jobs/{one}")["requirements"][0] for one in (job, remote))
+    assert "leaves only 24 of your 33.5 free hours" in near["text"]["en"]
+    assert (near["state"], at_home["state"]) == ("unmet", "met")
     assert ask("profile")["availability"]["weekly_hours"] == 33.5
 
     class HalfAnHour:

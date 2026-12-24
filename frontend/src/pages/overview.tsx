@@ -14,6 +14,7 @@ import { EmptyState, ErrorState, Loading } from "@/components/states";
 import { Skeleton, SkeletonRows } from "@/components/ui/skeleton";
 import { Clashes } from "@/job/interview";
 import { JobLink } from "@/job/job-link";
+import { EligibilityLabel } from "@/job/eligibility";
 import { Score } from "@/job/score";
 import { type AnyStatus, JobStatusIcon } from "@/job/status";
 import { useFormat } from "@/lib/format";
@@ -382,7 +383,15 @@ export function Component() {
                     {t("overview.topMatchesEmpty")}
                   </p>
                 ) : (
-                  <JobRows jobs={data.top_matches} end={(job) => <Score match={job.match} />} />
+                  <JobRows
+                    jobs={data.top_matches}
+                    end={(job) => (
+                      <span className="flex items-center gap-3">
+                        <EligibilityLabel eligibility={job.match?.eligibility} isIconOnly />
+                        <Score match={job.match} />
+                      </span>
+                    )}
+                  />
                 )}
               </Panel>
               <FoundPerDay data={data} />

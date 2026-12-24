@@ -92,7 +92,7 @@ function ApplicationTable({ items }: { items: ApplicationSummary[] }) {
         <tr>
           <th className={head}>{t("applications.state")}</th>
           <th className={head}>{t("applications.position")}</th>
-          <th className={head}>{t("match.label")}</th>
+          <th className={cn(head, "whitespace-normal")}>{t("match.label")}</th>
           <th className={head}>{t("applications.channel")}</th>
           <th className={cn(head, "text-right")}>{t("applications.changed")}</th>
         </tr>

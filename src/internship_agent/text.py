@@ -4,6 +4,7 @@ import html
 import re
 import unicodedata
 from collections.abc import Callable, Iterator
+from typing import NamedTuple
 
 _BLOCK_TAGS = re.compile(r"</?(p|div|li|ul|ol|br|h[1-6]|tr|td)\b[^>]*>", re.IGNORECASE)
 _TAGS = re.compile(r"<[^>]+>")
@@ -39,14 +40,17 @@ _ABOUT_THE_JOB = re.compile(
 )
 
 _OPTIONAL = re.compile(
-    r"\b(?:nice[ -]to[ -]haves?|(?:a|is|big|strong|additional) plus|bonus|preferred|advantage\w*|"
-    r"asset|optional\w*|welcome|not required|mile widzian\w*|atut\w*|nie wymaga\w*)\b"
+    r"\b(?:nice[ -]to[ -]haves?|(?:a|is|big|strong|additional) plus|bonus|prefer(?:red|abl[ey])|"
+    r"advantage\w*|asset|optional\w*|welcome|not (?:required|necessary|needed|mandatory)|"
+    r"mile widzian\w*|atut\w*|plusem|preferowan\w*|nie wymaga\w*|"
+    r"nie (?:jest|sa) (?:wymagan|konieczn)\w*)\b"
 )
 _REQUIRED = re.compile(r"\b(?:require\w*|must[ -]haves?|wymaga\w*|oczekuj\w*|oczekiwan\w*)\b")
 _CLAUSE_END = re.compile(r",\s+|\s+(?:but|ale)\s+", re.IGNORECASE)
 _LONGEST_HEADING = 40
-# 'min. 20 h' and 'np. Python' go on after the full stop.
-_SENTENCE_END = re.compile(r"[\n;]|(?<!\bmin)(?<!\be\.g)(?<!\bnp)\.\s", re.IGNORECASE)
+# 'min. 20 h', 'np. Python', 'w j. polskim' and '3. roku' go on after the full stop.
+_GOES_ON = "".join(rf"(?<!\b{word})" for word in ("min", "max", "maks", r"e\.g", "np", "j", "godz"))
+_SENTENCE_END = re.compile(rf"[\n;]|{_GOES_ON}\.\s(?!rok)", re.IGNORECASE)
 
 
 def normalize(text: str) -> str:
@@ -64,9 +68,13 @@ def html_to_text(markup: str) -> str:
     return "\n".join(line for line in lines if line)
 
 
-def sentences(
-    description: str, names_something: Callable[[str], bool]
-) -> Iterator[tuple[str, bool]]:
+class Sentence(NamedTuple):
+    words: str
+    is_optional: bool  # only about what would be nice to have
+    is_in_wishes: bool  # because the heading above says so, and not only the sentence itself
+
+
+def sentences(description: str, names_something: Callable[[str], bool]) -> Iterator[Sentence]:
     """Every sentence or line, and whether it is only about what would be nice to have.
 
     'What would be a plus' is a heading and says so about the lines below. 'Docker is a plus' names
@@ -81,7 +89,12 @@ def sentences(
                 is_optional_part = is_optional and is_short
             elif is_short and _demands(text):
                 is_optional_part = False
-            yield sentence, is_optional_part or is_optional
+            yield Sentence(sentence, is_optional_part or is_optional, is_optional_part)
+
+
+def names_a_wish(text: str) -> re.Match[str] | None:
+    """The first word that says 'this would be nice to have', in a normalized text."""
+    return _OPTIONAL.search(text)
 
 
 def _demands(text: str) -> bool:

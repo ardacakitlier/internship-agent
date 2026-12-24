@@ -3,9 +3,10 @@ from datetime import UTC, datetime, time
 import pytest
 
 from internship_agent.agenda import Interview, leave_home
+from internship_agent.eligibility import Trip, week_fit
 from internship_agent.models import Decision
 from internship_agent.profile import WEEKDAYS, BusyBlock, Place
-from internship_agent.scoring import Trip, decide, minutes_to, week_fit
+from internship_agent.scoring import decide, minutes_to
 from internship_agent.store import StoredJob
 from internship_agent.transit import CITY_CENTRE
 
@@ -37,10 +38,14 @@ def test_good_match_is_kept(make_job, make_assessment, profile) -> None:
     ("facts", "reason"),
     [
         ({"is_internship": False}, "Not an internship"),
-        ({"skill_match": 40}, "Low match"),
-        ({"weekly_hours": 40}, "40 h a week"),
-        ({"required_languages": [{"code": "pl", "level": "C1"}]}, "PL C1, you have A2"),
-        ({"required_languages": [{"code": "de", "level": "B1"}]}, "DE B1, you have -"),
+        ({"skill_match": 40}, "Low technical match"),
+        ({"weekly_hours": 30}, "30 h a week"),
+        ({"weekly_hours": 40, "runs_during_term": True}, "40 h a week"),
+        ({"required_languages": [{"code": "pl", "level": "C1"}]}, "Polish C1, you have A2"),
+        (
+            {"required_languages": [{"code": "de", "level": "B1"}]},
+            "German B1, which is not in your profile",
+        ),
     ],
 )
 def test_blockers(make_job, make_assessment, profile, facts, reason) -> None:
@@ -273,10 +278,11 @@ def test_one_minute_is_not_rounded_away(make_job, make_assessment, profile) -> N
 
 def test_an_unknown_office_is_still_a_maybe(make_job, make_assessment, profile) -> None:
     student = with_classes(profile, "08:00-09:00 x")
-    facts = make_assessment(weekly_hours=38)
+    facts = make_assessment(weekly_hours=38, runs_during_term=True)
     guessed = run(make_job(), facts, student, minutes=30)
     assert guessed.keep
     assert "40 h if it is close, 37.5 h" in guessed.cons[0]
     known = run(make_job(lat=OFFICE[0], lon=OFFICE[1]), facts, student, minutes=30)
     assert known.cons == ["Needs 38 h a week. The commute leaves only 37.5 of your 40 free hours"]
-    assert run(make_job(), make_assessment(weekly_hours=41), student, minutes=30).keep is False
+    too_much = make_assessment(weekly_hours=41, runs_during_term=True)
+    assert run(make_job(), too_much, student, minutes=30).keep is False

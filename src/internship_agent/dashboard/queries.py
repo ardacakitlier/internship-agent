@@ -42,6 +42,9 @@ _STATE = f"""CASE
     WHEN jobs.status != 'offered' THEN NULL
     ELSE COALESCE(drafts.status, 'offered') END"""
 _SCORE = "json_extract(jobs.decision, '$.score')"
+_HAS_CONFLICT = "COALESCE(json_extract(jobs.decision, '$.has_conflict'), 0)"
+# A listing that is closed to the student stands below every other one, whatever its score is.
+_BEST_FIRST = f"{_SCORE} - 101 * {_HAS_CONFLICT}"
 _FOUND_AT = "(SELECT MIN(at) FROM events WHERE job_id = jobs.id AND kind = 'found')"
 # A draft is older than the events for applications made before events were recorded.
 _CHANGED_AT = """MAX(
@@ -68,7 +71,7 @@ _OPEN_MATCH = f"""jobs.status IN ('new', 'offered')
     AND COALESCE(drafts.status, '') NOT IN ('sending', 'unconfirmed')
     AND json_extract(jobs.decision, '$.keep') = 1 AND {STILL_LISTED}"""
 _POSSIBLE = f"""jobs.status != 'skipped' AND jobs.decision IS NOT NULL
-    AND COALESCE(json_extract(jobs.decision, '$.has_conflict'), 0) = 0 AND {STILL_LISTED}"""
+    AND {_HAS_CONFLICT} = 0 AND {STILL_LISTED}"""
 
 _MOST_OPEN = 500  # on one page, which nobody would read to the end
 # As `place_of` in workplace.py.
@@ -76,7 +79,7 @@ _WORKPLACE = """COALESCE(json_extract(jobs.decision, '$.workplace'),
     CASE json_extract(jobs.job, '$.is_remote') WHEN 1 THEN 'remote' ELSE 'office' END)"""
 
 _JOB_SORTS: dict[JobSort, str] = {
-    "score": _SCORE,
+    "score": _BEST_FIRST,
     "found": "found_at",
     "posted": "datetime(json_extract(jobs.job, '$.posted_at'))",
     "company": "NULLIF(normalize(json_extract(jobs.job, '$.company')), '')",

@@ -282,7 +282,7 @@ test("shows the same free hours on the profile and in a listing", async ({ page 
   expect(sum).toBe(parseInt(total));
   await visit(page, "/");
   await page.getByRole("link", { name: "Data Platform Intern" }).first().click();
-  const week = page.getByRole("dialog").getByText(/h needed\. The commute leaves/);
+  const week = page.getByRole("dialog").getByText(/^Needs \d+ h a week\. The commute leaves/);
   await expect(week).toContainText(`of your ${sum} free hours`);
 });
 

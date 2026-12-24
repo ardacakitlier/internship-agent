@@ -7,7 +7,17 @@ Language = Literal["tr", "en"]
 
 _TEXTS: dict[str, tuple[str, str]] = {
     # key: (Turkish, English)
-    "score": ("Uygunluk", "Match"),
+    "score": ("Teknik eşleşme", "Technical match"),
+    "may_apply_eligible": ("✅ Başvurabilirsin", "✅ You can apply"),
+    "may_apply_conditional": (
+        "❔ Koşullu uygun: önce netleşmesi gereken var",
+        "❔ Depends on something that is still open",
+    ),
+    "may_apply_not_eligible": ("⛔ Uygun değil", "⛔ You do not meet the requirements"),
+    "may_apply_unknown": (
+        "❔ Bilgi yetersiz: çalışma süresi yazmıyor",
+        "❔ Not enough information: the hours are not stated",
+    ),
     "remote": ("Uzaktan", "Remote"),
     "commute": ("Yol: {minutes} dk", "Commute: {minutes} min"),
     "commute_centre": (
@@ -147,10 +157,10 @@ _TEXTS: dict[str, tuple[str, str]] = {
     "status": (
         "Bekleyen: {offered}\nBaşvurulan: {applied}\n  Görüşme: {interviews}\n"
         "  İş teklifi: {job_offers}\n  Ret: {rejections}\nGeçilen: {skipped}\n"
-        "Elenen: {rejected}\nKararsız: {undecided}",
+        "Elenen: {rejected}\nÖnerilmeyen, saklanan: {undecided}",
         "Waiting: {offered}\nApplied: {applied}\n  Interview: {interviews}\n"
         "  Job offer: {job_offers}\n  Rejection: {rejections}\nSkipped: {skipped}\n"
-        "Filtered out: {rejected}\nUndecided: {undecided}",
+        "Filtered out: {rejected}\nNot recommended, kept: {undecided}",
     ),
     # What happens after an application
     "reply": (
@@ -369,15 +379,135 @@ _TEXTS: dict[str, tuple[str, str]] = {
         "Needs {needed} h a week. The office address is unknown: you have {most} h if it is "
         "close, {free} h if it is as far as the centre",
     ),
-    "hours_unknown": ("Haftalık saat yazmıyor", "Weekly hours not stated"),
-    "language_gap": (
-        "{language} {needed} istiyor, sende {have}",
-        "Needs {language} {needed}, you have {have}",
+    "hours_only_in_summer": (
+        "Haftada {needed} saat istiyor. Ders döneminde {free} saatin var, yani ancak yaz "
+        "tatilinde olur. Tarihleri sor",
+        "Needs {needed} h a week. You have {free} h during the term, so it only works in the "
+        "summer break. Ask about the dates",
+    ),
+    "part_time": (
+        "Yarı zamanlı, saati yazmıyor. Sende haftada {free} saat boş",
+        "Part-time, without a number of hours. You have {free} h free a week",
+    ),
+    "hours_unknown": (
+        "Haftalık saat yazmıyor. Sende {free} saat boş",
+        "Weekly hours not stated. You have {free} h free",
+    ),
+    "flexible_hours": (
+        "Saatler esnek, ama toplam saat değişmez",
+        "Flexible hours, but not fewer of them",
+    ),
+    "period_summer": ("Yaz stajı", "A summer internship"),
+    "period_summer_months": (
+        "Yaz stajı, en az {months} ay",
+        "A summer internship of at least {months} months",
+    ),
+    "period_term": ("Ders döneminde de sürüyor", "Runs during the term too"),
+    "period_term_months": (
+        "En az {months} ay, yani ders döneminde de sürüyor",
+        "At least {months} months, so it runs during the term too",
+    ),
+    "period_open": (
+        "En az {months} ay, hangi dönemde olduğu yazmıyor",
+        "At least {months} months, the season is not stated",
+    ),
+    "period_longer_than_break": (
+        "En az {months} ay, yaz tatilinden biraz uzun",
+        "At least {months} months, a little longer than the summer break",
+    ),
+    "status_student": ("Öğrenci olmanı istiyor", "For students"),
+    "status_either": ("Öğrencilere ve yeni mezunlara açık", "For students and recent graduates"),
+    "status_graduate": (
+        "Mezun olmanı istiyor, sen hâlâ öğrencisin",
+        "Wants a completed degree, and you are still a student",
+    ),
+    "status_degree": (
+        "Diploma istiyor, öğrencileri kabul edip etmediği yazmıyor",
+        "Names a degree, but not whether students may apply",
+    ),
+    "year_exact": (
+        "{first}. sınıf istiyor, sen {yours}. sınıftasın",
+        "Wants year {first} of studies, you are in year {yours}",
+    ),
+    "year_from": (
+        "En az {first}. sınıf istiyor, sen {yours}. sınıftasın",
+        "Wants year {first} of studies or later, you are in year {yours}",
+    ),
+    "year_range": (
+        "{first}. ile {last}. sınıf arasını istiyor, sen {yours}. sınıftasın",
+        "Wants years {first} to {last} of studies, you are in year {yours}",
+    ),
+    "year_completed": (
+        "{count}. sınıfın bitmiş olmasını istiyor, sen {yours}. sınıftasın",
+        "Wants {count} completed years of studies, you are in year {yours}",
+    ),
+    "year_final": (
+        "Son sınıf istiyor, sen {yours}. sınıftasın",
+        "Wants the final year of studies, you are in year {yours}",
+    ),
+    "year_penultimate": (
+        "Sondan bir önceki sınıfı istiyor, sen {yours}. sınıftasın",
+        "Wants the year before the final one, you are in year {yours}",
+    ),
+    "graduation_in": (
+        "Mezuniyet: {first} istiyor, seninki {yours}",
+        "Wants graduation in {first}, yours is {yours}",
+    ),
+    "graduation_between": (
+        "Mezuniyet: {first} ile {last} arası istiyor, seninki {yours}",
+        "Wants graduation between {first} and {last}, yours is {yours}",
+    ),
+    "graduation_from": (
+        "Mezuniyet: en erken {first} istiyor, seninki {yours}",
+        "Wants graduation in {first} or later, yours is {yours}",
+    ),
+    "graduation_until": (
+        "Mezuniyet: en geç {last} istiyor, seninki {yours}",
+        "Wants graduation by {last}, yours is {yours}",
+    ),
+    "graduation_in_unknown": (
+        "Mezuniyet: {first} istiyor, profilinde tarih yok",
+        "Wants graduation in {first}, your profile has no date",
+    ),
+    "graduation_between_unknown": (
+        "Mezuniyet: {first} ile {last} arası istiyor, profilinde tarih yok",
+        "Wants graduation between {first} and {last}, your profile has no date",
+    ),
+    "graduation_from_unknown": (
+        "Mezuniyet: en erken {first} istiyor, profilinde tarih yok",
+        "Wants graduation in {first} or later, your profile has no date",
+    ),
+    "graduation_until_unknown": (
+        "Mezuniyet: en geç {last} istiyor, profilinde tarih yok",
+        "Wants graduation by {last}, your profile has no date",
+    ),
+    "language_any_level": ("{language} (seviye yazmıyor)", "{language} (level not stated)"),
+    "language_need": ("{language} istiyor, sende {have}", "Needs {language}, you have {have}"),
+    "language_need_missing": (
+        "{language} istiyor, profilinde yok",
+        "Needs {language}, which is not in your profile",
+    ),
+    "language_wish": (
+        "{language} artı sayılır, sende {have}",
+        "{language} would be a plus, you have {have}",
+    ),
+    "language_wish_missing": (
+        "{language} artı sayılır, profilinde yok",
+        "{language} would be a plus, but is not in your profile",
+    ),
+    "language_names": (
+        "en:İngilizce pl:Lehçe de:Almanca fr:Fransızca es:İspanyolca it:İtalyanca uk:Ukraynaca "
+        "ru:Rusça cs:Çekçe nl:Felemenkçe tr:Türkçe",
+        "en:English pl:Polish de:German fr:French es:Spanish it:Italian uk:Ukrainian ru:Russian "
+        "cs:Czech nl:Dutch tr:Turkish",
     ),
     "not_internship": ("Staj ilanı değil", "Not an internship"),
-    "too_far": ("Yol {minutes} dk, sınırın {limit} dk", "Commute is {minutes} min, limit {limit}"),
+    "commute_limit": (
+        "Yol {minutes} dk, sınırın {limit} dk",
+        "Commute is {minutes} min, limit {limit}",
+    ),
     "skills_missing": ("Profilinde yok: {names}", "Not in your profile: {names}"),
-    "low_score": ("Uygunluk düşük: {score}", "Low match: {score}"),
+    "low_score": ("Teknik eşleşme düşük: {score}", "Low technical match: {score}"),
     # What a program finds in the CV: cv_<name of the check>_<whether it is good>
     "cv_opens_good": ("Dosya açılıyor", "The file opens"),
     "cv_opens_bad": (
@@ -474,6 +604,18 @@ class Texts:
         """'23.75', and '24' without a fraction. A minute is never rounded away."""
         number = f"{round(hours, 2):g}"
         return number.replace(".", ",") if self._index == 0 else number
+
+    def language(self, code: str) -> str:
+        """'Polish' for 'pl'. A language without a name here keeps its code."""
+        names = dict(pair.split(":") for pair in self("language_names").split())
+        return names.get(code.lower(), code.upper())
+
+    def months(self, year: int, first: int, last: int) -> str:
+        """'December 2027', 'June–September 2028', and only '2029' for a whole year."""
+        names = self("months").split()
+        if (first, last) == (1, 12):
+            return str(year)
+        return f"{names[first - 1]}{'' if first == last else f'–{names[last - 1]}'} {year}"
 
     def day(self, day: date, with_year: bool = False) -> str:
         """'Thursday, 14 January', also on a computer that speaks another language."""

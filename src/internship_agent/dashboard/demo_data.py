@@ -25,6 +25,13 @@ DEMO_PROFILE: dict[str, object] = {
         "graduation": "2028",
     },
     "skills": ["Python", "SQL", "TypeScript", "Git", "Linux", "Docker"],
+    "skill_levels": {
+        "Python": "advanced",
+        "SQL": "intermediate",
+        "TypeScript": "beginner",
+        "Git": "intermediate",
+        "Linux": "beginner",
+    },
     "interests": ["backend", "data engineering", "developer tools"],
     "projects": [
         {"name": "Trailmark", "description": "a web app that plans walks along the Vistula."}
@@ -312,6 +319,7 @@ class Listing:
     office_days: int | None = None  # Hybrid work. 0: the listing does not say how many.
     has_own_cv: bool = False  # The student made a version of the CV for it.
     interview: Meeting | None = None
+    asks: str = ""  # One more requirement, in the words of the listing.
 
 
 _WITH_CLASSES = ((0, 2, 3),)  # in the morning, so that the first interview clashes
@@ -338,11 +346,11 @@ LISTINGS: tuple[Listing, ...] = (
     Listing("Full-stack Intern", "Paperkite Software", "Mokotów", "fullstack", "ashby", 1, 85, 20,
             "draft", has_own_cv=True),
     Listing("Site Reliability Intern", "Northlight Grid", "Wola", "devops", "smartrecruiters", 1,
-            76, 32, "rejected"),
+            88, 32, "rejected"),
     Listing("Junior Data Analyst Internship", "Blue Samovar Analytics", "Śródmieście", "analytics",
             "linkedin.com alert", 1, 69, 16, "offered", has_address=False),
     Listing("Machine Learning Intern", "Nimbrook Health", "Mokotów", "ml", "greenhouse", 2, 78, 20,
-            "offered", office_days=0),
+            "offered", office_days=0, asks="Graduation between June 2028 and June 2029"),
     Listing("Platform Tools Intern", "Mazurka Cloud", "Śródmieście", "tools", "lever", 2, 88, 20,
             "failed"),
     Listing("Praktyki: administracja systemami", "Tindergrove", "Praga-Północ", "devops",

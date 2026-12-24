@@ -582,6 +582,13 @@ export interface components {
              */
             has_imported_classes: boolean;
         };
+        /** BothLanguages */
+        BothLanguages: {
+            /** Tr */
+            tr: string;
+            /** En */
+            en: string;
+        };
         /** BusyTime */
         BusyTime: {
             /** Start */
@@ -868,6 +875,33 @@ export interface components {
             value: string;
             /** Count */
             count: number;
+        };
+        /** CountedSkill */
+        CountedSkill: {
+            /** Options */
+            options: string[];
+            /**
+             * Is Optional
+             * @description Nice to have
+             */
+            is_optional: boolean;
+            /**
+             * Yours
+             * @description The skill of the profile that covers it
+             */
+            yours: string | null;
+            /**
+             * Level
+             * @description How well the student knows it. Null when it is missing, or when the profile does not say
+             */
+            level: ("beginner" | "intermediate" | "advanced") | null;
+            /**
+             * Worth
+             * @description What it brings of `most`: 0 when it is missing
+             */
+            worth: number;
+            /** Most */
+            most: number;
         };
         /**
          * CvAdvice
@@ -1186,34 +1220,6 @@ export interface components {
              */
             problem: ("sign_in" | "key" | "permission" | "credit" | "model" | "busy" | "connection" | "other") | null;
         };
-        /**
-         * Fit
-         * @description What the student has, next to what the listing needs. Judged by the agent's own rules.
-         */
-        Fit: {
-            /**
-             * Free Weekly Hours
-             * @description Left of the week, after classes and this commute
-             */
-            free_weekly_hours: number;
-            /**
-             * Weekly Hours Before Commute
-             * @description The free hours of the profile page. The commute can take some of them
-             */
-            weekly_hours_before_commute: number;
-            /**
-             * Hours
-             * @description 'maybe' depends on where the office is. Summer internships always fit. Null when the hours are not stated
-             */
-            hours: ("yes" | "maybe" | "no") | null;
-            /** Max Commute Minutes */
-            max_commute_minutes: number;
-            /**
-             * Commute
-             * @description Null without an exact address
-             */
-            commute: ("yes" | "no") | null;
-        };
         /** FreeTime */
         FreeTime: {
             /** Start */
@@ -1374,12 +1380,10 @@ export interface components {
              */
             season: ("summer" | "term") | null;
             /**
-             * Languages
-             * @description Null until assessed
+             * Requirements
+             * @description Null until assessed, or without a profile
              */
-            languages: components["schemas"]["LanguageRequirement"][] | null;
-            /** @description Null without a profile */
-            fit: components["schemas"]["Fit"] | null;
+            requirements: components["schemas"]["Requirement"][] | null;
             /**
              * Skills
              * @description Named in the listing, the required ones first. Null without a profile
@@ -1494,21 +1498,36 @@ export interface components {
         };
         /**
          * KeywordParts
-         * @description `start`, and points for every skill and interest that the listing names, up to `most`.
+         * @description `start`, `for_skills` and `for_interests` make up the points for skills and interests.
          */
         KeywordParts: {
             /** Start */
             start: number;
             /** Skills */
-            skills: string[];
-            /** Per Skill */
-            per_skill: number;
+            skills: components["schemas"]["CountedSkill"][];
+            /**
+             * Worth
+             * @description What the skills bring together
+             */
+            worth: number;
+            /**
+             * Asked
+             * @description What `worth` is a part of. More than the skills could bring when a listing names too few of them to say much
+             */
+            asked: number;
+            /**
+             * For Skills
+             * @description That part of `most_for_skills`
+             */
+            for_skills: number;
+            /** Most For Skills */
+            most_for_skills: number;
             /** Interests */
             interests: string[];
-            /** Per Interest */
-            per_interest: number;
-            /** Most */
-            most: number;
+            /** For Interests */
+            for_interests: number;
+            /** Most For Interests */
+            most_for_interests: number;
         };
         /** Language */
         Language: {
@@ -1519,26 +1538,6 @@ export interface components {
              * @enum {string}
              */
             level: "A1" | "A2" | "B1" | "B2" | "C1" | "C2";
-        };
-        /** LanguageRequirement */
-        LanguageRequirement: {
-            /**
-             * Code
-             * @description ISO 639-1
-             */
-            code: string;
-            /**
-             * Level
-             * @enum {string}
-             */
-            level: "A1" | "A2" | "B1" | "B2" | "C1" | "C2";
-            /**
-             * Yours
-             * @description Null when the profile does not list the language
-             */
-            yours: ("A1" | "A2" | "B1" | "B2" | "C1" | "C2") | null;
-            /** Is Met */
-            is_met: boolean;
         };
         /** LastSearch */
         LastSearch: {
@@ -1640,14 +1639,22 @@ export interface components {
         };
         /** Match */
         Match: {
-            /** Score */
+            /**
+             * Score
+             * @description How well skills and interests fit, less a long trip. It says nothing about whether the student may apply
+             */
             score: number;
             /**
              * Level
-             * @description 'good' reaches the student's own minimum score
+             * @description 'good' reaches the student's own minimum score. 'ruled_out', whatever the score is: a requirement is clearly not met
              * @enum {string}
              */
-            level: "strong" | "good" | "weak";
+            level: "strong" | "good" | "weak" | "ruled_out";
+            /**
+             * Eligibility
+             * @description Whether the student may apply. 'conditional' depends on something the listing leaves open. Null when an older version judged it and found nothing against it
+             */
+            eligibility: ("eligible" | "conditional" | "not_eligible" | "unknown") | null;
             /**
              * Assessed By
              * @enum {string}
@@ -1813,6 +1820,13 @@ export interface components {
             education: components["schemas"]["EducationView"];
             /** Skills */
             skills: string[];
+            /**
+             * Skill Levels
+             * @description Of the skills that have one
+             */
+            skill_levels: {
+                [key: string]: "beginner" | "intermediate" | "advanced";
+            };
             /** Interests */
             interests: string[];
             /** Languages */
@@ -1859,6 +1873,34 @@ export interface components {
              * @description Null when `base_count` is below 10: one more would change it by 10 points
              */
             percent: number | null;
+        };
+        /**
+         * Requirement
+         * @description What the listing demands besides skills, compared with the profile of today.
+         */
+        Requirement: {
+            /**
+             * Kind
+             * @enum {string}
+             */
+            kind: "internship" | "time" | "period" | "flexible" | "status" | "year" | "graduation" | "language" | "commute";
+            /**
+             * State
+             * @description 'unclear': the listing leaves open whether the student meets it. 'info' is no requirement
+             * @enum {string}
+             */
+            state: "met" | "unmet" | "unclear" | "not_stated" | "info";
+            /**
+             * Is Optional
+             * @description Nice to have. It never rules a listing out
+             */
+            is_optional: boolean;
+            text: components["schemas"]["BothLanguages"];
+            /**
+             * Quote
+             * @description The sentence of the listing. Plain text from a stranger. Never render it as HTML
+             */
+            quote: string | null;
         };
         /**
          * ScoreParts
@@ -1917,6 +1959,11 @@ export interface components {
              * @description The skill of the profile that covers it
              */
             yours: string | null;
+            /**
+             * Level
+             * @description How well the student knows it. Null when it is missing, or when the profile does not say
+             */
+            level: ("beginner" | "intermediate" | "advanced") | null;
         };
         /**
          * SkillsView

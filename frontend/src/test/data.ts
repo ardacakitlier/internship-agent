@@ -25,7 +25,7 @@ export const job: JobSummary = {
   source: "linkedin alert",
   status: "offered",
   application: "draft",
-  match: { score: 87, level: "strong", assessed_by: "ai" },
+  match: { score: 87, level: "strong", eligibility: "conditional", assessed_by: "ai" },
   commute: {
     minutes: 25,
     is_exact: true,
@@ -54,6 +54,18 @@ export const unknownJob: JobSummary = {
   found_at: null,
 };
 
+type Requirement = NonNullable<JobDetail["requirements"]>[number];
+
+/** The API writes the text in both languages. */
+export function requirement(
+  kind: Requirement["kind"],
+  state: Requirement["state"],
+  text: string,
+  quote: string | null = null,
+): Requirement {
+  return { kind, state, text: { en: text, tr: `${text} (tr)` }, quote, is_optional: false };
+}
+
 export const jobDetail: JobDetail = {
   ...job,
   url: "https://example.com/jobs/1",
@@ -61,21 +73,19 @@ export const jobDetail: JobDetail = {
   sources: ["linkedin alert", "greenhouse"],
   office_address: "ul. Przykładowa 1",
   season: "term",
-  languages: [
-    { code: "en", level: "B2", yours: "C1", is_met: true },
-    { code: "de", level: "B1", yours: null, is_met: false },
+  requirements: [
+    requirement("time", "met", "20 h fit"),
+    requirement("flexible", "info", "Flexible hours"),
+    requirement("graduation", "unclear", "Graduation is open", "Graduating in 2028"),
+    requirement("language", "met", "English is fine", "English B2 and German B1"),
+    requirement("language", "unmet", "German is missing", "English B2 and German B1"),
+    { ...requirement("language", "unmet", "French would be a plus"), is_optional: true },
+    requirement("commute", "not_stated", "No office address"),
   ],
-  fit: {
-    free_weekly_hours: 24,
-    weekly_hours_before_commute: 25,
-    hours: "yes",
-    max_commute_minutes: 45,
-    commute: "yes",
-  },
   skills: [
-    { options: ["Python"], is_optional: false, yours: "Python" },
-    { options: ["Java", "Kotlin"], is_optional: false, yours: null },
-    { options: ["Docker"], is_optional: true, yours: null },
+    { options: ["Python"], is_optional: false, yours: "Python", level: "beginner" },
+    { options: ["Java", "Kotlin"], is_optional: false, yours: null, level: null },
+    { options: ["Docker"], is_optional: true, yours: null, level: null },
   ],
   score: { skills: 91, commute: 4, minimum: 60, keywords: null },
   reasons_for: ["Python is used daily"],
@@ -99,6 +109,38 @@ export const jobDetail: JobDetail = {
   is_history_complete: true,
 };
 
+/** A score that the rules counted: 30 + 23 + 5. */
+export const keywords: NonNullable<NonNullable<JobDetail["score"]>["keywords"]> = {
+  start: 30,
+  skills: [
+    {
+      options: ["Python"],
+      is_optional: false,
+      yours: "Python",
+      level: "beginner",
+      worth: 6,
+      most: 10,
+    },
+    { options: ["SQL"], is_optional: false, yours: "SQL", level: null, worth: 8, most: 10 },
+    {
+      options: ["Java", "Kotlin"],
+      is_optional: false,
+      yours: null,
+      level: null,
+      worth: 0,
+      most: 10,
+    },
+    { options: ["Docker"], is_optional: true, yours: null, level: null, worth: 0, most: 4 },
+  ],
+  worth: 14,
+  asked: 34,
+  for_skills: 23,
+  most_for_skills: 55,
+  interests: ["backend"],
+  for_interests: 5,
+  most_for_interests: 15,
+};
+
 export const unknownDetail: JobDetail = {
   ...unknownJob,
   url: null,
@@ -106,8 +148,7 @@ export const unknownDetail: JobDetail = {
   sources: ["adzuna"],
   office_address: null,
   season: null,
-  languages: null,
-  fit: null,
+  requirements: null,
   skills: null,
   score: null,
   reasons_for: [],
@@ -447,7 +488,8 @@ export const profile: ProfileView = {
     year: 3,
     graduation: "2028",
   },
-  skills: ["Python"],
+  skills: ["Python", "SQL"],
+  skill_levels: { Python: "beginner" },
   interests: [],
   languages: [{ code: "pl", level: "B1" }],
   availability: {

@@ -1965,6 +1965,24 @@
         ],
         "title": "Availability"
       },
+      "BothLanguages": {
+        "properties": {
+          "tr": {
+            "type": "string",
+            "title": "Tr"
+          },
+          "en": {
+            "type": "string",
+            "title": "En"
+          }
+        },
+        "type": "object",
+        "required": [
+          "tr",
+          "en"
+        ],
+        "title": "BothLanguages"
+      },
       "BusyTime": {
         "properties": {
           "start": {
@@ -2625,6 +2643,70 @@
           "count"
         ],
         "title": "Counted"
+      },
+      "CountedSkill": {
+        "properties": {
+          "options": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Options"
+          },
+          "is_optional": {
+            "type": "boolean",
+            "title": "Is Optional",
+            "description": "Nice to have"
+          },
+          "yours": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Yours",
+            "description": "The skill of the profile that covers it"
+          },
+          "level": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "beginner",
+                  "intermediate",
+                  "advanced"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Level",
+            "description": "How well the student knows it. Null when it is missing, or when the profile does not say"
+          },
+          "worth": {
+            "type": "integer",
+            "title": "Worth",
+            "description": "What it brings of `most`: 0 when it is missing"
+          },
+          "most": {
+            "type": "integer",
+            "title": "Most"
+          }
+        },
+        "type": "object",
+        "required": [
+          "options",
+          "is_optional",
+          "yours",
+          "level",
+          "worth",
+          "most"
+        ],
+        "title": "CountedSkill"
       },
       "CvAdvice": {
         "properties": {
@@ -3422,67 +3504,6 @@
         ],
         "title": "Fallback"
       },
-      "Fit": {
-        "properties": {
-          "free_weekly_hours": {
-            "type": "number",
-            "title": "Free Weekly Hours",
-            "description": "Left of the week, after classes and this commute"
-          },
-          "weekly_hours_before_commute": {
-            "type": "number",
-            "title": "Weekly Hours Before Commute",
-            "description": "The free hours of the profile page. The commute can take some of them"
-          },
-          "hours": {
-            "anyOf": [
-              {
-                "type": "string",
-                "enum": [
-                  "yes",
-                  "maybe",
-                  "no"
-                ]
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Hours",
-            "description": "'maybe' depends on where the office is. Summer internships always fit. Null when the hours are not stated"
-          },
-          "max_commute_minutes": {
-            "type": "integer",
-            "title": "Max Commute Minutes"
-          },
-          "commute": {
-            "anyOf": [
-              {
-                "type": "string",
-                "enum": [
-                  "yes",
-                  "no"
-                ]
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Commute",
-            "description": "Null without an exact address"
-          }
-        },
-        "type": "object",
-        "required": [
-          "free_weekly_hours",
-          "weekly_hours_before_commute",
-          "hours",
-          "max_commute_minutes",
-          "commute"
-        ],
-        "title": "Fit",
-        "description": "What the student has, next to what the listing needs. Judged by the agent's own rules."
-      },
       "FreeTime": {
         "properties": {
           "start": {
@@ -3887,11 +3908,11 @@
             "title": "Season",
             "description": "Null when not stated"
           },
-          "languages": {
+          "requirements": {
             "anyOf": [
               {
                 "items": {
-                  "$ref": "#/components/schemas/LanguageRequirement"
+                  "$ref": "#/components/schemas/Requirement"
                 },
                 "type": "array"
               },
@@ -3899,19 +3920,8 @@
                 "type": "null"
               }
             ],
-            "title": "Languages",
-            "description": "Null until assessed"
-          },
-          "fit": {
-            "anyOf": [
-              {
-                "$ref": "#/components/schemas/Fit"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "description": "Null without a profile"
+            "title": "Requirements",
+            "description": "Null until assessed, or without a profile"
           },
           "skills": {
             "anyOf": [
@@ -4020,8 +4030,7 @@
           "sources",
           "office_address",
           "season",
-          "languages",
-          "fit",
+          "requirements",
           "skills",
           "score",
           "reasons_for",
@@ -4342,14 +4351,29 @@
           },
           "skills": {
             "items": {
-              "type": "string"
+              "$ref": "#/components/schemas/CountedSkill"
             },
             "type": "array",
             "title": "Skills"
           },
-          "per_skill": {
+          "worth": {
             "type": "integer",
-            "title": "Per Skill"
+            "title": "Worth",
+            "description": "What the skills bring together"
+          },
+          "asked": {
+            "type": "integer",
+            "title": "Asked",
+            "description": "What `worth` is a part of. More than the skills could bring when a listing names too few of them to say much"
+          },
+          "for_skills": {
+            "type": "integer",
+            "title": "For Skills",
+            "description": "That part of `most_for_skills`"
+          },
+          "most_for_skills": {
+            "type": "integer",
+            "title": "Most For Skills"
           },
           "interests": {
             "items": {
@@ -4358,26 +4382,29 @@
             "type": "array",
             "title": "Interests"
           },
-          "per_interest": {
+          "for_interests": {
             "type": "integer",
-            "title": "Per Interest"
+            "title": "For Interests"
           },
-          "most": {
+          "most_for_interests": {
             "type": "integer",
-            "title": "Most"
+            "title": "Most For Interests"
           }
         },
         "type": "object",
         "required": [
           "start",
           "skills",
-          "per_skill",
+          "worth",
+          "asked",
+          "for_skills",
+          "most_for_skills",
           "interests",
-          "per_interest",
-          "most"
+          "for_interests",
+          "most_for_interests"
         ],
         "title": "KeywordParts",
-        "description": "`start`, and points for every skill and interest that the listing names, up to `most`."
+        "description": "`start`, `for_skills` and `for_interests` make up the points for skills and interests."
       },
       "Language": {
         "properties": {
@@ -4404,59 +4431,6 @@
           "level"
         ],
         "title": "Language"
-      },
-      "LanguageRequirement": {
-        "properties": {
-          "code": {
-            "type": "string",
-            "title": "Code",
-            "description": "ISO 639-1"
-          },
-          "level": {
-            "type": "string",
-            "enum": [
-              "A1",
-              "A2",
-              "B1",
-              "B2",
-              "C1",
-              "C2"
-            ],
-            "title": "Level"
-          },
-          "yours": {
-            "anyOf": [
-              {
-                "type": "string",
-                "enum": [
-                  "A1",
-                  "A2",
-                  "B1",
-                  "B2",
-                  "C1",
-                  "C2"
-                ]
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Yours",
-            "description": "Null when the profile does not list the language"
-          },
-          "is_met": {
-            "type": "boolean",
-            "title": "Is Met"
-          }
-        },
-        "type": "object",
-        "required": [
-          "code",
-          "level",
-          "yours",
-          "is_met"
-        ],
-        "title": "LanguageRequirement"
       },
       "LastSearch": {
         "properties": {
@@ -4682,17 +4656,37 @@
             "type": "integer",
             "maximum": 100.0,
             "minimum": 0.0,
-            "title": "Score"
+            "title": "Score",
+            "description": "How well skills and interests fit, less a long trip. It says nothing about whether the student may apply"
           },
           "level": {
             "type": "string",
             "enum": [
               "strong",
               "good",
-              "weak"
+              "weak",
+              "ruled_out"
             ],
             "title": "Level",
-            "description": "'good' reaches the student's own minimum score"
+            "description": "'good' reaches the student's own minimum score. 'ruled_out', whatever the score is: a requirement is clearly not met"
+          },
+          "eligibility": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "eligible",
+                  "conditional",
+                  "not_eligible",
+                  "unknown"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Eligibility",
+            "description": "Whether the student may apply. 'conditional' depends on something the listing leaves open. Null when an older version judged it and found nothing against it"
           },
           "assessed_by": {
             "type": "string",
@@ -4707,6 +4701,7 @@
         "required": [
           "score",
           "level",
+          "eligibility",
           "assessed_by"
         ],
         "title": "Match"
@@ -5120,6 +5115,19 @@
             "type": "array",
             "title": "Skills"
           },
+          "skill_levels": {
+            "additionalProperties": {
+              "type": "string",
+              "enum": [
+                "beginner",
+                "intermediate",
+                "advanced"
+              ]
+            },
+            "type": "object",
+            "title": "Skill Levels",
+            "description": "Of the skills that have one"
+          },
           "interests": {
             "items": {
               "type": "string"
@@ -5158,6 +5166,7 @@
           "name",
           "education",
           "skills",
+          "skill_levels",
           "interests",
           "languages",
           "availability",
@@ -5266,6 +5275,67 @@
         "title": "Reached",
         "description": "How many listings got this far, also those that went on or ended after it."
       },
+      "Requirement": {
+        "properties": {
+          "kind": {
+            "type": "string",
+            "enum": [
+              "internship",
+              "time",
+              "period",
+              "flexible",
+              "status",
+              "year",
+              "graduation",
+              "language",
+              "commute"
+            ],
+            "title": "Kind"
+          },
+          "state": {
+            "type": "string",
+            "enum": [
+              "met",
+              "unmet",
+              "unclear",
+              "not_stated",
+              "info"
+            ],
+            "title": "State",
+            "description": "'unclear': the listing leaves open whether the student meets it. 'info' is no requirement"
+          },
+          "is_optional": {
+            "type": "boolean",
+            "title": "Is Optional",
+            "description": "Nice to have. It never rules a listing out"
+          },
+          "text": {
+            "$ref": "#/components/schemas/BothLanguages"
+          },
+          "quote": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Quote",
+            "description": "The sentence of the listing. Plain text from a stranger. Never render it as HTML"
+          }
+        },
+        "type": "object",
+        "required": [
+          "kind",
+          "state",
+          "is_optional",
+          "text",
+          "quote"
+        ],
+        "title": "Requirement",
+        "description": "What the listing demands besides skills, compared with the profile of today."
+      },
       "ScoreParts": {
         "properties": {
           "skills": {
@@ -5371,13 +5441,31 @@
             ],
             "title": "Yours",
             "description": "The skill of the profile that covers it"
+          },
+          "level": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "beginner",
+                  "intermediate",
+                  "advanced"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Level",
+            "description": "How well the student knows it. Null when it is missing, or when the profile does not say"
           }
         },
         "type": "object",
         "required": [
           "options",
           "is_optional",
-          "yours"
+          "yours",
+          "level"
         ],
         "title": "SkillNeed",
         "description": "A technology that the listing names. Of several options, any one is enough."
