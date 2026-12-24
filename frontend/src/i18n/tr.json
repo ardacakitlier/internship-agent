@@ -15,6 +15,7 @@
     "commute": "Yol",
     "skills": "Beceriler",
     "cv": "CV",
+    "analytics": "Analiz",
     "usage": "Yapay zekâ",
     "profile": "Profil",
     "settings": "Ayarlar",
@@ -656,6 +657,129 @@
     "withVersion": "CV sürümü {{number}} ile",
     "noLetters": "Henüz ön yazı yok",
     "noLettersHint": "Telegram’da Başvur’a basınca yazılır."
+  },
+  "analytics": {
+    "submitted": "Yapılan başvurular",
+    "outcome": {
+      "answered": "Yanıtlanan",
+      "interview": "Görüşmeye dönüşen",
+      "job_offer": "İş teklifine dönüşen"
+    },
+    "ofApplications_one": "{{part, number}} / {{count, number}} başvuru",
+    "ofApplications_other": "{{part, number}} / {{count, number}} başvuru",
+    "nothingSubmitted": "Henüz başvuru yok",
+    "counting": "Bir yanıt, ne dediğini Telegram'da kaydettiğinde sayılır.",
+    "tooFew_one": "Yüzdeler {{count, number}} başvurudan sonra görünür.",
+    "tooFew_other": "Yüzdeler {{count, number}} başvurudan sonra görünür.",
+    "course": "İlandan başvuruya",
+    "courseHint": "İlanların kaçı sana önerildi ve onlarla ne yaptın",
+    "step": {
+      "found": "Bulundu",
+      "suggested": "Sana önerildi",
+      "letter": "Mektup yazıldı",
+      "applied": "Başvuruldu"
+    },
+    "of": {
+      "found": "İlanlara oranı {{percent}}",
+      "suggested": "Önerilere oranı {{percent}}"
+    },
+    "answers": "Yanıtlar ne kadar sürüyor",
+    "median": "Yanıtların yarısı şu sürede geldi",
+    "days_one": "{{count, number}} gün",
+    "days_other": "{{count, number}} gün",
+    "range": "En hızlı ve en yavaş",
+    "rangeDays": "{{from, number}} ve {{to, number}} gün",
+    "noAnswers": "Henüz yanıt yok",
+    "toRead": "Henüz değerlendirmediğin yanıtlar",
+    "waiting_one": "Son bir günde yapılan, yanıt bekleyen",
+    "waiting_other": "Son {{count, number}} günde yapılan, yanıt bekleyen",
+    "overdue_one": "Bir günden uzun süredir yanıt yok",
+    "overdue_other": "{{count, number}} günden uzun süredir yanıt yok",
+    "showOverdue": "{{count, number}} başvurunun hepsini göster",
+    "trends": "Zaman içinde",
+    "trendsHint": "{{date}} tarihinden beri kaydediliyor. Açık renkli çubuk, içinde bulunduğun hafta ya da ay.",
+    "trendsEmpty": {
+      "weeks": "Grafik ilk tam haftayla başlar.",
+      "months": "Grafik ilk tam ayla başlar."
+    },
+    "period": "Dönem",
+    "periods": {
+      "weeks": "Haftalar",
+      "months": "Aylar"
+    },
+    "week": "Hafta başı",
+    "month": "Ay",
+    "soFar": "{{period}}, şimdiye kadar",
+    "chart": {
+      "found": "Bulunan ilanlar",
+      "suggested": "Sana önerilenler",
+      "applied": "Başvurular",
+      "answered": "Yanıtlar",
+      "ai_requests": "Yapay zekâ istekleri",
+      "cost": "Tahmini yapay zekâ maliyeti"
+    },
+    "costGaps": "Bazı isteklerin fiyatı bilinmiyor. Bu yüzden bir çubuk eksik ya da kısa olabilir.",
+    "groups": "Başvurular nereye gidiyor",
+    "groupBy": "Gruplama",
+    "by": {
+      "companies": "Şirketler",
+      "positions": "Pozisyonlar",
+      "sources": "Kaynaklar"
+    },
+    "groupHint": {
+      "companies": "Bir şirketin farklı yazılışları tek şirket sayılır",
+      "positions": "Başlıktaki kelimelerden okunur, yapay zekâ kullanılmaz",
+      "sources": "Birkaç sitede olan ilan, ilk bulunduğu siteye sayılır"
+    },
+    "name": {
+      "companies": "Şirket",
+      "positions": "Pozisyon",
+      "sources": "Kaynak"
+    },
+    "column": {
+      "listings": "İlan",
+      "suggested": "Öneri",
+      "applied": "Başvuru",
+      "answered": "Yanıt",
+      "interviews": "Görüşme"
+    },
+    "withoutCompany_one": "{{count, number}} ilan şirketini belirtmiyor.",
+    "withoutCompany_other": "{{count, number}} ilan şirketini belirtmiyor.",
+    "showAll": "{{count, number}} satırın hepsini göster",
+    "position": {
+      "backend": "Backend",
+      "frontend": "Frontend ve web",
+      "fullstack": "Full-stack",
+      "mobile": "Mobil",
+      "data": "Veri",
+      "ai": "Yapay zekâ ve makine öğrenmesi",
+      "infrastructure": "Bulut ve altyapı",
+      "testing": "Test",
+      "security": "Güvenlik",
+      "embedded": "Gömülü sistemler ve elektronik",
+      "software": "Genel yazılım",
+      "support": "BT ve destek",
+      "other": "Diğer"
+    },
+    "ai": "Yapay zekânın maliyeti",
+    "aiHint": "İlk istekten bugüne",
+    "aiEmpty": "Kayıtlı yapay zekâ isteği yok. Ücretsiz modda işi kurallar yapar.",
+    "aiLimits": "Bugün ve sınırlar",
+    "work": "İş",
+    "count": "Adet",
+    "each": "Tanesi",
+    "total": "Toplam",
+    "operation": {
+      "assessment": "İlan okuma",
+      "letter": "Mektup yazma",
+      "revision": "Mektup değiştirme"
+    },
+    "all": "Hepsi",
+    "perApplication": "Başvuru başına",
+    "perApplicationHint": "Başvuru başına maliyete, sonuçsuz kalan ilanlar da dahil.",
+    "missingPrice_one": "Fiyatı bilinmeyen {{count, number}} istek dahil değil.",
+    "missingPrice_other": "Fiyatı bilinmeyen {{count, number}} istek dahil değil.",
+    "incomplete": "{{cost}}, eksik"
   },
   "usage": {
     "mode": "Mod",

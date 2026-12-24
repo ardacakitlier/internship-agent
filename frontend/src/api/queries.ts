@@ -91,6 +91,13 @@ export const useCalendar = (week: string | undefined) =>
     refetchInterval: REFRESH,
   });
 
+export const useAnalytics = () =>
+  useQuery({
+    queryKey: ["analytics"],
+    queryFn: ({ signal }) => get("/api/v1/analytics", { signal }),
+    refetchInterval: REFRESH,
+  });
+
 export const useUsage = (days: number) =>
   useQuery({
     queryKey: ["usage", days],

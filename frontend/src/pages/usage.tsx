@@ -3,7 +3,7 @@ import type { ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import type { Quota, Usage as Data } from "@/api/client";
 import { useUsage } from "@/api/queries";
-import { ChartPanel, type Column, DailyBars, type Day } from "@/components/chart";
+import { ChartPanel, type Column, TimeBars, type Day } from "@/components/chart";
 import { FallbackStatus } from "@/components/fallback-status";
 import { Page } from "@/components/page";
 import { Fact, Facts, Panel } from "@/components/panel";
@@ -219,7 +219,7 @@ function History({ data }: { data: Data }) {
         {isEmpty ? (
           empty
         ) : (
-          <DailyBars
+          <TimeBars
             data={days}
             height={220}
             series={[
@@ -242,7 +242,7 @@ function History({ data }: { data: Data }) {
             {tokens.map(({ key, label }) => (
               <div key={key} className="min-w-0">
                 <h3 className="mb-2 text-sm text-muted">{label}</h3>
-                <DailyBars
+                <TimeBars
                   data={days}
                   height={160}
                   series={[{ key, label, color: "var(--muted)" }]}

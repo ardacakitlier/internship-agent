@@ -52,6 +52,9 @@ _PERIODS = tuple(
     (season, re.compile(rf"\b(?:{words})\s+(?:\w+\s+){{0,2}}(20\d\d)\b"))
     for season, words in _SEASONS
 )
+_COMPANY_FORM = re.compile(
+    r"(?: (?:sp z o ?o|spolka|sa|s a|sk|sp k|gmbh|ag|ltd|limited|inc|llc|plc|corp|polska|poland))+$"
+)
 # A company may post the same title every year. Sites show one posting within days of each other.
 _SAME_POSTING_DAYS = 60
 
@@ -88,6 +91,11 @@ def listing_keys(job: Job) -> list[str]:
 def title_key(job: Job) -> str:
     """Where to look for the same opening on another site. Empty when the company is unknown."""
     return f"{normalize(job.company)}|{normalize(job.title)}" if job.company else ""
+
+
+def company_key(company: str) -> str:
+    """The same for 'Allegro Sp. z o.o.' and 'allegro'. Only Latin letters and digits count."""
+    return _COMPANY_FORM.sub("", " ".join(re.findall(r"[a-z0-9]+", normalize(company))))
 
 
 def has_changed(stored: Job, seen: Job) -> bool:

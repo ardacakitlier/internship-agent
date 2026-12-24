@@ -9,12 +9,13 @@ on your own computer shows what was found, why it fits, and what happened to eve
 you want, it also notices when a company answers. Interviews go into a calendar with your classes, so
 you see at once when the two collide. It also counts which technologies the listings ask for, and
 which of them would help you most. Your CV becomes a PDF in the order that a listing asks for, with
-nothing in it that you did not write.
+nothing in it that you did not write. And it shows how many of your applications were answered, how
+long that took and what the AI cost.
 
 It is made for students, who have to fit an internship around classes: hours per week, required
 Polish and the trip from the university matter as much as the job itself.
 
-![The overview in dark mode: 42 internships found, the best matches, applications by state and the last search](docs/screenshots/overview-dark.png)
+![The overview in dark mode: 45 internships found, the best matches, applications by state and the last search](docs/screenshots/overview-dark.png)
 
 *Every picture here is the running demo. The student, the companies and the listings are made up.*
 
@@ -44,7 +45,7 @@ internship-agent dashboard --demo
 On Windows, use a short folder such as `C:\code\internship-agent`. If PowerShell refuses to run
 scripts, use the Command Prompt.
 
-The demo builds a made-up student, 42 listings and a month of history in a temporary folder and
+The demo builds a made-up student, 45 listings and a month of history in a temporary folder and
 deletes it when you press Ctrl+C. It never opens your own profile, database or `.env`.
 
 There is also a demo of the search itself, in the terminal. It needs only Python:
@@ -82,6 +83,7 @@ the address.
 | Commute | a map of Warsaw in travel times, the trip to every open listing, and remote, hybrid and office work side by side |
 | Skills | which technologies open listings ask for, which of them you have, and what is worth learning next |
 | CV | your CV as a listing asks for it, what a program can read in the file, and which version each company got |
+| Analytics | how many applications were answered, how long that took, weeks and months, companies, positions and sources, and what the AI cost |
 | AI usage | what is left today and this month, tokens, cached answers, estimated cost, daily charts |
 | Profile | your week with its free and counted hours, skills, languages and commute limit |
 | Settings | theme and language, a read-only view of the configuration, and when each service last worked |
@@ -155,6 +157,7 @@ as OpenAPI at `/api/v1/openapi.json`. The documentation is served from your comp
 | `/api/v1/applications` | states of applications, without letters or recipients |
 | `/api/v1/calendar`, `/api/v1/calendar/interviews.ics` | one week, and the interviews to come as a calendar file |
 | `/api/v1/cv` | the CV without contact details, what a program finds in the file, and its versions |
+| `/api/v1/analytics` | the course of the applications, answers, weeks and months, groups and AI cost |
 | `/api/v1/usage` | limits, tokens and estimated cost |
 | `/api/v1/profile`, `/api/v1/settings` | what is safe to show of both |
 
@@ -351,6 +354,26 @@ internship-agent cv                   # all versions, and which company got whic
   that listing. The preview on Telegram names the version, and the approval holds for exactly that
   file. What a company got can neither be overwritten nor removed with the program. If you send your own
   file, a copy of it is kept as well.
+
+## Is it working?
+
+The Analytics page looks back: from the listings that were found to the job offer, week by week, and
+by company, position and source.
+
+![Analytics: submitted applications, how many were answered, led to an interview or a job offer, how long answers take, and the steps from a listing to an application](docs/screenshots/analytics.png)
+
+- **An answer counts once you have noted it.** What the rules guess about an email changes no number.
+  Such answers wait on their own line until you say on Telegram what they mean.
+- **No percentage below ten.** One interview after two applications is not a success rate of 50%. Until
+  there are ten, the page shows only the counts.
+- **What was not recorded is not filled in.** Weeks and months that an older version recorded only in
+  part are left out, and the current one is marked as unfinished. An answer that you noted without an
+  email counts from the day of your note.
+- **Companies and positions are grouped by rules.** "Acme sp. z o.o." and "ACME" are one company.
+  Positions are read from the title in [`positions.py`](src/internship_agent/dashboard/positions.py),
+  and an unclear title goes to "Other". The AI is not asked.
+- **The cost is an estimate** from the prices in your `.env`, like everywhere in InternOS. The cost per
+  application includes the listings that led to nothing, and the page says when a price is missing.
 
 ## Safety
 
@@ -589,6 +612,7 @@ After a change to the API, run `python -m internship_agent.dashboard.contract` a
 | `dashboard/api.py`, `security.py`, `server.py` | addresses, protection and the local server |
 | `dashboard/queries.py`, `views.py`, `schemas.py` | reading SQLite, choosing what may be shown, and its shape |
 | `dashboard/calendar.py`, `commute.py`, `skills.py`, `cv.py` | one week, the city, the skills and the CV, as their pages draw them |
+| `dashboard/analytics.py`, `positions.py` | rates, trends and groups, and what kind of job a title names |
 | `dashboard/demo.py` | the made-up student and a month of history |
 | `frontend/src/pages`, `job`, `layout`, `components` | the pages and their parts |
 

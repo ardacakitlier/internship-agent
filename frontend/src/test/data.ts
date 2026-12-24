@@ -1,4 +1,5 @@
 import type {
+  Analytics,
   ApplicationPage,
   CalendarWeek,
   CommuteView,
@@ -619,4 +620,100 @@ export const cvForListing: CvView = {
     },
     { ...need, kind: "missing", options: ["Java", "Kotlin"], is_optional: true },
   ],
+};
+
+const nothing = { usd: 0, calls_without_price: 0 };
+const group = { listings: 1, suggested: 1, applied: 0, answered: 0, interviews: 0 };
+
+export const analytics: Analytics = {
+  first_day: "2026-11-30",
+  course: [
+    { step: "found", count: 40, base: null, base_count: null, percent: null },
+    { step: "suggested", count: 24, base: "found", base_count: 40, percent: 60 },
+    { step: "letter", count: 14, base: "suggested", base_count: 24, percent: 58 },
+    { step: "applied", count: 12, base: "suggested", base_count: 24, percent: 50 },
+    { step: "answered", count: 6, base: "applied", base_count: 12, percent: 50 },
+    { step: "interview", count: 3, base: "applied", base_count: 12, percent: 25 },
+    { step: "job_offer", count: 0, base: "applied", base_count: 12, percent: 0 },
+  ],
+  answers: {
+    median_days: 5.5,
+    fastest_days: 1,
+    slowest_days: 12,
+    to_read: 2,
+    waiting: 1,
+    patience_days: 14,
+    overdue: [
+      { job_id: 1, title: "Python Intern", company: "Amberline", days: 30 },
+      ...[2, 3, 4, 5].map((job_id) => ({
+        job_id,
+        title: `Trainee ${job_id}`,
+        company: "",
+        days: 20,
+      })),
+    ],
+  },
+  companies: [
+    {
+      ...group,
+      name: "Amberline",
+      search: "amberline",
+      listings: 3,
+      applied: 2,
+      answered: 1,
+      interviews: 1,
+    },
+    ...["B&B", "C", "D", "E", "F", "G", "H", "I"].map((name) => ({
+      ...group,
+      name,
+      search: name.toLowerCase(),
+    })),
+  ],
+  without_company: 1,
+  positions: [{ ...group, name: "backend", listings: 5 }],
+  sources: [{ ...group, name: "linkedin.com alert", listings: 4 }],
+  weeks: [
+    {
+      first_day: "2026-12-14",
+      last_day: "2026-12-20",
+      found: 4,
+      suggested: 3,
+      applied: 2,
+      answered: 1,
+      ai_requests: 8,
+      ai_cost: { usd: 0.25, calls_without_price: 1 },
+    },
+    {
+      first_day: "2026-12-21",
+      last_day: "2026-12-23",
+      found: 1,
+      suggested: 1,
+      applied: 0,
+      answered: 0,
+      ai_requests: 0,
+      ai_cost: nothing,
+    },
+  ],
+  months: [],
+  ai: {
+    has_prices: true,
+    requests: 20,
+    cost: { usd: 1.2, calls_without_price: 2 },
+    usd_per_application: 0.1,
+    operations: [
+      {
+        operation: "assessment",
+        count: 12,
+        cost: { usd: 0.2, calls_without_price: 2 },
+        usd_each: 0.02,
+      },
+      {
+        operation: "letter",
+        count: 8,
+        cost: { usd: 1, calls_without_price: 0 },
+        usd_each: 0.125,
+      },
+      { operation: "revision", count: 0, cost: nothing, usd_each: null },
+    ],
+  },
 };

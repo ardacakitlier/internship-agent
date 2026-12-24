@@ -190,6 +190,19 @@ def test_an_application_confirmed_late_is_looked_for_from_the_day_it_left(
     assert first_day([sent], "2026-12-12T10:00:00+00:00").isoformat() == "2026-12-10"
 
 
+def test_an_application_made_by_hand_after_a_failed_email_has_its_own_day(
+    world, store: Store
+) -> None:
+    store.mark_applied(1, "manual")
+    store._db.executescript(
+        """DELETE FROM events;
+           INSERT INTO events (job_id, kind, at) VALUES (1, 'sending', '2026-12-01 10:00:00');
+           UPDATE drafts SET updated_at = '2026-12-10 10:00:00'"""
+    )
+    (sent,) = store.sent_applications()
+    assert sent.applied_at.day == 10
+
+
 def test_a_corrected_rejection_is_looked_for_again(world, store: Store) -> None:
     """Nobody read the inbox for it in the meantime."""
     store.set_stage(1, "rejection", 1)

@@ -15,6 +15,7 @@
     "commute": "Commute",
     "skills": "Skills",
     "cv": "CV",
+    "analytics": "Analytics",
     "usage": "AI usage",
     "profile": "Profile",
     "settings": "Settings",
@@ -656,6 +657,129 @@
     "withVersion": "with CV version {{number}}",
     "noLetters": "No letters yet",
     "noLettersHint": "One is written when you press Apply in Telegram."
+  },
+  "analytics": {
+    "submitted": "Submitted applications",
+    "outcome": {
+      "answered": "Answered",
+      "interview": "Led to an interview",
+      "job_offer": "Led to a job offer"
+    },
+    "ofApplications_one": "{{part, number}} of {{count, number}} application",
+    "ofApplications_other": "{{part, number}} of {{count, number}} applications",
+    "nothingSubmitted": "No application yet",
+    "counting": "An answer counts once you have noted in Telegram what it means.",
+    "tooFew_one": "Percentages appear from {{count, number}} application on.",
+    "tooFew_other": "Percentages appear from {{count, number}} applications on.",
+    "course": "From listing to application",
+    "courseHint": "How many of the listings were suggested to you, and what you did with them",
+    "step": {
+      "found": "Found",
+      "suggested": "Suggested to you",
+      "letter": "Letter written",
+      "applied": "Applied"
+    },
+    "of": {
+      "found": "{{percent}} of the listings",
+      "suggested": "{{percent}} of the suggestions"
+    },
+    "answers": "How long answers take",
+    "median": "Half of the answers came within",
+    "days_one": "{{count, number}} day",
+    "days_other": "{{count, number}} days",
+    "range": "Fastest and slowest",
+    "rangeDays": "{{from, number}} and {{to, number}} days",
+    "noAnswers": "No answer yet",
+    "toRead": "Answers you have not judged yet",
+    "waiting_one": "Sent in the last day, no answer yet",
+    "waiting_other": "Sent in the last {{count, number}} days, no answer yet",
+    "overdue_one": "No answer for more than a day",
+    "overdue_other": "No answer for more than {{count, number}} days",
+    "showOverdue": "Show all {{count, number}}",
+    "trends": "Over time",
+    "trendsHint": "Recorded since {{date}}. The lighter bar is the current week or month so far.",
+    "trendsEmpty": {
+      "weeks": "The chart starts with the first full week.",
+      "months": "The chart starts with the first full month."
+    },
+    "period": "Period",
+    "periods": {
+      "weeks": "Weeks",
+      "months": "Months"
+    },
+    "week": "Week from",
+    "month": "Month",
+    "soFar": "{{period}}, so far",
+    "chart": {
+      "found": "Listings found",
+      "suggested": "Suggested to you",
+      "applied": "Applications",
+      "answered": "Answers",
+      "ai_requests": "AI requests",
+      "cost": "Estimated AI cost"
+    },
+    "costGaps": "The price of some requests is not known, so a bar can be missing or too low.",
+    "groups": "Where applications go",
+    "groupBy": "Group by",
+    "by": {
+      "companies": "Companies",
+      "positions": "Positions",
+      "sources": "Sources"
+    },
+    "groupHint": {
+      "companies": "Different spellings of a company count as one",
+      "positions": "Read from the words in the title, without AI",
+      "sources": "A listing on several sites counts for the site that had it first"
+    },
+    "name": {
+      "companies": "Company",
+      "positions": "Position",
+      "sources": "Source"
+    },
+    "column": {
+      "listings": "Listings",
+      "suggested": "Suggested",
+      "applied": "Applied",
+      "answered": "Answered",
+      "interviews": "Interviews"
+    },
+    "withoutCompany_one": "{{count, number}} listing does not name its company.",
+    "withoutCompany_other": "{{count, number}} listings do not name their company.",
+    "showAll": "Show all {{count, number}}",
+    "position": {
+      "backend": "Backend",
+      "frontend": "Frontend and web",
+      "fullstack": "Full-stack",
+      "mobile": "Mobile",
+      "data": "Data",
+      "ai": "AI and machine learning",
+      "infrastructure": "Cloud and infrastructure",
+      "testing": "Testing",
+      "security": "Security",
+      "embedded": "Embedded and electronics",
+      "software": "General software",
+      "support": "IT and support",
+      "other": "Other"
+    },
+    "ai": "What the AI cost",
+    "aiHint": "Since the first request",
+    "aiEmpty": "No AI request is recorded. In free mode, rules do the work.",
+    "aiLimits": "Today and limits",
+    "work": "Work",
+    "count": "Count",
+    "each": "Each",
+    "total": "Together",
+    "operation": {
+      "assessment": "Reading listings",
+      "letter": "Writing letters",
+      "revision": "Changing letters"
+    },
+    "all": "All",
+    "perApplication": "Per application",
+    "perApplicationHint": "The cost per application includes the listings that led to nothing.",
+    "missingPrice_one": "{{count, number}} request without a known price is not included.",
+    "missingPrice_other": "{{count, number}} requests without a known price are not included.",
+    "incomplete": "{{cost}}, incomplete"
   },
   "usage": {
     "mode": "Mode",

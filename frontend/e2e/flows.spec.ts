@@ -55,7 +55,7 @@ test("clears filters and moves between pages", async ({ page }) => {
   await visit(page, "/discover?min_score=90&work=remote");
   await expect(page.getByText("2 internships")).toBeVisible();
   await page.getByRole("button", { name: "Clear filters" }).click();
-  await expect(page.getByText("42 internships")).toBeVisible();
+  await expect(page.getByText("45 internships")).toBeVisible();
   await page.getByRole("button", { name: "Next" }).click();
   await expect(page.getByText("Page 2 of 2")).toBeVisible();
   await expect(page.getByRole("button", { name: "Next" })).toBeDisabled();
@@ -456,6 +456,42 @@ test("shows charts as bars and as a table", async ({ page }) => {
   await chart.getByRole("button", { name: /Show as table/ }).click();
   await expect(chart.getByRole("row")).toHaveCount(31);
   await expectAccessible(page);
+});
+
+test("compares weeks and months", async ({ page }) => {
+  await visit(page, "/analytics");
+  const trends = page.getByRole("region", { name: "Over time" });
+  await trends.locator(".recharts-bar-rectangle path").first().hover();
+  await expect(trends.getByText(/–.*20\d\d/)).toBeVisible();
+  const cost = trends
+    .locator("div")
+    .filter({ has: page.getByRole("heading", { name: /AI cost/ }) });
+  await cost.last().locator(".recharts-bar-rectangle path").nth(1).hover();
+  await expect(cost.last().getByText(/^≈ \$.*, incomplete$/)).toBeVisible();
+  await trends.getByText("Months").click();
+  await expect(page).toHaveURL(/by=months/);
+  await trends.getByRole("button", { name: /Show as table/ }).click();
+  await expect(trends.getByRole("rowheader").last()).toHaveText(/^[A-Z][a-z]+ 20\d\d$/);
+  await page.getByRole("region", { name: "Where applications go" }).getByText("Sources").click();
+  await expect(page.getByRole("row", { name: /^Greenhouse/ })).toBeVisible();
+  await expectAccessible(page);
+});
+
+test("says so when the cost of a week is unknown", async ({ page }) => {
+  await page.route("**/api/v1/analytics", async (route) => {
+    const response = await route.fetch();
+    const data = (await response.json()) as { weeks: { ai_cost: object }[] };
+    for (const week of data.weeks.slice(1, 3)) {
+      week.ai_cost = { usd: null, calls_without_price: 5 };
+    }
+    await route.fulfill({ response, json: data });
+  });
+  await visit(page, "/analytics");
+  const trends = page.getByRole("region", { name: "Over time" });
+  const chart = trends.locator(".recharts-wrapper").last();
+  const { width = 0 } = (await chart.boundingBox()) ?? {};
+  await chart.hover({ position: { x: width * 0.42, y: 60 } });
+  await expect(trends.getByText("No prices")).toBeVisible();
 });
 
 test("marks the demo on every page", async ({ page }) => {

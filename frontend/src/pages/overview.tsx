@@ -4,7 +4,8 @@ import { useTranslation } from "react-i18next";
 import { Link } from "react-router";
 import type { Activity, JobSummary, Overview as Data, PlannedInterview } from "@/api/client";
 import { useOverview } from "@/api/queries";
-import { ChartPanel, DailyBars } from "@/components/chart";
+import { ChartPanel, TimeBars } from "@/components/chart";
+import { Figure, Figures } from "@/components/figures";
 import { FallbackStatus } from "@/components/fallback-status";
 import { Page } from "@/components/page";
 import { Fact, Facts, Panel } from "@/components/panel";
@@ -84,29 +85,6 @@ function Greeting({ data }: { data: Data }) {
   );
 }
 
-function Figure({
-  to,
-  name,
-  value,
-  hint,
-}: {
-  to: string;
-  name: string;
-  value: ReactNode;
-  hint?: string;
-}) {
-  return (
-    <Link
-      to={to}
-      className="group block bg-card p-4 transition-colors duration-150 hover:bg-hover focus-visible:-outline-offset-2"
-    >
-      <span className="block text-sm text-muted">{name}</span>
-      <span className="mt-1 block text-2xl font-semibold tracking-tight tabular-nums">{value}</span>
-      {hint && <span className="mt-1 block text-sm text-muted">{hint}</span>}
-    </Link>
-  );
-}
-
 /** Two limits of their own, so neither may look like a part of the other. */
 function UsedToday({ ai }: { ai: Data["ai"] }) {
   const { t } = useTranslation();
@@ -131,13 +109,12 @@ function UsedToday({ ai }: { ai: Data["ai"] }) {
   );
 }
 
-/** One panel with four cells: these numbers belong together. */
-function Figures({ data }: { data: Data }) {
+function Totals({ data }: { data: Data }) {
   const { t } = useTranslation();
   const format = useFormat();
   const { discovered, ai } = data;
   return (
-    <div className="grid grid-cols-2 gap-px overflow-hidden rounded-lg border bg-border xl:grid-cols-4">
+    <Figures>
       <Figure
         to="/discover"
         name={t("overview.discovered")}
@@ -167,7 +144,7 @@ function Figures({ data }: { data: Data }) {
           ? { value: t("usage.modes.free"), hint: t("overview.aiFree") }
           : { value: <UsedToday ai={ai} /> })}
       />
-    </div>
+    </Figures>
   );
 }
 
@@ -228,7 +205,7 @@ function FoundPerDay({ data }: { data: Data }) {
       {days.length === 0 ? (
         <p className="py-6 text-center text-sm text-muted">{t("overview.perDayEmpty")}</p>
       ) : (
-        <DailyBars
+        <TimeBars
           data={days}
           height={180}
           series={[{ key: "count", label: t("overview.listings"), color: "var(--chart-1)" }]}
@@ -383,7 +360,7 @@ export function Component() {
     <Page>
       <Greeting data={data} />
       <Attention counts={data.attention} />
-      <Figures data={data} />
+      <Totals data={data} />
       <div className="grid items-start gap-5 lg:grid-cols-3">
         <div className="min-w-0 space-y-5 lg:col-span-2">
           {data.discovered.total === 0 ? (

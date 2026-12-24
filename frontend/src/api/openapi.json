@@ -951,6 +951,58 @@
         }
       }
     },
+    "/api/v1/analytics": {
+      "get": {
+        "tags": [
+          "analytics"
+        ],
+        "summary": "Analytics",
+        "description": "How applications went, by company, position and time, and what the AI cost for them.",
+        "operationId": "analytics_api_v1_analytics_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Analytics"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Asked by another website",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorAnswer"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "A parameter is not valid",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorAnswer"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Local data cannot be read",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorAnswer"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/usage": {
       "get": {
         "tags": [
@@ -1236,6 +1288,49 @@
         ],
         "title": "Activity"
       },
+      "AiNumbers": {
+        "properties": {
+          "has_prices": {
+            "type": "boolean",
+            "title": "Has Prices"
+          },
+          "requests": {
+            "type": "integer",
+            "title": "Requests"
+          },
+          "cost": {
+            "$ref": "#/components/schemas/Cost"
+          },
+          "usd_per_application": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Usd Per Application",
+            "description": "Everything the AI cost, also for listings that led to nothing, divided by the submitted applications. Null without a price or an application"
+          },
+          "operations": {
+            "items": {
+              "$ref": "#/components/schemas/OperationNumbers"
+            },
+            "type": "array",
+            "title": "Operations"
+          }
+        },
+        "type": "object",
+        "required": [
+          "has_prices",
+          "requests",
+          "cost",
+          "usd_per_application",
+          "operations"
+        ],
+        "title": "AiNumbers"
+      },
       "AiSettings": {
         "properties": {
           "mode": {
@@ -1314,6 +1409,163 @@
           "fallback"
         ],
         "title": "AiSummary"
+      },
+      "Analytics": {
+        "properties": {
+          "first_day": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "First Day",
+            "description": "Since when each step is recorded. Null when nothing is yet"
+          },
+          "course": {
+            "items": {
+              "$ref": "#/components/schemas/Reached"
+            },
+            "type": "array",
+            "title": "Course"
+          },
+          "answers": {
+            "$ref": "#/components/schemas/Answers"
+          },
+          "companies": {
+            "items": {
+              "$ref": "#/components/schemas/CompanyNumbers"
+            },
+            "type": "array",
+            "title": "Companies"
+          },
+          "without_company": {
+            "type": "integer",
+            "title": "Without Company"
+          },
+          "positions": {
+            "items": {
+              "$ref": "#/components/schemas/PositionNumbers"
+            },
+            "type": "array",
+            "title": "Positions"
+          },
+          "sources": {
+            "items": {
+              "$ref": "#/components/schemas/GroupNumbers"
+            },
+            "type": "array",
+            "title": "Sources"
+          },
+          "weeks": {
+            "items": {
+              "$ref": "#/components/schemas/PeriodNumbers"
+            },
+            "type": "array",
+            "title": "Weeks",
+            "description": "From Monday, the last twelve. One that began before the recording is left out"
+          },
+          "months": {
+            "items": {
+              "$ref": "#/components/schemas/PeriodNumbers"
+            },
+            "type": "array",
+            "title": "Months",
+            "description": "The last twelve, with the same rule"
+          },
+          "ai": {
+            "$ref": "#/components/schemas/AiNumbers"
+          }
+        },
+        "type": "object",
+        "required": [
+          "first_day",
+          "course",
+          "answers",
+          "companies",
+          "without_company",
+          "positions",
+          "sources",
+          "weeks",
+          "months",
+          "ai"
+        ],
+        "title": "Analytics",
+        "description": "Counted from what the agent recorded, from the first listing until now."
+      },
+      "Answers": {
+        "properties": {
+          "median_days": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Median Days",
+            "description": "From the application to the answer. Null when no answer has a known time"
+          },
+          "fastest_days": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Fastest Days"
+          },
+          "slowest_days": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Slowest Days"
+          },
+          "to_read": {
+            "type": "integer",
+            "title": "To Read",
+            "description": "Applications with an answer the student has not judged yet"
+          },
+          "waiting": {
+            "type": "integer",
+            "title": "Waiting",
+            "description": "Without an answer, for at most `patience_days`"
+          },
+          "patience_days": {
+            "type": "integer",
+            "title": "Patience Days"
+          },
+          "overdue": {
+            "items": {
+              "$ref": "#/components/schemas/Unanswered"
+            },
+            "type": "array",
+            "title": "Overdue",
+            "description": "Without an answer for longer than that"
+          }
+        },
+        "type": "object",
+        "required": [
+          "median_days",
+          "fastest_days",
+          "slowest_days",
+          "to_read",
+          "waiting",
+          "patience_days",
+          "overdue"
+        ],
+        "title": "Answers"
       },
       "ApplicationDetail": {
         "properties": {
@@ -2286,6 +2538,50 @@
         ],
         "title": "CommuteView"
       },
+      "CompanyNumbers": {
+        "properties": {
+          "name": {
+            "type": "string",
+            "title": "Name"
+          },
+          "listings": {
+            "type": "integer",
+            "title": "Listings"
+          },
+          "suggested": {
+            "type": "integer",
+            "title": "Suggested"
+          },
+          "applied": {
+            "type": "integer",
+            "title": "Applied"
+          },
+          "answered": {
+            "type": "integer",
+            "title": "Answered"
+          },
+          "interviews": {
+            "type": "integer",
+            "title": "Interviews"
+          },
+          "search": {
+            "type": "string",
+            "title": "Search",
+            "description": "Finds every spelling of the name among the listings"
+          }
+        },
+        "type": "object",
+        "required": [
+          "name",
+          "listings",
+          "suggested",
+          "applied",
+          "answered",
+          "interviews",
+          "search"
+        ],
+        "title": "CompanyNumbers"
+      },
       "Cost": {
         "properties": {
           "usd": {
@@ -3212,6 +3508,45 @@
           "bottom"
         ],
         "title": "FreeTime"
+      },
+      "GroupNumbers": {
+        "properties": {
+          "name": {
+            "type": "string",
+            "title": "Name"
+          },
+          "listings": {
+            "type": "integer",
+            "title": "Listings"
+          },
+          "suggested": {
+            "type": "integer",
+            "title": "Suggested"
+          },
+          "applied": {
+            "type": "integer",
+            "title": "Applied"
+          },
+          "answered": {
+            "type": "integer",
+            "title": "Answered"
+          },
+          "interviews": {
+            "type": "integer",
+            "title": "Interviews"
+          }
+        },
+        "type": "object",
+        "required": [
+          "name",
+          "listings",
+          "suggested",
+          "applied",
+          "answered",
+          "interviews"
+        ],
+        "title": "GroupNumbers",
+        "description": "Listings with something in common. Each number after the first is a part of it."
       },
       "Health": {
         "properties": {
@@ -4397,6 +4732,47 @@
         ],
         "title": "NamedListing"
       },
+      "OperationNumbers": {
+        "properties": {
+          "operation": {
+            "type": "string",
+            "enum": [
+              "assessment",
+              "letter",
+              "revision"
+            ],
+            "title": "Operation"
+          },
+          "count": {
+            "type": "integer",
+            "title": "Count",
+            "description": "Listings or letters. One can take more than one request"
+          },
+          "cost": {
+            "$ref": "#/components/schemas/Cost"
+          },
+          "usd_each": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Usd Each",
+            "description": "Of those with a known price"
+          }
+        },
+        "type": "object",
+        "required": [
+          "operation",
+          "count",
+          "cost",
+          "usd_each"
+        ],
+        "title": "OperationNumbers"
+      },
       "Overview": {
         "properties": {
           "first_name": {
@@ -4524,6 +4900,57 @@
         ],
         "title": "Overview"
       },
+      "PeriodNumbers": {
+        "properties": {
+          "first_day": {
+            "type": "string",
+            "format": "date",
+            "title": "First Day"
+          },
+          "last_day": {
+            "type": "string",
+            "format": "date",
+            "title": "Last Day",
+            "description": "Today for the newest one, which is not over yet"
+          },
+          "found": {
+            "type": "integer",
+            "title": "Found"
+          },
+          "suggested": {
+            "type": "integer",
+            "title": "Suggested"
+          },
+          "applied": {
+            "type": "integer",
+            "title": "Applied"
+          },
+          "answered": {
+            "type": "integer",
+            "title": "Answered"
+          },
+          "ai_requests": {
+            "type": "integer",
+            "title": "Ai Requests"
+          },
+          "ai_cost": {
+            "$ref": "#/components/schemas/Cost"
+          }
+        },
+        "type": "object",
+        "required": [
+          "first_day",
+          "last_day",
+          "found",
+          "suggested",
+          "applied",
+          "answered",
+          "ai_requests",
+          "ai_cost"
+        ],
+        "title": "PeriodNumbers",
+        "description": "A week or a month. Everything counts in the one in which it happened."
+      },
       "PlannedInterview": {
         "properties": {
           "job_id": {
@@ -4622,6 +5049,59 @@
         "title": "PlannedInterview",
         "description": "Times are those of the clock in Warsaw, wherever the page is opened."
       },
+      "PositionNumbers": {
+        "properties": {
+          "name": {
+            "type": "string",
+            "enum": [
+              "backend",
+              "frontend",
+              "fullstack",
+              "mobile",
+              "data",
+              "ai",
+              "infrastructure",
+              "testing",
+              "security",
+              "embedded",
+              "software",
+              "support",
+              "other"
+            ],
+            "title": "Name"
+          },
+          "listings": {
+            "type": "integer",
+            "title": "Listings"
+          },
+          "suggested": {
+            "type": "integer",
+            "title": "Suggested"
+          },
+          "applied": {
+            "type": "integer",
+            "title": "Applied"
+          },
+          "answered": {
+            "type": "integer",
+            "title": "Answered"
+          },
+          "interviews": {
+            "type": "integer",
+            "title": "Interviews"
+          }
+        },
+        "type": "object",
+        "required": [
+          "name",
+          "listings",
+          "suggested",
+          "applied",
+          "answered",
+          "interviews"
+        ],
+        "title": "PositionNumbers"
+      },
       "ProfileView": {
         "properties": {
           "name": {
@@ -4708,6 +5188,81 @@
           "remaining"
         ],
         "title": "Quota"
+      },
+      "Reached": {
+        "properties": {
+          "step": {
+            "type": "string",
+            "enum": [
+              "found",
+              "suggested",
+              "letter",
+              "applied",
+              "answered",
+              "interview",
+              "job_offer"
+            ],
+            "title": "Step"
+          },
+          "count": {
+            "type": "integer",
+            "title": "Count"
+          },
+          "base": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "found",
+                  "suggested",
+                  "letter",
+                  "applied",
+                  "answered",
+                  "interview",
+                  "job_offer"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Base",
+            "description": "What `count` is a part of. Null for all listings"
+          },
+          "base_count": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Base Count"
+          },
+          "percent": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Percent",
+            "description": "Null when `base_count` is below 10: one more would change it by 10 points"
+          }
+        },
+        "type": "object",
+        "required": [
+          "step",
+          "count",
+          "base",
+          "base_count",
+          "percent"
+        ],
+        "title": "Reached",
+        "description": "How many listings got this far, also those that went on or ended after it."
       },
       "ScoreParts": {
         "properties": {
@@ -4886,6 +5441,35 @@
         ],
         "title": "SkillsView",
         "description": "Counted from listings that are still open and that nothing but the score rules out."
+      },
+      "Unanswered": {
+        "properties": {
+          "job_id": {
+            "type": "integer",
+            "title": "Job Id"
+          },
+          "title": {
+            "type": "string",
+            "title": "Title"
+          },
+          "company": {
+            "type": "string",
+            "title": "Company"
+          },
+          "days": {
+            "type": "integer",
+            "title": "Days"
+          }
+        },
+        "type": "object",
+        "required": [
+          "job_id",
+          "title",
+          "company",
+          "days"
+        ],
+        "title": "Unanswered",
+        "description": "An application that nobody has answered for long."
       },
       "Usage": {
         "properties": {
