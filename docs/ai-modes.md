@@ -49,11 +49,14 @@ afterwards, in every search.
 This includes good listings that wait because a day already had enough offers. Before one is offered,
 the same check is made. If its answer is outdated and the limit is reached, the rules judge it and the
 card says so, and Claude reads it as soon as a request is left. Offers that you have already seen do
-not change. A listing that Claude has read and Python then rejected stays rejected, unless the company
-edits it.
+not change. A listing that Claude has read and Python then rejected, because a requirement is clearly not
+met, stays rejected, unless the company edits it. One with a low score is kept: missing skills can be learned,
+and your profile can change. Looking at it again costs nothing until then. After that, Claude reads it again,
+within your limits, and the most promising listings come first.
 
 **What Claude is not asked.** Its instructions and the format of its answers did not change, so stored
-answers stay valid. Graduation, the year of studies and wishes about languages are read by the rules in
+answers stay valid. With `skill_levels` in your profile, Claude sees them too, and reads open listings once
+more. Graduation, the year of studies and wishes about languages are read by the rules in
 every mode. Where both read the same thing, such as weekly hours, Claude's answer counts. Rules alone
 never drop a listing for good, also not one that Claude has read.
 

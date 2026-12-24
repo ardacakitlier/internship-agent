@@ -104,7 +104,7 @@ def test_rules_work_without_ai(profile, make_job) -> None:
         "Wymagamy: język polski biegle."
     )
     facts = RuleAssistant().assess(job, profile)
-    assert facts.skill_match == 72
+    assert facts.skill_match == 30 + 44 + 5
     assert facts.weekly_hours == 20
     assert facts.office_address == "ul. Prosta 51"
     assert [need.code for need in facts.required_languages] == ["pl"]
@@ -112,7 +112,7 @@ def test_rules_work_without_ai(profile, make_job) -> None:
 
 def test_rules_do_not_match_inside_words(profile, make_job) -> None:
     job = make_job(title="Intern", description="MySQLite and Pythonic")
-    assert RuleAssistant().assess(job, profile).skill_match == 40
+    assert RuleAssistant().assess(job, profile).skill_match == 30
 
 
 def test_fixed_letter_uses_only_the_profile(profile, make_job) -> None:

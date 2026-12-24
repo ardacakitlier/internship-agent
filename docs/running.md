@@ -40,7 +40,7 @@ internship-agent demo
 ```
 Backend Internship (Python)
 Made-up Maps
-Match: 80/100
+Technical match: 84/100
 ✅ You can apply
 Commute: 18 min
 🔎 Judged by keywords, not read by the AI

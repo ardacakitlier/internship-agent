@@ -7,7 +7,7 @@ Language = Literal["tr", "en"]
 
 _TEXTS: dict[str, tuple[str, str]] = {
     # key: (Turkish, English)
-    "score": ("Uyum", "Match"),
+    "score": ("Teknik eşleşme", "Technical match"),
     "may_apply_eligible": ("✅ Başvurabilirsin", "✅ You can apply"),
     "may_apply_conditional": (
         "❔ Koşullu uygun: önce netleşmesi gereken var",
@@ -157,10 +157,10 @@ _TEXTS: dict[str, tuple[str, str]] = {
     "status": (
         "Bekleyen: {offered}\nBaşvurulan: {applied}\n  Görüşme: {interviews}\n"
         "  İş teklifi: {job_offers}\n  Ret: {rejections}\nGeçilen: {skipped}\n"
-        "Elenen: {rejected}\nKararsız: {undecided}",
+        "Elenen: {rejected}\nÖnerilmeyen, saklanan: {undecided}",
         "Waiting: {offered}\nApplied: {applied}\n  Interview: {interviews}\n"
         "  Job offer: {job_offers}\n  Rejection: {rejections}\nSkipped: {skipped}\n"
-        "Filtered out: {rejected}\nUndecided: {undecided}",
+        "Filtered out: {rejected}\nNot recommended, kept: {undecided}",
     ),
     # What happens after an application
     "reply": (
@@ -507,7 +507,7 @@ _TEXTS: dict[str, tuple[str, str]] = {
         "Commute is {minutes} min, limit {limit}",
     ),
     "skills_missing": ("Profilinde yok: {names}", "Not in your profile: {names}"),
-    "low_score": ("Uyum düşük: {score}", "Low match: {score}"),
+    "low_score": ("Teknik eşleşme düşük: {score}", "Low technical match: {score}"),
     # What a program finds in the CV: cv_<name of the check>_<whether it is good>
     "cv_opens_good": ("Dosya açılıyor", "The file opens"),
     "cv_opens_bad": (

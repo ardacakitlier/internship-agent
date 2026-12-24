@@ -91,8 +91,7 @@ def decide(
     checks = check(job, assessment, profile, trip, by_rules)
     unmet = [one for one in checks if one.state == "unmet" and not one.is_optional]
     blockers = [one.say(text) for one in unmet]
-    is_too_low = score < profile.min_score
-    if is_too_low:
+    if score < profile.min_score:  # Not worth an offer. It does not close the listing.
         blockers.append(text("low_score", score=score))
     # What is met is on the page. Here, only the week is worth a line.
     pros = [one.say(text) for one in checks if one.kind == "time" and one.state == "met"]
@@ -107,8 +106,7 @@ def decide(
         keep=keep,
         score=score,
         has_conflict=bool(unmet),
-        is_doubtful=not (by_rules or is_too_low or keep)
-        and all(one.is_only_in_text for one in unmet),
+        is_doubtful=bool(unmet) and not by_rules and all(one.is_only_in_text for one in unmet),
         by_rules=by_rules,
         commute_minutes=trip.from_home,
         commute_is_exact=trip.is_exact,

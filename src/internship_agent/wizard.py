@@ -11,7 +11,7 @@ from typing import Any
 import yaml
 from pydantic import ValidationError
 
-from .models import CEFR_ORDER
+from .models import CEFR_ORDER, SkillLevel
 from .private_files import owner_only
 from .profile import WEEKDAYS, BusyBlock, Profile, without_values
 
@@ -22,6 +22,7 @@ _DAYS = {
     "tr": ("Pazartesi", "Salı", "Çarşamba", "Perşembe", "Cuma"),
     "en": ("Monday", "Tuesday", "Wednesday", "Thursday", "Friday"),
 }
+_SKILL_LEVELS: dict[str, SkillLevel] = {"1": "beginner", "2": "intermediate", "3": "advanced"}
 _COORDINATES = re.compile(r"^\s*(-?\d{1,2}\.\d+)\s*[,; ]\s*(-?\d{1,3}\.\d+)\s*$")
 
 
@@ -87,6 +88,8 @@ class Wizard:
             t("Kendini bir iki cümleyle anlat (İngilizce)", "One or two sentences about you")
         )
         data["skills"] = self._list(t("Bildiğin teknolojiler", "Technologies you know"))
+        if levels := self._skill_levels(data["skills"]):
+            data["skill_levels"] = levels
         data["interests"] = self._list(
             t("Hangi alanlarda staj istersin (İngilizce, örn. backend, data)", "Fields you want")
         )
@@ -101,6 +104,26 @@ class Wizard:
         data["accept_remote"] = self._yes(t("Uzaktan staj da olsun mu", "Include remote ones"))
         data["weekly_busy"] = self._week()
         return data
+
+    def _skill_levels(self, skills: list[str]) -> dict[str, SkillLevel]:
+        if not skills:
+            return {}
+        self._say(
+            self._t(
+                "Her birini ne kadar biliyorsun? 1: derste gördüm, 2: küçük bir programı kendim "
+                "yazarım, 3: kendi başıma proje yaptım. Emin değilsen boş bırak.",
+                "How well do you know each? 1: seen in a course, 2: I write a small program "
+                "alone, 3: I made a project alone. Leave it empty if you are not sure.",
+            )
+        )
+        levels: dict[str, SkillLevel] = {}
+        for skill in skills:
+            while answer := self._ask(f"{skill} [1-3]: ").strip():
+                if answer in _SKILL_LEVELS:
+                    levels[skill] = _SKILL_LEVELS[answer]
+                    break
+                self._say("1, 2, 3")
+        return levels
 
     def _projects(self) -> list[dict[str, str]]:
         self._say(

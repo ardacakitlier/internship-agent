@@ -545,7 +545,7 @@ def test_status_counts_undecided_listings(world, store, make_job, make_assessmen
     store.add_job(make_job(title="Data Intern"))
     store.save_evaluation(1, make_assessment(), Decision(keep=False, score=40, by_rules=True))
     world.bot.handle(Event(message_id=5, text="/status"))
-    assert "Undecided: 1" in world.chat.last
+    assert "Not recommended, kept: 1" in world.chat.last
 
 
 # --- After an application ---

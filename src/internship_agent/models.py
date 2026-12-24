@@ -8,6 +8,9 @@ from pydantic import BaseModel, Field
 Cefr = Literal["A1", "A2", "B1", "B2", "C1", "C2"]
 CEFR_ORDER: tuple[Cefr, ...] = ("A1", "A2", "B1", "B2", "C1", "C2")
 Workplace = Literal["remote", "hybrid", "office"]
+# 'beginner': seen in a course, and needs help to write something. 'intermediate': writes a small
+# program alone. 'advanced': has made projects with it alone.
+SkillLevel = Literal["beginner", "intermediate", "advanced"]
 
 
 class Job(BaseModel):

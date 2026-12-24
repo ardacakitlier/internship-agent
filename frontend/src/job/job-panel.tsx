@@ -11,7 +11,7 @@ import {
 import type { ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import { Link } from "react-router";
-import type { ApplicationDetail, JobDetail } from "@/api/client";
+import type { ApplicationDetail, JobDetail, Match } from "@/api/client";
 import { useJob } from "@/api/queries";
 import { Fact, Facts } from "@/components/panel";
 import { ErrorState, Loading } from "@/components/states";
@@ -28,6 +28,7 @@ import { JobStatusIcon, JobStatusLabel } from "./status";
 import { useJobPanel } from "./use-job-panel";
 
 type Need = NonNullable<JobDetail["skills"]>[number];
+type Keywords = NonNullable<NonNullable<JobDetail["score"]>["keywords"]>;
 
 function Section({ title, children }: { title: string; children: ReactNode }) {
   return (
@@ -46,7 +47,7 @@ function SkillNeeds({ needs, title }: { needs: Need[]; title?: string }) {
     <div>
       {title && <p className="text-sm text-muted">{title}</p>}
       <ul className="flex flex-wrap gap-x-4 gap-y-1">
-        {needs.map(({ options, yours, is_optional: isOptional }) => {
+        {needs.map(({ options, yours, level, is_optional: isOptional }) => {
           const Icon = yours ? Check : isOptional ? Minus : X;
           const color = yours ? "text-success" : isOptional ? "text-muted" : "text-error";
           return (
@@ -54,6 +55,7 @@ function SkillNeeds({ needs, title }: { needs: Need[]; title?: string }) {
               <Icon className={cn("mt-0.5 size-4 shrink-0", color)} aria-hidden />
               <span>
                 {options.join(t("job.or"))}
+                {level && <span className="text-muted"> ({t(`skillLevel.${level}`)})</span>}
                 <span className="sr-only">, {t(yours ? "skills.yours" : "skills.missing")}</span>
               </span>
             </li>
@@ -78,6 +80,57 @@ function SkillsRow({ needs }: { needs: Need[] }) {
   );
 }
 
+/** Every skill that the listing names, and what it brings of the most it could. */
+function CountedSkills({ parts }: { parts: Keywords }) {
+  const { t } = useTranslation();
+  const { skills, worth, asked } = parts;
+  if (skills.length === 0) {
+    return <p className="mt-4 text-sm text-muted">{t("job.skillsNoneCounted")}</p>;
+  }
+  const part = (points: number, most: number) => (
+    <span className="shrink-0 font-mono tabular-nums">{t("job.scorePart", { points, most })}</span>
+  );
+  const about = ({ is_optional: isOptional, yours, level }: Keywords["skills"][number]) => {
+    const need = t(isOptional ? "skills.optional" : "skills.required");
+    if (!yours) return t("job.skillMissing", { need });
+    if (!level) return t("job.skillYoursOpen", { need, skill: yours });
+    return t("job.skillYours", { need, skill: yours, level: t(`skillLevel.${level}`) });
+  };
+  return (
+    <div className="mt-5">
+      <h4 className="mb-1.5 text-sm text-muted">{t("job.skillsCounted")}</h4>
+      <ul className="divide-y rounded-md border text-sm">
+        {skills.map((skill) => (
+          <li key={skill.options.join()} className="flex justify-between gap-4 px-3 py-2">
+            <span className="min-w-0 wrap-anywhere">
+              {skill.options.join(t("job.or"))}
+              <span className="block text-muted">{about(skill)}</span>
+            </span>
+            {part(skill.worth, skill.most)}
+          </li>
+        ))}
+        <li className="flex justify-between gap-4 px-3 py-2 font-medium">
+          {t("job.skillsTotal")}
+          {part(worth, asked)}
+        </li>
+      </ul>
+      <p className="mt-3 text-sm">
+        {t("job.skillsSum", {
+          most: parts.most_for_skills,
+          worth,
+          asked,
+          points: parts.for_skills,
+        })}
+      </p>
+      <p className="mt-1 text-sm text-muted">
+        {asked > skills.reduce((sum, { most }) => sum + most, 0) &&
+          `${t("job.skillsFew", { asked })} `}
+        {t("job.skillsRule")}
+      </p>
+    </div>
+  );
+}
+
 /** The sum that the agent worked out, one line for each part. */
 function ScoreParts({ job }: { job: JobDetail }) {
   const { t } = useTranslation();
@@ -85,14 +138,27 @@ function ScoreParts({ job }: { job: JobDetail }) {
   const { score, match } = job;
   if (!score || !match) return null;
   const { keywords } = score;
-  const lists = keywords && {
-    skills: keywords.skills.join(", ") || t("job.scoreNone"),
-    interests: keywords.interests.join(", ") || t("job.scoreNone"),
-  };
   return (
     <Section title={t("job.score")}>
       <Facts className="-mx-4 -my-2.5">
-        <Fact name={t("job.scoreSkills")}>{format.number(score.skills)}</Fact>
+        {keywords ? (
+          <>
+            <Fact name={t("job.scoreStart")}>{format.number(keywords.start)}</Fact>
+            <Fact name={t("job.scoreForSkills")}>
+              {t("job.scorePart", { points: keywords.for_skills, most: keywords.most_for_skills })}
+            </Fact>
+            <Fact
+              name={`${t("job.scoreForInterests")} (${keywords.interests.join(", ") || t("job.scoreNone")})`}
+            >
+              {t("job.scorePart", {
+                points: keywords.for_interests,
+                most: keywords.most_for_interests,
+              })}
+            </Fact>
+          </>
+        ) : (
+          <Fact name={t("job.scoreSkills")}>{format.number(score.skills)}</Fact>
+        )}
         <Fact name={t("job.scoreTrip")}>
           {score.commute > 0
             ? t("commute.pointsOff", { count: score.commute })
@@ -101,19 +167,13 @@ function ScoreParts({ job }: { job: JobDetail }) {
         <Fact name={t("match.label")}>{format.number(match.score)}</Fact>
         <Fact name={t("job.scoreMinimum")}>{format.number(score.minimum)}</Fact>
       </Facts>
-      <p className="mt-4 text-sm text-muted">
-        {match.assessed_by === "ai" && t("job.scoreByAi")}
-        {match.assessed_by === "rules" &&
-          (keywords
-            ? t("job.scoreByRules", {
-                start: keywords.start,
-                perSkill: keywords.per_skill,
-                perInterest: keywords.per_interest,
-                most: keywords.most,
-                ...lists,
-              })
-            : t("job.scoreOutdated"))}
-      </p>
+      {keywords ? (
+        <CountedSkills parts={keywords} />
+      ) : (
+        <p className="mt-4 text-sm text-muted">
+          {t(match.assessed_by === "ai" ? "job.scoreByAi" : "job.scoreOutdated")}
+        </p>
+      )}
     </Section>
   );
 }
@@ -326,9 +386,50 @@ function Details({ job }: { job: JobDetail }) {
   );
 }
 
-function Listing({ job }: { job: JobDetail }) {
+/** How well the skills fit, and whether the student may apply. Neither one changes the other. */
+function TwoAnswers({ job, match }: { job: JobDetail; match: Match }) {
   const { t } = useTranslation();
   const format = useFormat();
+  const { eligibility } = match;
+  const unmet = (job.requirements ?? []).filter(
+    ({ state, is_optional: isOptional }) => state === "unmet" && !isOptional,
+  ).length;
+  return (
+    <dl className="mt-5 grid gap-x-8 gap-y-5 sm:grid-cols-2">
+      <div>
+        <dt className="text-sm text-muted">{t("match.label")}</dt>
+        <dd>
+          <span className="flex items-baseline gap-3">
+            <span className="font-mono text-2xl font-medium tabular-nums">
+              {format.number(match.score)}
+            </span>
+            {match.level !== "ruled_out" && (
+              <span className="font-medium">{t(`match.${match.level}`)}</span>
+            )}
+          </span>
+          <ScoreMeter match={match} className="mt-2" />
+          <span className="mt-2 block text-sm text-muted">{t(`match.${match.assessed_by}`)}</span>
+        </dd>
+      </div>
+      {eligibility && (
+        <div>
+          <dt className="text-sm text-muted">{t("eligibility.label")}</dt>
+          <dd className="text-sm">
+            <EligibilityLabel eligibility={eligibility} className="mt-1 text-base font-medium" />
+            <span className="mt-1 block text-muted">
+              {eligibility === "not_eligible" && unmet > 0
+                ? t("eligibility.unmet", { count: unmet })
+                : t(`eligibility.${eligibility}Hint`)}
+            </span>
+          </dd>
+        </div>
+      )}
+    </dl>
+  );
+}
+
+function Listing({ job }: { job: JobDetail }) {
+  const { t } = useTranslation();
   return (
     <>
       <div className="p-5 sm:px-6">
@@ -338,31 +439,7 @@ function Listing({ job }: { job: JobDetail }) {
         </h2>
         <p className="mt-0.5 text-muted wrap-anywhere">{job.company || t("common.noCompany")}</p>
 
-        {job.match && (
-          <div className="mt-5">
-            <div className="flex items-baseline gap-3">
-              <span className="font-mono text-2xl font-medium tabular-nums">
-                {format.number(job.match.score)}
-              </span>
-              <span className="font-medium">{t(`match.${job.match.level}`)}</span>
-              <span className="ml-auto text-sm text-muted">
-                {t(`match.${job.match.assessed_by}`)}
-              </span>
-            </div>
-            <ScoreMeter match={job.match} className="mt-2" />
-            {job.match.eligibility && (
-              <p className="mt-4 text-sm">
-                <EligibilityLabel
-                  eligibility={job.match.eligibility}
-                  className="text-base font-medium"
-                />
-                <span className="block text-muted">
-                  {t(`eligibility.${job.match.eligibility}Hint`)}
-                </span>
-              </p>
-            )}
-          </div>
-        )}
+        {job.match && <TwoAnswers job={job} match={job.match} />}
 
         <div className="mt-5 flex flex-wrap items-center gap-2">
           {job.url ? (

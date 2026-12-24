@@ -160,8 +160,11 @@ def test_a_worse_second_answer_is_respected(program) -> None:
     program.profile.skills = ["Drawing"]
     program.claude.assessment["skill_match"] = 20
     assert program.search().offers == []
-    (rejected,) = program.store.jobs("rejected")
-    assert rejected.job.title == "Backend Intern 2"
+    asked = program.requests
+    assert program.waiting().decision.score == 20
+    assert program.store.jobs("rejected") == [], "missing skills can be learned"
+    program.search()
+    assert program.requests == asked, "the answer is known, so it costs nothing to keep the listing"
 
 
 def test_the_answer_comes_back_with_the_old_profile(program) -> None:
@@ -188,8 +191,10 @@ def test_python_decides_the_rest_without_a_request(program) -> None:
     assert waiting.decision.keep
     program.profile.min_score = 95
     program.search()
-    (rejected,) = program.store.jobs("rejected")
-    assert any("88" in reason for reason in rejected.decision.cons), "below the new minimum"
+    below = program.waiting().decision
+    assert not below.keep and any("88" in reason for reason in below.cons), "the new minimum"
+    program.profile.min_score = 60
+    assert len(program.search().offers) == 0 and program.waiting().decision.keep, "not lost"
     assert program.requests == 2
 
 

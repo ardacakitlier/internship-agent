@@ -2,7 +2,9 @@
 
 The rules order the work: the most promising listings get the AI's limited requests first. Rules
 alone may offer a listing, but never drop one for good. What they do not recommend stays undecided
-until the AI reads it, the listing or the profile changes, or it is no longer listed.
+until the AI reads it, the listing or the profile changes, or it is no longer listed. A low score
+drops nothing either, whoever gave it: missing skills can be learned. Only a requirement that is
+clearly not met does.
 """
 
 from collections.abc import Sequence
@@ -83,7 +85,9 @@ def search(
         store.save_evaluation(judged.id, judged.assessment, judged.decision)
         if judged.decision.keep:
             good.append(judged)
-        elif not (judged.decision.by_rules or judged.decision.is_doubtful):
+        elif judged.decision.has_conflict and not (
+            judged.decision.by_rules or judged.decision.is_doubtful
+        ):
             store.set_status(judged.id, "rejected", "; ".join(judged.decision.cons))
 
     rules = RuleAssistant()

@@ -27,9 +27,11 @@ languages, office address, how well the skills match. Ordinary, tested code comp
 with your profile, so the same facts always give the same decision, and every rejection comes with
 its reason. Without Claude, a simpler keyword reader does the same job for free. Keywords can offer
 you a listing, but they never drop one for good: what they do not recommend is kept as undecided.
+A low score drops nothing either, whoever gave it.
 
-**The match and whether you may apply are two answers.** The match says how well your skills,
-interests and the trip fit. Eligibility compares what the listing demands with your profile:
+**The technical match and whether you may apply are two answers.** The match says how well your skills
+and interests fit, less a long trip. Eligibility compares what the listing demands with your profile, and
+neither one changes the other. Skills are not part of eligibility, because an internship can teach them:
 
 | | When |
 |---|---|
@@ -48,8 +50,31 @@ interests and the trip fit. Eligibility compares what the listing demands with y
 - **In doubt, nothing is held against a listing.** What is missing or unclear is shown as a question to
   ask. Only a requirement that is clearly not met rules a listing out.
 - **Nothing is hidden.** A listing that you may not apply to is never called a strong match and comes
-  after the others in "Best match". It keeps its score, and its page names each requirement next to the
-  sentence of the listing that says so.
+  after the others in "Best match", however high its score is. It keeps that score, and its page names each
+  requirement next to the sentence of the listing that says so.
+
+**How the score is counted.** Without Claude, it starts at 30. Up to 55 points come from skills and up
+to 15 from interests, five for each one that the listing mentions. A long trip takes points off.
+
+| You know the skill | Required | Nice to have |
+|---|---|---|
+| advanced: you made a project alone | 10 | 4 |
+| intermediate: you write a small program alone | 8 | 3 |
+| beginner: seen in a course | 6 | 2 |
+| not at all | 0 of 10 | 0 of 4 |
+
+The points for skills are 55 × what you get ÷ the most that these skills could bring. So a gap lowers the
+score, a required one more than one that is nice to have. An example: a listing requires Python, SQL and React,
+and Docker is a plus. With Python as a beginner and SQL as intermediate, you get 6 + 8 of 34. That is 23 of 55
+points.
+
+- **Your levels** stand under `skill_levels` in your profile, and `internship-agent setup` asks for them. A skill
+  without a level counts as intermediate, and the page says that your profile leaves it open.
+- **Few skills say little.** A listing that names only one is counted out of 20, so one known tool is no
+  perfect match. One that names none gets no points for skills.
+- **The scale:** from 80 you have most of what is asked for, 60 is a realistic stretch, below 40 it is
+  another field. Whoever has seen all that is required in a course, and shares three interests, gets 78.
+- **With Claude**, the score is its own judgement of the whole listing on the same scale, and the page says so.
 
 **Commute.** The program reads Warsaw's public transport timetable (about 168,000 stop-to-stop hops
 on a weekday morning) and runs the
@@ -86,8 +111,8 @@ gives the same answer every time, and needs no AI.
   still require comes first, and listings where nothing else is missing count twice. The steps before
   it count as learned, so of "Power BI or Tableau" it suggests one.
 - **A score explains itself.** Every listing shows the points for skills and interests, what a long
-  trip took off, and your own minimum. If the score comes from keywords, it names the words that
-  counted.
+  trip took off, and your own minimum. If the score comes from keywords, it lists every skill that the
+  listing names, with its weight, your level and what it brought.
 - **It only sees names.** A technology that a listing mentions in passing counts as well, and one that
   is not in the catalogue is found only if your profile names it.
 

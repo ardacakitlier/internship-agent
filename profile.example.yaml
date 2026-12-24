@@ -14,6 +14,13 @@ education:
 
 about: I like building small tools that people really use.
 skills: [Python, JavaScript, SQL, Git]
+# How well you know each: beginner (seen in a course), intermediate (you write a small program
+# alone) or advanced (you made a project alone). One without a level counts as intermediate.
+skill_levels:
+  Python: intermediate
+  JavaScript: intermediate
+  SQL: beginner
+  Git: beginner
 interests: [backend, data]
 projects:
   - name: Tile Quest

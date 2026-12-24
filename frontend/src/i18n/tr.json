@@ -109,7 +109,7 @@
     "rejection": "Ret"
   },
   "statusHint": {
-    "new": "Bulundu ama önerilmedi: boş yer bekliyor ya da kurallar karar veremiyor.",
+    "new": "Bulundu ama önerilmedi: puanı alt sınırının altında, sırada bekliyor ya da kurallar karar veremiyor.",
     "rejected": "İlandaki bir şey profiline uymuyor.",
     "offered": "Telegram'dan sana gönderildi. Yanıtını bekliyor.",
     "skipped": "Geç düğmesine bastın.",
@@ -124,17 +124,17 @@
     "rejection": "Ret cevabı aldığını kaydettin."
   },
   "match": {
-    "label": "Uyum",
+    "label": "Teknik eşleşme",
     "strong": "Güçlü eşleşme",
     "good": "İyi eşleşme",
     "weak": "Zayıf eşleşme",
-    "ruled_out": "Bir şart karşılanmıyor",
+    "ruled_out": "Karşılanmayan zorunlu şart var",
     "none": "Henüz değerlendirilmedi",
     "ai": "Yapay zekâ okudu",
     "rules": "Kurallar değerlendirdi"
   },
   "eligibility": {
-    "label": "Uygunluk",
+    "label": "Başvuru uygunluğu",
     "eligible": "Uygun",
     "eligibleHint": "İlanda yazan bütün şartları karşılıyorsun.",
     "conditional": "Koşullu uygun",
@@ -142,7 +142,9 @@
     "not_eligible": "Uygun değil",
     "not_eligibleHint": "En az bir zorunlu şartı kesin olarak karşılamıyorsun.",
     "unknown": "Bilgi yetersiz",
-    "unknownHint": "İlan ne kadar çalışacağını yazmıyor."
+    "unknownHint": "İlan ne kadar çalışacağını yazmıyor.",
+    "unmet_one": "{{count, number}} zorunlu şart karşılanmıyor.",
+    "unmet_other": "{{count, number}} zorunlu şart karşılanmıyor."
   },
   "requirements": {
     "title": "Şartlar",
@@ -151,6 +153,11 @@
     "met": "Karşılanan",
     "optional": "Olursa iyi olur",
     "info": "Bilgin olsun"
+  },
+  "skillLevel": {
+    "beginner": "başlangıç",
+    "intermediate": "orta",
+    "advanced": "ileri"
   },
   "source": {
     "alert": "{{site}} bildirimi"
@@ -369,9 +376,21 @@
     "scoreTrip": "Uzun yol",
     "scoreMinimum": "Önerilmesi için alt sınırın",
     "scoreByAi": "Beceri ve ilgi alanlarını, ilanın tamamını okuyan yapay zekâ değerlendirdi. Gerisini ajanın kendi kuralları hesapladı.",
-    "scoreByRules": "Beceri ve ilgi alanları kelimelerden sayıldı: başlangıç {{start, number}}, her beceri için {{perSkill, number}} ({{skills}}), her ilgi alanı için {{perInterest, number}} ({{interests}}), en çok {{most, number}}.",
     "scoreNone": "yok",
-    "scoreOutdated": "Beceri ve ilgi alanları, profilinin veya kuralların önceki haliyle kelimelerden sayıldı."
+    "scoreOutdated": "Beceri ve ilgi alanları, profilinin veya kuralların önceki haliyle kelimelerden sayıldı.",
+    "scoreStart": "Başlangıç",
+    "scoreForSkills": "Beceriler",
+    "scoreForInterests": "İlgi alanları",
+    "scorePart": "{{points, number}} / {{most, number}}",
+    "skillsCounted": "Beceriler nasıl sayıldı",
+    "skillYours": "{{need}}. Sende: {{skill}}, {{level}}",
+    "skillYoursOpen": "{{need}}. Sende: {{skill}}. Seviyesi profilinde yazmıyor, orta sayıldı",
+    "skillMissing": "{{need}}. Profilinde yok",
+    "skillsTotal": "Toplam",
+    "skillsSum": "Beceri puanı: {{most, number}} × {{worth, number}} / {{asked, number}} = {{points, number}} (yuvarlanmış).",
+    "skillsFew": "İlan çok az beceri yazıyor. Bu yüzden {{asked, number}} pay üzerinden sayıldı.",
+    "skillsRule": "Zorunlu beceri, tercih edilenden daha çok pay taşır. Bir beceriyi ne kadar iyi biliyorsan payının o kadarını alırsın. Eksik beceri puanı düşürür ama başvurmana engel değildir: stajda öğrenilebilir.",
+    "skillsNoneCounted": "İlanda teknoloji adı geçmiyor, bu yüzden becerilerden puan gelmedi."
   },
   "channel": {
     "email": "E-posta",
@@ -493,8 +512,8 @@
     },
     "yours": "Profilinde var",
     "missing": "Profilinde yok",
-    "required": "Şart",
-    "optional": "Artı olur",
+    "required": "Zorunlu",
+    "optional": "Tercih edilen",
     "listings_one": "ilan",
     "listings_other": "ilan",
     "coveredBy": "Profilindeki {{skill}} bunu karşılıyor",

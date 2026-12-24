@@ -225,26 +225,102 @@ def test_the_catalogue_only_builds_on_itself() -> None:
 # --- The score by keywords ---
 
 
+@pytest.fixture
+def score(make_job, profile):
+    """score('Python and React', Python='beginner') of a student who knows only that."""
+
+    def run(description: str, interests: tuple[str, ...] = (), /, **known: str | None) -> int:
+        levels = {name: level for name, level in known.items() if level}
+        student = profile.model_copy(
+            update={"skills": [*known], "skill_levels": levels, "interests": [*interests]}
+        )
+        return keywords(make_job(title="Intern", description=description), student).score
+
+    return run
+
+
 def test_the_score_counts_skills_and_interests(make_job, profile) -> None:
     job = make_job(description="Python and SQL for the backend. Docker or Podman, React")
     found = keywords(job, profile)
     assert (found.skills, found.interests) == (["Python", "SQL"], ["backend"])
-    assert found.score == 40 + 2 * 12 + 8
-    assert [need.options for need in found.missing] == [("Docker",), ("React",)]
+    counted = [("/".join(need.options), worth, most) for need, worth, most in found.counted]
+    assert counted == [("Python", 8, 10), ("SQL", 8, 10), ("Docker", 0, 10), ("React", 0, 10)]
+    assert (found.worth, found.asked, found.for_skills, found.for_interests) == (16, 40, 22, 5)
+    assert found.score == 30 + 22 + 5
 
 
 def test_the_score_counts_only_what_the_page_shows(make_job, profile) -> None:
     """Regression: 'Python. Python or Java' gave points for Java, which the page does not list."""
     java = profile.model_copy(update={"skills": ["Java"], "interests": []})
     found = keywords(make_job(title="Intern", description="Python. Python or Java."), java)
-    assert (found.skills, found.score) == ([], 40)
-    assert [need.options for need in found.missing] == [("Python",)]
+    assert (found.skills, found.score) == ([], 30)
+    assert [one.need.options for one in found.counted] == [("Python",)]
 
 
-def test_the_score_has_a_limit(make_job, profile) -> None:
-    many = ["Python", "SQL", "Git", "Docker", "Linux", "AWS"]
-    job = make_job(description=", ".join(many))
-    assert keywords(job, profile.model_copy(update={"skills": many})).score == 95
+def test_missing_skills_lower_the_score(score) -> None:
+    """Regression: a listing that also wanted LLMs, React and HTML/CSS had 95 points, because only
+    the skills that the student has were counted."""
+    known = {"Python": "advanced", "SQL": "advanced", "Git": "advanced", "JavaScript": "advanced"}
+    interests = ("backend", "data", "testing")
+    has_all = "Python, SQL, Git and JavaScript. You like backend, data and testing. "
+    assert score(has_all, interests, **known) == 100
+    assert score(has_all + "React and HTML/CSS.", interests, **known) == 82
+    assert score(has_all + "React, HTML/CSS, AWS and Kubernetes.", interests, **known) < 80
+
+
+def test_a_required_skill_weighs_more_than_one_that_is_nice_to_have(score) -> None:
+    known = {"Python": "advanced", "SQL": "advanced"}
+    complete, wish, demand = (
+        score(text, **known)
+        for text in ("Python and SQL.", "Python and SQL. Docker is a plus.", "Python, SQL, Docker.")
+    )
+    assert complete > wish > demand
+
+
+def test_the_level_of_a_skill_counts(score) -> None:
+    text = "Python and SQL. Git is a plus."
+    levels = ("beginner", "intermediate", "advanced")
+    worst, middle, best = (score(text, Python=one, SQL=one, Git=one) for one in levels)
+    assert worst < middle < best
+    assert score(text) < worst, "a little is more than nothing"
+    assert score(text, Python="advanced", SQL="beginner") > score(text, Python="beginner", SQL=None)
+
+
+def test_a_skill_without_a_level_counts_as_intermediate(score, make_job, profile) -> None:
+    assert score("Python and SQL.", Python=None) == score("Python and SQL.", Python="intermediate")
+    [python] = keywords(make_job(title="Intern", description="Python"), profile).counted
+    assert (python.need.yours, python.need.level) == ("Python", None), "the page can say so"
+
+
+def test_the_best_known_option_counts(make_job) -> None:
+    levels = {"Java": "beginner", "Python": "advanced", "FastAPI": "beginner"}
+    student = StudentSkills(["Java", "FastAPI", "Python"], levels)
+    [either] = student.needs(make_job(title="Intern", description="Java or Python"))
+    assert (either.yours, either.level) == ("Python", "advanced")
+    [framework] = student.needs(make_job(title="Intern", description="FastAPI"))
+    assert (framework.yours, framework.level) == ("FastAPI", "beginner")
+    [react] = student.needs(make_job(title="Intern", description="React"))
+    assert (react.yours, react.level) == (None, None)
+
+
+def test_the_scale_of_the_score(score) -> None:
+    """As for the AI: 80 has most of what is asked for, 60 is a stretch, 40 is too little."""
+    asks, interests = (
+        "Python, SQL, Git, React. Backend, data, testing.",
+        ("backend", "data", "testing"),
+    )
+    names = ("Python", "SQL", "Git", "React")
+
+    def of(level: str, count: int) -> int:
+        return score(asks, interests, **dict.fromkeys(names[:count], level))
+
+    assert (of("advanced", 4), of("intermediate", 4), of("beginner", 4)) == (100, 89, 78)
+    assert (of("beginner", 2), of("beginner", 0)) == (62, 45)
+    assert score(asks) == score("You are curious.", Python="advanced") == 30
+
+
+def test_a_listing_that_names_one_skill_is_no_perfect_match(score) -> None:
+    assert score("Excel", Excel="advanced") == score("Excel and SAP", Excel="advanced") == 58
 
 
 def test_the_rules_say_what_is_missing(make_job, profile) -> None:

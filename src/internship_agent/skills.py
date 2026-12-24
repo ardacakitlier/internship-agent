@@ -7,12 +7,12 @@ counts too, and one that is not in the catalogue is found only if the profile na
 
 import re
 from collections import defaultdict
-from collections.abc import Collection, Iterable, Iterator, Sequence
+from collections.abc import Collection, Iterable, Iterator, Mapping, Sequence
 from functools import lru_cache
 from itertools import pairwise
 from typing import Literal, NamedTuple
 
-from .models import Job
+from .models import Job, SkillLevel
 from .profile import Profile
 from .text import Sentence, normalize, sentences
 from .texts import Texts
@@ -177,6 +177,7 @@ class Need(NamedTuple):
     options: tuple[str, ...]
     is_optional: bool = False  # nice to have
     yours: str | None = None  # the skill, as the profile writes it, that covers it
+    level: SkillLevel | None = None  # how well the student knows that one, if the profile says so
 
 
 class _Spelling(NamedTuple):
@@ -368,10 +369,19 @@ def _without_repeats(needs: Sequence[Need]) -> list[Need]:
     return kept
 
 
+_LEVELS: tuple[SkillLevel, ...] = ("beginner", "intermediate", "advanced")
+# A skill without a level counts like this one: neither for the student nor against. The page says
+# that the profile leaves it open.
+_WITHOUT_LEVEL: SkillLevel = "intermediate"
+
+
 class StudentSkills:
     """The skills of the profile, in the student's own words, and what else they include."""
 
-    def __init__(self, skills: Sequence[str]) -> None:
+    def __init__(
+        self, skills: Sequence[str], levels: Mapping[str, SkillLevel] | None = None
+    ) -> None:
+        self._levels = {name.strip(): level for name, level in (levels or {}).items()}
         self._names: dict[str, list[str]] = {}
         self._covers: dict[str, str] = {}
         unknown: list[str] = []
@@ -383,12 +393,19 @@ class StudentSkills:
                 names = [written]
                 unknown.append(written)
             self._names[written] = names
-            for name in names:
+        # What the student wrote counts before what it includes, and the best known one first.
+        best_first = sorted(self._names, key=self._rank, reverse=True)
+        for written in best_first:
+            for name in self._names[written]:
                 self._covers.setdefault(name, written)
-        for name, written in list(self._covers.items()):
-            for base in bases_of(name):
-                self._covers.setdefault(base, written)
+        for written in best_first:
+            for name in self._names[written]:
+                for base in bases_of(name):
+                    self._covers.setdefault(base, written)
         self.unknown = tuple(unknown)  # not in the catalogue
+
+    def _rank(self, written: str) -> int:
+        return _LEVELS.index(self._levels.get(written, _WITHOUT_LEVEL))
 
     def covering(self, name: str) -> str | None:
         """The skill that covers it. FastAPI covers Python, but not the other way round."""
@@ -404,11 +421,14 @@ class StudentSkills:
         return _named(job.title, job.company, job.description, self.unknown)
 
     def needs(self, job: Job) -> list[Need]:
-        """What the listing asks for, the required things first."""
-        return [
-            need._replace(yours=next(filter(None, map(self.covering, need.options)), None))
-            for need in self._named(job)
-        ]
+        """What the listing asks for, the required things first. Of several options that the student
+        has, the best known one counts."""
+        return [self._met(need) for need in self._named(job)]
+
+    def _met(self, need: Need) -> Need:
+        known = [written for name in need.options if (written := self.covering(name))]
+        yours = max(known, key=self._rank, default=None)
+        return need._replace(yours=yours, level=self._levels.get(yours) if yours else None)
 
     def names_in(self, texts: Iterable[str]) -> set[str]:
         """What sentences about the student name, by the same rules as in a listing."""
@@ -452,42 +472,87 @@ def kind_of(name: str) -> SkillKind:
     return CATALOGUE[name].kind if name in CATALOGUE else "other"
 
 
-_START, _PER_SKILL, _PER_INTEREST, _MOST = 40, 12, 8, 95
+# The score by keywords, on the scale that the AI is given too: from 80 the student has most of what
+# is asked for, 60 is a realistic stretch, and below 40 it is another field.
+_START, _FOR_SKILLS, _FOR_INTERESTS = 30, 55, 15  # 100 together
+_PER_INTEREST = 5
+# What one skill brings, when it is required and when it is only nice to have. A missing one brings
+# nothing, and still counts among those that were asked for: that is what lowers the score.
+_WORTH: dict[SkillLevel, tuple[int, int]] = {
+    "advanced": (10, 4),
+    "intermediate": (8, 3),
+    "beginner": (6, 2),
+}
+# As much as two required skills. A listing that names one tool alone says too little for more.
+_LEAST_ASKED = 20
 _MOST_MISSING = 4  # names in one reason
+
+
+class Counted(NamedTuple):
+    """One thing that the listing asks for, and what it brings of the most it could."""
+
+    need: Need
+    worth: int
+    most: int
+
+
+def _count(need: Need) -> Counted:
+    column = int(need.is_optional)
+    worth = _WORTH[need.level or _WITHOUT_LEVEL][column] if need.yours else 0
+    return Counted(need, worth, _WORTH["advanced"][column])
 
 
 class Keywords(NamedTuple):
     """How well a listing suits the student, read without AI."""
 
-    skills: list[str]
+    skills: list[str]  # every one that the listing names, in the student's own words
     interests: list[str]
-    missing: list[Need]  # only what is required
+    counted: list[Counted]
 
     start: int = _START
-    per_skill: int = _PER_SKILL
+    most_for_skills: int = _FOR_SKILLS
+    most_for_interests: int = _FOR_INTERESTS
     per_interest: int = _PER_INTEREST
-    most: int = _MOST
+
+    @property
+    def worth(self) -> int:
+        return sum(one.worth for one in self.counted)
+
+    @property
+    def asked(self) -> int:
+        """What `worth` is a part of."""
+        return max(_LEAST_ASKED, sum(one.most for one in self.counted))
+
+    @property
+    def for_skills(self) -> int:
+        return (2 * self.most_for_skills * self.worth + self.asked) // (2 * self.asked)  # rounded
+
+    @property
+    def for_interests(self) -> int:
+        return min(self.most_for_interests, self.per_interest * len(self.interests))
 
     @property
     def score(self) -> int:
-        points = self.per_skill * len(self.skills) + self.per_interest * len(self.interests)
-        return min(self.most, self.start + points)
+        return self.start + self.for_skills + self.for_interests
 
     def reasons_for(self) -> list[str]:
         known = self.skills + self.interests
         return [", ".join(known)] if known else []
 
     def reasons_against(self, text: Texts) -> list[str]:
-        names = ", ".join("/".join(need.options) for need in self.missing[:_MOST_MISSING])
+        """Only what is required. These gaps lower the score, and never rule a listing out."""
+        missing = [one.need for one in self.counted if not (one.need.yours or one.need.is_optional)]
+        names = ", ".join("/".join(need.options) for need in missing[:_MOST_MISSING])
         return [text("skills_missing", names=names)] if names else []
 
 
 def keywords(job: Job, profile: Profile) -> Keywords:
-    skills, text = StudentSkills(profile.skills), normalize(f"{job.title} {job.description}")
+    skills = StudentSkills(profile.skills, profile.skill_levels)
+    text = normalize(f"{job.title} {job.description}")
     return Keywords(
         skills.named_in(job),
         [interest for interest in profile.interests if _mentions(text, interest)],
-        [need for need in skills.needs(job) if not (need.yours or need.is_optional)],
+        [_count(need) for need in skills.needs(job)],
     )
 
 

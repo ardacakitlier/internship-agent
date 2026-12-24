@@ -224,24 +224,39 @@ def score_of(ask, job: int) -> dict:
 def test_the_skills_of_a_listing(add, ask) -> None:
     add(80, title="Intern", description="Python. Java or Kotlin. Django is a plus.")
     assert ask("jobs/1")["skills"] == [
-        {"options": ["Python"], "is_optional": False, "yours": "Python"},
-        {"options": ["Java", "Kotlin"], "is_optional": False, "yours": None},
-        {"options": ["Django"], "is_optional": True, "yours": None},
+        {"options": ["Python"], "is_optional": False, "yours": "Python", "level": None},
+        {"options": ["Java", "Kotlin"], "is_optional": False, "yours": None, "level": None},
+        {"options": ["Django"], "is_optional": True, "yours": None, "level": None},
     ]
 
 
-def test_a_score_explains_itself(add, ask) -> None:
+def test_a_score_explains_itself(add, home: Path, profile, ask) -> None:
     """The parts add up to the score that the agent decided with."""
+    data = profile.model_dump(mode="json") | {"skill_levels": {"Python": "beginner"}}
+    (home / "private" / "profile.yaml").write_text(yaml.safe_dump(data), encoding="utf-8")
     ai = add(76, skill_match=80, commute_points=4)
-    rules = add(64, skill_match=64, by_rules=True, description="Python and SQL")
+    text = "Python and SQL for the backend. React. Docker is a plus."
+    rules = add(58, skill_match=58, by_rules=True, description=text)
     assert score_of(ask, ai) == {"skills": 80, "commute": 4, "minimum": 60, "keywords": None}
     assert score_of(ask, rules) == {
-        "skills": 64, "commute": 0, "minimum": 60,
+        "skills": 58, "commute": 0, "minimum": 60,
         "keywords": {
-            "start": 40, "skills": ["Python", "SQL"], "per_skill": 12, "interests": [],
-            "per_interest": 8, "most": 95,
+            "start": 30,
+            "skills": [
+                {"options": ["Python"], "is_optional": False, "yours": "Python",
+                 "level": "beginner", "worth": 6, "most": 10},
+                {"options": ["SQL"], "is_optional": False, "yours": "SQL",
+                 "level": None, "worth": 8, "most": 10},
+                {"options": ["React"], "is_optional": False, "yours": None,
+                 "level": None, "worth": 0, "most": 10},
+                {"options": ["Docker"], "is_optional": True, "yours": None,
+                 "level": None, "worth": 0, "most": 4},
+            ],
+            "worth": 14, "asked": 34, "for_skills": 23, "most_for_skills": 55,
+            "interests": ["backend"], "for_interests": 5, "most_for_interests": 15,
         },
     }  # fmt: skip
+    assert ask("profile")["skill_levels"] == {"Python": "beginner"}
 
 
 def test_a_score_that_cannot_be_explained(add, home: Path, ask) -> None:
@@ -279,7 +294,9 @@ def test_a_listing_with_an_unmet_requirement_is_no_strong_match(add, ask) -> Non
         asks_for_more: ("strong", "conditional"), weak: ("weak", "unknown"),
     }  # fmt: skip
     assert ask("jobs", min_score=90)["total"] == 2, "nothing is hidden"
-    assert ask("overview")["strong_matches"] == 1
+    overview = ask("overview")
+    assert overview["strong_matches"] == 1
+    assert [job["id"] for job in overview["top_matches"]] == [asks_for_more], "not by score alone"
 
 
 def test_a_requirement_shows_the_words_of_the_listing(add, ask) -> None:

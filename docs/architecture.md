@@ -122,7 +122,7 @@ What else is guarded, and where:
 | `scoring.py`, `schedule.py` | the score and the decision, and the free hours |
 | `transit.py` | timetable and travel times |
 | `workplace.py` | remote, hybrid or in the office |
-| `skills.py` | which technologies a listing names, which of them you have, and the score by keywords |
+| `skills.py` | which technologies a listing names, which of them you have and how well, and the score by keywords |
 | `cv.py` | the words of the CV, their order for a listing, and the advice |
 | `cv_pdf.py`, `cv_check.py` | writes the PDF, and reads one like the program of an employer |
 | `cv_files.py`, `cv_commands.py` | versions on the disk, and `internship-agent cv` |

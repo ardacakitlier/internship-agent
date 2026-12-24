@@ -182,7 +182,7 @@ function JobTable({ jobs }: { jobs: JobSummary[] }) {
       <caption className="sr-only">{t("nav.discover")}</caption>
       <thead className="border-b text-left text-muted">
         <tr>
-          <th className={head}>{t("match.label")}</th>
+          <th className={cn(head, "whitespace-normal")}>{t("match.label")}</th>
           <th className={head}>{t("discover.position")}</th>
           <th className={head}>{t("discover.location")}</th>
           <th className={head}>{t("discover.commute")}</th>

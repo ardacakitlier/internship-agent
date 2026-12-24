@@ -27,6 +27,24 @@ def test_typo_in_the_file_is_reported(profile: Profile) -> None:
         Profile.model_validate({**profile.model_dump(), "skils": ["Python"]})
 
 
+def test_the_level_of_a_skill_is_the_students_own_word(profile: Profile) -> None:
+    data = profile.model_dump()
+    rated = Profile.model_validate({**data, "skill_levels": {"python ": "beginner"}})
+    assert rated.skill_levels == {"Python": "beginner"}, "spelled as in the skills"
+    assert "Python: beginner" in rated.for_assistant()
+    assert rated.judging_key() != profile.judging_key(), "listings are judged again"
+    with pytest.raises(ValidationError, match="stand in 'skills'"):
+        Profile.model_validate({**data, "skill_levels": {"Rust": "advanced"}})
+    with pytest.raises(ValidationError, match="beginner"):
+        Profile.model_validate({**data, "skill_levels": {"Python": "expert"}})
+
+
+def test_a_profile_without_levels_is_still_the_same(profile: Profile) -> None:
+    """Or every stored answer of the AI would be paid for again."""
+    assert profile.skill_levels == {}
+    assert "skill_levels" not in profile.for_assistant()
+
+
 def test_language_level(profile: Profile) -> None:
     assert profile.language_level("EN") == 4
     assert profile.language_level("de") == 0

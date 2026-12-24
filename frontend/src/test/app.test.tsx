@@ -18,6 +18,7 @@ import {
   jobDetail,
   jobPage,
   job,
+  keywords,
   overview,
   requirement,
   settings,
@@ -386,9 +387,25 @@ describe("internship panel", () => {
     });
     const panel = within(await screen.findByRole("dialog", { name: /Python Intern/ }));
     expect(panel.getAllByText("95").length).toBeGreaterThan(0);
-    expect(panel.getByText("A requirement is not met")).toBeInTheDocument();
+    expect(panel.getByText("1 requirement is not met.")).toBeInTheDocument();
     expect(screen.getAllByText("Not eligible")).toHaveLength(2); // in the list and in the panel
     expect(screen.queryByText("Strong match")).not.toBeInTheDocument();
+  });
+
+  it("answers about the skills and about applying apart from each other", async () => {
+    const unmet = (text: string) => requirement("language", "unmet", text);
+    const requirements = [
+      unmet("No Polish"),
+      unmet("No German"),
+      { ...unmet("No French"), is_optional: true },
+    ];
+    const match = { ...jobDetail.match, score: 88, level: "ruled_out" };
+    const closed = { match: { ...match, eligibility: "not_eligible" }, requirements };
+    openApp("/discover?job=1", { "jobs/1": { ...jobDetail, ...closed } });
+    const panel = within(await screen.findByRole("dialog", { name: /Python Intern/ }));
+    const answer = (name: string) => panel.getAllByText(name, { selector: "dt" })[0]?.parentElement;
+    expect(answer("Technical match")).toHaveTextContent(/^Technical match88Read by AI$/);
+    expect(answer("Eligibility")).toHaveTextContent("Not eligible2 requirements are not met.");
   });
 
   it("explains the requirements in Turkish too", async () => {
@@ -962,7 +979,7 @@ describe("skills", () => {
     const panel = within(await screen.findByRole("dialog"));
     const row = (await panel.findByText("Skills", { selector: "dt" })).parentElement;
     expect(row).toHaveTextContent(
-      "Python, In your profileJava or Kotlin, Not in your profile" +
+      "Python (beginner), In your profileJava or Kotlin, Not in your profile" +
         "Nice to haveDocker, Not in your profile",
     );
   });
@@ -975,26 +992,57 @@ describe("skills", () => {
     expect(await parts()).toHaveTextContent("The AI judged skills and interests");
     byAi.unmount();
 
-    const keywords = {
-      start: 40,
-      skills: ["Python", "SQL"],
-      per_skill: 12,
-      interests: [],
-      per_interest: 8,
-      most: 95,
-    };
-    const match = { score: 64, level: "good", assessed_by: "rules" };
-    const score = { skills: 64, commute: 0, minimum: 60, keywords };
+    const match = { score: 58, level: "weak", assessed_by: "rules" };
+    const score = { skills: 58, commute: 0, minimum: 60, keywords };
     const byRules = openApp("/discover?job=1", { "jobs/1": { ...jobDetail, match, score } });
-    expect(await parts()).toHaveTextContent("Long tripNot lowered");
     expect(await parts()).toHaveTextContent(
-      "40 to begin with, 12 for each skill (Python, SQL) and 8 for each interest (none), up to 95.",
+      "To begin with30Skills23 / 55Interests (backend)5 / 15Long tripNot lowered" +
+        "Technical match58Your minimum for a recommendation60",
     );
     byRules.unmount();
 
     const outdated = { ...score, keywords: null };
     openApp("/discover?job=1", { "jobs/1": { ...jobDetail, match, score: outdated } });
     expect(await parts()).toHaveTextContent("with an earlier profile or earlier rules");
+  });
+});
+
+describe("how the skills were counted", () => {
+  const match = { score: 58, level: "weak", assessed_by: "rules" };
+  const open = (parts: object) => {
+    const score = { skills: 58, commute: 0, minimum: 60, keywords: { ...keywords, ...parts } };
+    return openApp("/discover?job=1", { "jobs/1": { ...jobDetail, match, score } });
+  };
+  const list = async () =>
+    (await screen.findByText(/^(How the skills|Beceriler nasıl)/)).parentElement;
+
+  it("shows each skill with its weight, its level and the gaps", async () => {
+    open({});
+    expect(await list()).toHaveTextContent(
+      "PythonRequired. You have Python, beginner6 / 10" +
+        "SQLRequired. You have SQL. Your profile gives no level, so it counts as intermediate8 / 10" +
+        "Java or KotlinRequired. Not in your profile0 / 10" +
+        "DockerNice to have. Not in your profile0 / 4" +
+        "Total14 / 34" +
+        "Points for skills: 55 × 14 / 34 = 23 (rounded).",
+    );
+    expect(await list()).toHaveTextContent("it does not stop you from applying");
+    expect(await list()).not.toHaveTextContent("very few skills");
+  });
+
+  it("explains it in Turkish too", async () => {
+    language.set("tr");
+    open({});
+    expect(await list()).toHaveTextContent("Zorunlu. Sende: Python, başlangıç6 / 10");
+    expect(await list()).toHaveTextContent("Eksik beceri puanı düşürür ama başvurmana engel");
+  });
+
+  it("says so when a listing names one skill, or none", async () => {
+    const one = open({ skills: keywords.skills.slice(0, 1), worth: 6, asked: 20, for_skills: 17 });
+    expect(await list()).toHaveTextContent("names very few skills, so they were counted out of 20");
+    one.unmount();
+    open({ skills: [], worth: 0, asked: 20, for_skills: 0 });
+    expect(await screen.findByText(/skills brought no points/)).toBeInTheDocument();
   });
 });
 

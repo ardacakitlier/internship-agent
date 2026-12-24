@@ -38,7 +38,7 @@ def test_good_match_is_kept(make_job, make_assessment, profile) -> None:
     ("facts", "reason"),
     [
         ({"is_internship": False}, "Not an internship"),
-        ({"skill_match": 40}, "Low match"),
+        ({"skill_match": 40}, "Low technical match"),
         ({"weekly_hours": 30}, "30 h a week"),
         ({"weekly_hours": 40, "runs_during_term": True}, "40 h a week"),
         ({"required_languages": [{"code": "pl", "level": "C1"}]}, "Polish C1, you have A2"),

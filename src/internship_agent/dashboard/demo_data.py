@@ -25,6 +25,13 @@ DEMO_PROFILE: dict[str, object] = {
         "graduation": "2028",
     },
     "skills": ["Python", "SQL", "TypeScript", "Git", "Linux", "Docker"],
+    "skill_levels": {
+        "Python": "advanced",
+        "SQL": "intermediate",
+        "TypeScript": "beginner",
+        "Git": "intermediate",
+        "Linux": "beginner",
+    },
     "interests": ["backend", "data engineering", "developer tools"],
     "projects": [
         {"name": "Trailmark", "description": "a web app that plans walks along the Vistula."}

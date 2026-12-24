@@ -21,7 +21,7 @@ from ..schedule import (
 )
 from ..scoring import trip_of
 from ..settings import CallLimits, Settings
-from ..skills import StudentSkills, keywords
+from ..skills import Keywords, Need, StudentSkills, keywords
 from ..store import AiUsage
 from ..texts import Texts
 from ..workplace import place_of
@@ -75,6 +75,32 @@ def _commute(
     )
 
 
+def _skill(need: Need) -> schemas.SkillNeed:
+    return schemas.SkillNeed(
+        options=list(need.options),
+        is_optional=need.is_optional,
+        yours=need.yours,
+        level=need.level,
+    )
+
+
+def _keywords(found: Keywords) -> schemas.KeywordParts:
+    return schemas.KeywordParts(
+        start=found.start,
+        skills=[
+            schemas.CountedSkill(**_skill(one.need).model_dump(), worth=one.worth, most=one.most)
+            for one in found.counted
+        ],
+        worth=found.worth,
+        asked=found.asked,
+        for_skills=found.for_skills,
+        most_for_skills=found.most_for_skills,
+        interests=found.interests,
+        for_interests=found.for_interests,
+        most_for_interests=found.most_for_interests,
+    )
+
+
 class Jobs:
     """Describes openings the way one student sees them."""
 
@@ -82,7 +108,7 @@ class Jobs:
         self._profile = profile
         self._good = profile.min_score if profile else Profile.model_fields["min_score"].default
         self.strong = max(STRONG_MATCH, self._good)
-        self._skills = StudentSkills(profile.skills) if profile else None
+        self._skills = StudentSkills(profile.skills, profile.skill_levels) if profile else None
 
     def match(self, row: JobRow) -> schemas.Match | None:
         decision = row.stored.decision
@@ -150,12 +176,7 @@ class Jobs:
             office_address=assessment.office_address if assessment else None,
             season=season.get(assessment.runs_during_term) if assessment else None,
             requirements=self._requirements(row),
-            skills=[
-                schemas.SkillNeed(
-                    options=list(need.options), is_optional=need.is_optional, yours=need.yours
-                )
-                for need in self._skills.needs(stored.job)
-            ]
+            skills=[_skill(need) for need in self._skills.needs(stored.job)]
             if self._skills
             else None,
             score=self._score(row),
@@ -193,16 +214,7 @@ class Jobs:
             skills=skills,
             commute=lost,
             minimum=profile.min_score,
-            keywords=schemas.KeywordParts(
-                start=found.start,
-                skills=found.skills,
-                per_skill=found.per_skill,
-                interests=found.interests,
-                per_interest=found.per_interest,
-                most=found.most,
-            )
-            if found and found.score == skills
-            else None,
+            keywords=_keywords(found) if found and found.score == skills else None,
         )
 
     def _requirements(self, row: JobRow) -> list[schemas.Requirement] | None:
@@ -456,6 +468,7 @@ def profile_view(
             graduation=profile.education.graduation,
         ),
         skills=profile.skills,
+        skill_levels=profile.skill_levels,
         interests=profile.interests,
         languages=[
             schemas.Language(code=code, level=level) for code, level in profile.languages.items()

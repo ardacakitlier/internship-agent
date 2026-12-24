@@ -2644,6 +2644,70 @@
         ],
         "title": "Counted"
       },
+      "CountedSkill": {
+        "properties": {
+          "options": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Options"
+          },
+          "is_optional": {
+            "type": "boolean",
+            "title": "Is Optional",
+            "description": "Nice to have"
+          },
+          "yours": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Yours",
+            "description": "The skill of the profile that covers it"
+          },
+          "level": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "beginner",
+                  "intermediate",
+                  "advanced"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Level",
+            "description": "How well the student knows it. Null when it is missing, or when the profile does not say"
+          },
+          "worth": {
+            "type": "integer",
+            "title": "Worth",
+            "description": "What it brings of `most`: 0 when it is missing"
+          },
+          "most": {
+            "type": "integer",
+            "title": "Most"
+          }
+        },
+        "type": "object",
+        "required": [
+          "options",
+          "is_optional",
+          "yours",
+          "level",
+          "worth",
+          "most"
+        ],
+        "title": "CountedSkill"
+      },
       "CvAdvice": {
         "properties": {
           "kind": {
@@ -4287,14 +4351,29 @@
           },
           "skills": {
             "items": {
-              "type": "string"
+              "$ref": "#/components/schemas/CountedSkill"
             },
             "type": "array",
             "title": "Skills"
           },
-          "per_skill": {
+          "worth": {
             "type": "integer",
-            "title": "Per Skill"
+            "title": "Worth",
+            "description": "What the skills bring together"
+          },
+          "asked": {
+            "type": "integer",
+            "title": "Asked",
+            "description": "What `worth` is a part of. More than the skills could bring when a listing names too few of them to say much"
+          },
+          "for_skills": {
+            "type": "integer",
+            "title": "For Skills",
+            "description": "That part of `most_for_skills`"
+          },
+          "most_for_skills": {
+            "type": "integer",
+            "title": "Most For Skills"
           },
           "interests": {
             "items": {
@@ -4303,26 +4382,29 @@
             "type": "array",
             "title": "Interests"
           },
-          "per_interest": {
+          "for_interests": {
             "type": "integer",
-            "title": "Per Interest"
+            "title": "For Interests"
           },
-          "most": {
+          "most_for_interests": {
             "type": "integer",
-            "title": "Most"
+            "title": "Most For Interests"
           }
         },
         "type": "object",
         "required": [
           "start",
           "skills",
-          "per_skill",
+          "worth",
+          "asked",
+          "for_skills",
+          "most_for_skills",
           "interests",
-          "per_interest",
-          "most"
+          "for_interests",
+          "most_for_interests"
         ],
         "title": "KeywordParts",
-        "description": "`start`, and points for every skill and interest that the listing names, up to `most`."
+        "description": "`start`, `for_skills` and `for_interests` make up the points for skills and interests."
       },
       "Language": {
         "properties": {
@@ -4575,7 +4657,7 @@
             "maximum": 100.0,
             "minimum": 0.0,
             "title": "Score",
-            "description": "How well the skills fit, less a long trip"
+            "description": "How well skills and interests fit, less a long trip. It says nothing about whether the student may apply"
           },
           "level": {
             "type": "string",
@@ -5033,6 +5115,19 @@
             "type": "array",
             "title": "Skills"
           },
+          "skill_levels": {
+            "additionalProperties": {
+              "type": "string",
+              "enum": [
+                "beginner",
+                "intermediate",
+                "advanced"
+              ]
+            },
+            "type": "object",
+            "title": "Skill Levels",
+            "description": "Of the skills that have one"
+          },
           "interests": {
             "items": {
               "type": "string"
@@ -5071,6 +5166,7 @@
           "name",
           "education",
           "skills",
+          "skill_levels",
           "interests",
           "languages",
           "availability",
@@ -5345,13 +5441,31 @@
             ],
             "title": "Yours",
             "description": "The skill of the profile that covers it"
+          },
+          "level": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "beginner",
+                  "intermediate",
+                  "advanced"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Level",
+            "description": "How well the student knows it. Null when it is missing, or when the profile does not say"
           }
         },
         "type": "object",
         "required": [
           "options",
           "is_optional",
-          "yours"
+          "yours",
+          "level"
         ],
         "title": "SkillNeed",
         "description": "A technology that the listing names. Of several options, any one is enough."

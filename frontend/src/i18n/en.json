@@ -109,7 +109,7 @@
     "rejection": "Rejection"
   },
   "statusHint": {
-    "new": "Found, but not suggested: it waits for a free place, or the rules cannot tell.",
+    "new": "Found, but not suggested: its score is below your minimum, it waits for a free place, or the rules cannot decide.",
     "rejected": "Something in the listing does not fit your profile.",
     "offered": "Sent to you on Telegram. It waits for your answer.",
     "skipped": "You pressed Skip.",
@@ -124,11 +124,11 @@
     "rejection": "You recorded a rejection."
   },
   "match": {
-    "label": "Match",
+    "label": "Technical match",
     "strong": "Strong match",
     "good": "Good match",
     "weak": "Weak match",
-    "ruled_out": "A requirement is not met",
+    "ruled_out": "Not every requirement is met",
     "none": "Not assessed yet",
     "ai": "Read by AI",
     "rules": "Judged by rules"
@@ -142,7 +142,9 @@
     "not_eligible": "Not eligible",
     "not_eligibleHint": "At least one requirement is clearly not met.",
     "unknown": "Not enough information",
-    "unknownHint": "The listing does not say how much you would work."
+    "unknownHint": "The listing does not say how much you would work.",
+    "unmet_one": "{{count, number}} requirement is not met.",
+    "unmet_other": "{{count, number}} requirements are not met."
   },
   "requirements": {
     "title": "Requirements",
@@ -151,6 +153,11 @@
     "met": "Met",
     "optional": "Nice to have",
     "info": "Good to know"
+  },
+  "skillLevel": {
+    "beginner": "beginner",
+    "intermediate": "intermediate",
+    "advanced": "advanced"
   },
   "source": {
     "alert": "{{site}} alert"
@@ -369,9 +376,21 @@
     "scoreTrip": "Long trip",
     "scoreMinimum": "Your minimum for a recommendation",
     "scoreByAi": "The AI judged skills and interests from the whole listing. The agent’s own rules did the rest.",
-    "scoreByRules": "Skills and interests were counted from words: {{start, number}} to begin with, {{perSkill, number}} for each skill ({{skills}}) and {{perInterest, number}} for each interest ({{interests}}), up to {{most, number}}.",
     "scoreNone": "none",
-    "scoreOutdated": "Skills and interests were counted from words, with an earlier profile or earlier rules."
+    "scoreOutdated": "Skills and interests were counted from words, with an earlier profile or earlier rules.",
+    "scoreStart": "To begin with",
+    "scoreForSkills": "Skills",
+    "scoreForInterests": "Interests",
+    "scorePart": "{{points, number}} / {{most, number}}",
+    "skillsCounted": "How the skills were counted",
+    "skillYours": "{{need}}. You have {{skill}}, {{level}}",
+    "skillYoursOpen": "{{need}}. You have {{skill}}. Your profile gives no level, so it counts as intermediate",
+    "skillMissing": "{{need}}. Not in your profile",
+    "skillsTotal": "Total",
+    "skillsSum": "Points for skills: {{most, number}} × {{worth, number}} / {{asked, number}} = {{points, number}} (rounded).",
+    "skillsFew": "The listing names very few skills, so they were counted out of {{asked, number}}.",
+    "skillsRule": "A required skill weighs more than one that is nice to have, and the better you know it, the more of that weight you get. A missing skill lowers the score, but it does not stop you from applying: it can be learned during an internship.",
+    "skillsNoneCounted": "The listing names no technology, so skills brought no points."
   },
   "channel": {
     "email": "Email",

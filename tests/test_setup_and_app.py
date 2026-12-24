@@ -24,6 +24,7 @@ def test_wizard_repeats_bad_answers_and_builds_a_valid_profile() -> None:
     assert next(answers, None) is None, "every answer was used"
     assert profile.education.year == 3
     assert profile.languages == {"en": "B2", "pl": "A2", "tr": "C2"}
+    assert profile.skill_levels == {"Python": "intermediate", "JavaScript": "beginner"}
     assert (profile.home.lat, profile.max_commute_minutes) == (52.2297, 60)
     assert profile.campus and profile.campus.point == (52.2560, 20.9890)
     assert [b.label for b in profile.weekly_busy["tue"]] == ["ders", "spor"]

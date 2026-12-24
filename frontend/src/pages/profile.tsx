@@ -203,7 +203,12 @@ export function Component() {
           )}
         </Panel>
         <Panel title={t("profile.skills")}>
-          <Tags items={data.skills} />
+          <Tags
+            items={data.skills.map((skill) => {
+              const level = data.skill_levels[skill];
+              return level ? `${skill} (${t(`skillLevel.${level}`)})` : skill;
+            })}
+          />
         </Panel>
         <Panel title={t("profile.interests")}>
           <Tags items={data.interests} />

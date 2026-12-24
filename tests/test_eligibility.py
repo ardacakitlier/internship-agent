@@ -125,6 +125,46 @@ def test_another_year_of_graduation_rules_it_out(judge, student) -> None:
     assert judge(GRADUATION, in_time).eligibility == "eligible"
 
 
+# --- Skills ---
+
+DEMANDING = (
+    "Requirements: Python, Kafka, Spark, Kubernetes, Terraform, React and AWS\n"
+    "During the summer holidays, for three months"
+)
+
+
+def test_missing_skills_never_stop_an_application(judge) -> None:
+    """They can be learned in an internship. They lower the score, and that is all."""
+    decision = judge(DEMANDING)
+    assert decision.score < 60 and not decision.keep, "not recommended"
+    assert (decision.eligibility, decision.has_conflict) == ("eligible", False)
+    assert any(con.startswith("Not in your profile: Apache Kafka") for con in decision.cons)
+
+
+def test_skills_and_eligibility_do_not_change_each_other(judge) -> None:
+    demand = "\nFluent Polish is required"
+    for text in (SUMMER, DEMANDING):
+        free, closed = judge(text), judge(text + demand)
+        assert closed.score == free.score, "a language is no part of the technical match"
+        assert (free.eligibility, closed.eligibility) == ("eligible", "not_eligible")
+
+
+@pytest.mark.parametrize("by_rules", [True, False])
+def test_a_low_score_never_closes_a_listing(make_job, make_assessment, student, store, by_rules):
+    """Regression: with AI, a listing below the minimum was dropped for good."""
+
+    class Low(Reader):
+        def assess(self, job, profile):
+            return make_assessment(skill_match=35)
+
+    job = make_job(description=DEMANDING)
+    reader = RuleAssistant() if by_rules else Low(make_assessment)
+    found = search([Source(job)], store, student, reader, NoCommute(), lambda _: None, not by_rules)
+    assert found.offers == []
+    [waiting] = store.jobs("new")
+    assert not waiting.decision.keep and store.jobs("rejected") == []
+
+
 # --- Time ---
 
 
@@ -324,7 +364,7 @@ def test_the_card_says_whether_one_may_apply(make_job, student, judge, text, lin
     bot._text = Texts("en")
     card = bot.card(StoredJob(1, job, "new", None, decision))
     assert line in card
-    assert card.index("Match") < card.index(line)
+    assert card.index("Technical match") < card.index(line)
 
 
 def test_an_assessment_has_the_same_fields_as_before() -> None:

@@ -15,7 +15,15 @@ from ..cv_check import CheckName, CheckState
 from ..eligibility import CheckKind
 from ..eligibility import CheckState as RequirementState
 from ..errors import AiProblem
-from ..models import Cefr, Eligibility, EventDetail, MailProblem, ReplyKind, Workplace
+from ..models import (
+    Cefr,
+    Eligibility,
+    EventDetail,
+    MailProblem,
+    ReplyKind,
+    SkillLevel,
+    Workplace,
+)
 from ..profile import Weekday
 from ..settings import AiMode
 from ..skills import SkillKind
@@ -58,7 +66,12 @@ class Health(BaseModel):
 
 
 class Match(BaseModel):
-    score: int = Field(ge=0, le=100, description="How well the skills fit, less a long trip")
+    score: int = Field(
+        ge=0,
+        le=100,
+        description="How well skills and interests fit, less a long trip. It says nothing about "
+        "whether the student may apply",
+    )
     level: MatchLevel = Field(
         description="'good' reaches the student's own minimum score. 'ruled_out', whatever the "
         "score is: a requirement is clearly not met"
@@ -147,17 +160,32 @@ class SkillNeed(BaseModel):
     options: list[str]
     is_optional: bool = Field(description="Nice to have")
     yours: str | None = Field(description="The skill of the profile that covers it")
+    level: SkillLevel | None = Field(
+        description="How well the student knows it. Null when it is missing, or when the profile "
+        "does not say"
+    )
+
+
+class CountedSkill(SkillNeed):
+    worth: int = Field(description="What it brings of `most`: 0 when it is missing")
+    most: int
 
 
 class KeywordParts(BaseModel):
-    """`start`, and points for every skill and interest that the listing names, up to `most`."""
+    """`start`, `for_skills` and `for_interests` make up the points for skills and interests."""
 
     start: int
-    skills: list[str]
-    per_skill: int
+    skills: list[CountedSkill]
+    worth: int = Field(description="What the skills bring together")
+    asked: int = Field(
+        description="What `worth` is a part of. More than the skills could bring when a listing "
+        "names too few of them to say much"
+    )
+    for_skills: int = Field(description="That part of `most_for_skills`")
+    most_for_skills: int
     interests: list[str]
-    per_interest: int
-    most: int
+    for_interests: int
+    most_for_interests: int
 
 
 class ScoreParts(BaseModel):
@@ -820,6 +848,7 @@ class ProfileView(BaseModel):
     name: str
     education: EducationView
     skills: list[str]
+    skill_levels: dict[str, SkillLevel] = Field(description="Of the skills that have one")
     interests: list[str]
     languages: list[Language]
     availability: Availability

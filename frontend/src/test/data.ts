@@ -83,9 +83,9 @@ export const jobDetail: JobDetail = {
     requirement("commute", "not_stated", "No office address"),
   ],
   skills: [
-    { options: ["Python"], is_optional: false, yours: "Python" },
-    { options: ["Java", "Kotlin"], is_optional: false, yours: null },
-    { options: ["Docker"], is_optional: true, yours: null },
+    { options: ["Python"], is_optional: false, yours: "Python", level: "beginner" },
+    { options: ["Java", "Kotlin"], is_optional: false, yours: null, level: null },
+    { options: ["Docker"], is_optional: true, yours: null, level: null },
   ],
   score: { skills: 91, commute: 4, minimum: 60, keywords: null },
   reasons_for: ["Python is used daily"],
@@ -107,6 +107,38 @@ export const jobDetail: JobDetail = {
     { kind: "drafted", at: "2026-12-21T09:00:00Z", detail: null },
   ],
   is_history_complete: true,
+};
+
+/** A score that the rules counted: 30 + 23 + 5. */
+export const keywords: NonNullable<NonNullable<JobDetail["score"]>["keywords"]> = {
+  start: 30,
+  skills: [
+    {
+      options: ["Python"],
+      is_optional: false,
+      yours: "Python",
+      level: "beginner",
+      worth: 6,
+      most: 10,
+    },
+    { options: ["SQL"], is_optional: false, yours: "SQL", level: null, worth: 8, most: 10 },
+    {
+      options: ["Java", "Kotlin"],
+      is_optional: false,
+      yours: null,
+      level: null,
+      worth: 0,
+      most: 10,
+    },
+    { options: ["Docker"], is_optional: true, yours: null, level: null, worth: 0, most: 4 },
+  ],
+  worth: 14,
+  asked: 34,
+  for_skills: 23,
+  most_for_skills: 55,
+  interests: ["backend"],
+  for_interests: 5,
+  most_for_interests: 15,
 };
 
 export const unknownDetail: JobDetail = {
@@ -456,7 +488,8 @@ export const profile: ProfileView = {
     year: 3,
     graduation: "2028",
   },
-  skills: ["Python"],
+  skills: ["Python", "SQL"],
+  skill_levels: { Python: "beginner" },
   interests: [],
   languages: [{ code: "pl", level: "B1" }],
   availability: {

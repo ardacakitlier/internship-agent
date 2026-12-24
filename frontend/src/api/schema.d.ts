@@ -876,6 +876,33 @@ export interface components {
             /** Count */
             count: number;
         };
+        /** CountedSkill */
+        CountedSkill: {
+            /** Options */
+            options: string[];
+            /**
+             * Is Optional
+             * @description Nice to have
+             */
+            is_optional: boolean;
+            /**
+             * Yours
+             * @description The skill of the profile that covers it
+             */
+            yours: string | null;
+            /**
+             * Level
+             * @description How well the student knows it. Null when it is missing, or when the profile does not say
+             */
+            level: ("beginner" | "intermediate" | "advanced") | null;
+            /**
+             * Worth
+             * @description What it brings of `most`: 0 when it is missing
+             */
+            worth: number;
+            /** Most */
+            most: number;
+        };
         /**
          * CvAdvice
          * @description What the CV says about one thing that the listing asks for. Never changed by itself.
@@ -1471,21 +1498,36 @@ export interface components {
         };
         /**
          * KeywordParts
-         * @description `start`, and points for every skill and interest that the listing names, up to `most`.
+         * @description `start`, `for_skills` and `for_interests` make up the points for skills and interests.
          */
         KeywordParts: {
             /** Start */
             start: number;
             /** Skills */
-            skills: string[];
-            /** Per Skill */
-            per_skill: number;
+            skills: components["schemas"]["CountedSkill"][];
+            /**
+             * Worth
+             * @description What the skills bring together
+             */
+            worth: number;
+            /**
+             * Asked
+             * @description What `worth` is a part of. More than the skills could bring when a listing names too few of them to say much
+             */
+            asked: number;
+            /**
+             * For Skills
+             * @description That part of `most_for_skills`
+             */
+            for_skills: number;
+            /** Most For Skills */
+            most_for_skills: number;
             /** Interests */
             interests: string[];
-            /** Per Interest */
-            per_interest: number;
-            /** Most */
-            most: number;
+            /** For Interests */
+            for_interests: number;
+            /** Most For Interests */
+            most_for_interests: number;
         };
         /** Language */
         Language: {
@@ -1599,7 +1641,7 @@ export interface components {
         Match: {
             /**
              * Score
-             * @description How well the skills fit, less a long trip
+             * @description How well skills and interests fit, less a long trip. It says nothing about whether the student may apply
              */
             score: number;
             /**
@@ -1778,6 +1820,13 @@ export interface components {
             education: components["schemas"]["EducationView"];
             /** Skills */
             skills: string[];
+            /**
+             * Skill Levels
+             * @description Of the skills that have one
+             */
+            skill_levels: {
+                [key: string]: "beginner" | "intermediate" | "advanced";
+            };
             /** Interests */
             interests: string[];
             /** Languages */
@@ -1910,6 +1959,11 @@ export interface components {
              * @description The skill of the profile that covers it
              */
             yours: string | null;
+            /**
+             * Level
+             * @description How well the student knows it. Null when it is missing, or when the profile does not say
+             */
+            level: ("beginner" | "intermediate" | "advanced") | null;
         };
         /**
          * SkillsView
