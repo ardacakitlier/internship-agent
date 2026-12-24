@@ -1,5 +1,7 @@
 import logging
 import os
+import shutil
+import stat
 import subprocess
 import sys
 from datetime import datetime
@@ -108,6 +110,51 @@ def test_missing_profile_is_explained(tmp_path: Path) -> None:
     assert done.returncode == 1
     assert "internship-agent setup" in done.stderr
     assert "Traceback" not in done.stderr
+
+
+@pytest.mark.parametrize(
+    ("name", "data", "said"),
+    [
+        (".env", "GMAIL_ADDRESS=ı".encode("cp1254"), "UTF-8"),
+        ("private/profile.yaml", "name: Şule".encode("cp1254"), "UTF-8"),
+        ("private/agent.db", b"not a database, but some other text", "cannot be used"),
+    ],
+)
+def test_a_damaged_file_is_explained(tmp_path: Path, name: str, data: bytes, said: str) -> None:
+    (tmp_path / "private").mkdir()
+    example = Path(__file__).parents[1] / "profile.example.yaml"
+    shutil.copy(example, tmp_path / "private" / "profile.yaml")
+    (tmp_path / name).write_bytes(data)
+    done = run_cli("usage", home=tmp_path)
+    assert done.returncode == 1
+    assert said in done.stderr and "Traceback" not in done.stderr
+
+
+def test_a_file_that_cannot_be_written_is_explained(tmp_path: Path) -> None:
+    (tmp_path / "private").mkdir()
+    (tmp_path / "private" / "notes.txt").write_text("x", encoding="utf-8")
+    (tmp_path / "file").write_text("x", encoding="utf-8")
+    done = run_cli("backup", str(tmp_path / "file" / "mine.zip"), home=tmp_path)
+    assert done.returncode == 1
+    assert "file" in done.stderr and "Traceback" not in done.stderr
+
+
+@pytest.mark.skipif(os.name != "posix", reason="Windows ends a program without telling it")
+def test_a_shutdown_ends_the_program_properly(tmp_path: Path) -> None:
+    code = (
+        "import os, signal, sys; from internship_agent import cli;"
+        "cli._COMMANDS['usage'] = (lambda _: os.kill(os.getpid(), signal.SIGTERM), '');"
+        "sys.argv = ['x', 'usage']; cli.main(); print('done')"
+    )
+    env = os.environ | {"PYTHONPATH": str(Path(__file__).parents[1] / "src")}
+    done = subprocess.run([sys.executable, "-c", code], env=env, capture_output=True, text=True)
+    assert (done.returncode, done.stdout.split()) == (0, ["done"]), done.stderr
+
+
+@pytest.mark.skipif(os.name != "posix", reason="Windows protects the folders of a user itself")
+def test_other_accounts_cannot_read_the_keys(tmp_path: Path) -> None:
+    write_env(tmp_path / ".env", {"TELEGRAM_BOT_TOKEN": "1:x"})
+    assert stat.S_IMODE((tmp_path / ".env").stat().st_mode) == 0o600
 
 
 def test_http_library_does_not_log_addresses_with_keys(monkeypatch, tmp_path: Path) -> None:

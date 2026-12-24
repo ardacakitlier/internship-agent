@@ -250,6 +250,12 @@ _TEXTS: dict[str, tuple[str, str]] = {
     "set_time": ("🕒 Zamanını yaz: {title}", "🕒 Set the time: {title}"),
     "hours": ("{count} saat", "{count} h"),
     "minutes": ("{count} dakika", "{count} min"),
+    "unexpected": (
+        "⚠️ Beklemediğim bir sorun oldu. Çalışmaya devam ediyorum. Ayrıntısı programın çalıştığı "
+        "pencerede yazıyor.",
+        "⚠️ Something happened that I did not expect. I keep running. The window in which the "
+        "program runs shows more.",
+    ),
     "calendar_failed": (
         "⚠️ Takvim bağlantını okuyamadım: {error}\nSon okuduğum hali kullanıyorum.",
         "⚠️ I could not read your calendar link: {error}\nI am using the last copy.",

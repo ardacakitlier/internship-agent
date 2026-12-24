@@ -1,9 +1,14 @@
-"""Runs the dashboard on this computer only: internship-agent dashboard"""
+"""Runs the dashboard on this computer only: internship-agent dashboard
+
+A container is the one exception. There, 127.0.0.1 is the container itself, so the server listens on
+every address in it, and `compose.yaml` opens the port on this computer only.
+"""
 
 import socket
 import sys
 import webbrowser
 from collections.abc import Callable
+from pathlib import Path
 
 import uvicorn
 from fastapi import FastAPI
@@ -14,9 +19,12 @@ from .api import BUILD_COMMANDS, STATIC, create_app
 from .demo import demo_home
 
 HOST = "127.0.0.1"
+_EVERYWHERE = "0.0.0.0"
+# Docker and Podman put one of these into every container.
+_CONTAINER_MARKS = (Path("/.dockerenv"), Path("/run/.containerenv"))
 
 
-class PortInUse(Exception):
+class CannotListen(Exception):
     pass
 
 
@@ -33,7 +41,9 @@ class _Server(uvicorn.Server):
             self._on_ready()
 
 
-def _listen(port: int) -> socket.socket:
+def _listen(port: int, in_container: bool = False) -> socket.socket:
+    if in_container and not any(mark.exists() for mark in _CONTAINER_MARKS):
+        raise CannotListen("--container: bu bir konteyner değil / this is not a container")
     listener = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
     if sys.platform == "win32":
         # Otherwise another program could take over the same port on Windows.
@@ -41,10 +51,10 @@ def _listen(port: int) -> socket.socket:
     else:
         listener.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
     try:
-        listener.bind((HOST, port))
+        listener.bind((_EVERYWHERE if in_container else HOST, port))
     except OSError as error:
         listener.close()
-        raise PortInUse(
+        raise CannotListen(
             f"Port {port} kullanımda / is in use. Try: internship-agent dashboard --port {port + 1}"
         ) from error
     return listener
@@ -62,11 +72,17 @@ def _serve(app: FastAPI, listener: socket.socket, title: str, opens_browser: boo
     _Server(config, ready).run(sockets=[listener])
 
 
-def run_dashboard(load: Callable[[], Settings], is_demo: bool, port: int, browser: bool) -> None:
+def run_dashboard(
+    load: Callable[[], Settings],
+    is_demo: bool,
+    port: int,
+    browser: bool,
+    in_container: bool = False,
+) -> None:
     """`load` reads the student's own settings. In demo mode it is never called."""
     if not (STATIC / "index.html").is_file():
         print(f"Sayfalar henüz derlenmemiş / The pages are not built yet:\n{BUILD_COMMANDS}\n")
-    with _listen(port) as listener:
+    with _listen(port, in_container) as listener:
         if is_demo:
             with demo_home() as settings:
                 app = create_app(settings, is_demo=True)

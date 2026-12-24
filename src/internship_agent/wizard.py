@@ -12,6 +12,7 @@ import yaml
 from pydantic import ValidationError
 
 from .models import CEFR_ORDER
+from .private_files import owner_only
 from .profile import WEEKDAYS, BusyBlock, Profile, without_values
 
 Ask = Callable[[str], str]
@@ -257,6 +258,8 @@ def write_env(path: Path, values: dict[str, str]) -> None:
         if name in left:
             lines[index] = f"{name}={left.pop(name)}"
     lines += [f"{name}={value}" for name, value in left.items()]
+    path.touch()
+    owner_only(path)  # before the keys are in it
     path.write_text("\n".join(lines) + "\n", encoding="utf-8")
 
 
@@ -300,6 +303,7 @@ def _write_profile(path: Path, data: dict[str, Any]) -> None:
         print("Bir şey eksik ya da hatalı, dosyada düzelt / Please fix in the file:")
         print(without_values(error))
     path.parent.mkdir(parents=True, exist_ok=True)
+    owner_only(path.parent)
     text = yaml.safe_dump(data, allow_unicode=True, sort_keys=False)
     path.write_text(text, encoding="utf-8")
     print(f"Kaydedildi / Saved: {path}")

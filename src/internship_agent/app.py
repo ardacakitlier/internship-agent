@@ -2,7 +2,9 @@
 
 import logging
 import time
+import traceback
 from collections.abc import Sequence
+from contextlib import suppress
 from datetime import UTC, date, datetime, timedelta
 from pathlib import Path
 
@@ -44,6 +46,7 @@ log = logging.getLogger(__name__)
 USER_AGENT = f"internship-agent/{__version__} (personal internship search)"
 _POLL_SECONDS = 25
 _RETRY_SECONDS = 15
+_REMINDERS_EVERY = timedelta(minutes=1)
 _REPLIES_EVERY = timedelta(minutes=30)
 _CALENDAR_EVERY = timedelta(hours=3)
 
@@ -158,6 +161,9 @@ class App:
             )
         self._chat.send("\n".join(lines).replace("<", "&lt;"))
 
+    def say_problem(self) -> None:
+        self._chat.send(self._text("unexpected"))
+
     def read_linked_calendar(self) -> None:
         """Copy the calendar behind CALENDAR_ICS_URL. When that fails, the last copy stays."""
         if not self._settings.calendar_url:
@@ -218,6 +224,13 @@ class App:
         return True
 
 
+def _place_of(error: Exception) -> str:
+    """Without the message, which could quote an email or a listing."""
+    steps = traceback.extract_tb(error.__traceback__)[-4:]
+    places = " > ".join(f"{Path(step.filename).name}:{step.lineno}" for step in steps)
+    return f"{type(error).__name__} at {places}"
+
+
 def first_day(applications: Sequence[SentApplication], read_at: str | None) -> date:
     """Where to start reading. Everything is new for an application that was not open last time."""
     last = datetime.fromisoformat(read_at) if read_at else None
@@ -237,18 +250,21 @@ def is_due(now: datetime, run_at: str, last_run: str | None) -> bool:
 
 def serve(app: App, chat: TelegramChat, store: Store, run_at: str) -> None:
     log.info("Running. Search every day at %s. Stop with Ctrl+C.", run_at)
-    is_first = True
-    next_replies = next_calendar = datetime.now()
+    is_unclear = True  # An email may have been on its way when the program ended.
+    problem_told_on: date | None = None
+    next_replies = next_calendar = next_reminders = datetime.now()
     while True:
         try:
-            if is_first:
+            if is_unclear:
                 app.bot.ask_about_unconfirmed()
-                is_first = False
+                is_unclear = False
             now = datetime.now()
             if now >= next_calendar:  # first, because everything below looks at the timetable
                 next_calendar = now + _CALENDAR_EVERY
                 app.read_linked_calendar()
-            app.bot.planner.remind(datetime.now(UTC))
+            if now >= next_reminders:
+                next_reminders = now + _REMINDERS_EVERY
+                app.bot.planner.remind(datetime.now(UTC))
             if is_due(now, run_at, store.get_meta("last_run")):
                 # Saved first: a search that crashes must not repeat, and bill, in a loop.
                 store.set_meta("last_run", now.date().isoformat())
@@ -258,7 +274,17 @@ def serve(app: App, chat: TelegramChat, store: Store, run_at: str) -> None:
                 next_replies = now + _REPLIES_EVERY
                 app.check_replies()
             for event in chat.events(_POLL_SECONDS):
+                is_unclear = True  # If this fails, an email may have left without an answer here.
                 app.bot.handle(event)
+                is_unclear = False
         except TelegramError as error:
             log.warning("%s. Trying again in %s seconds.", error, _RETRY_SECONDS)
+            time.sleep(_RETRY_SECONDS)
+        except Exception as error:
+            # A strange listing or email must not end the program without anybody noticing.
+            log.error("Unexpected problem, going on: %s", _place_of(error))
+            if problem_told_on != date.today():
+                problem_told_on = date.today()
+                with suppress(TelegramError):
+                    app.say_problem()
             time.sleep(_RETRY_SECONDS)

@@ -14,6 +14,7 @@ from internship_agent.models import Letter
 from internship_agent.profile import load_profile
 from internship_agent.settings import load_settings
 from internship_agent.telegram import TelegramChat
+from internship_agent.texts import Texts
 from tests_support import ANSWERS
 
 
@@ -108,6 +109,42 @@ def test_an_interrupted_email_is_asked_about_when_the_program_starts(
 
     assert telegram.pressed == ["insent:1"], "asked once, and nothing was sent"
     assert store.job(1).status == "applied"
+
+
+def test_an_unexpected_problem_does_not_end_the_program(
+    tmp_path: Path, monkeypatch, caplog, profile, make_job, store, cv
+) -> None:
+    """The first press fails while an email could be on its way, and so does every reminder."""
+    monkeypatch.setattr(app_module, "build_sources", lambda *_: [OneJob(make_job())])
+    monkeypatch.setattr(app_module, "_RETRY_SECONDS", 0)
+    monkeypatch.setenv("USE_CLAUDE", "false")
+    telegram = PretendTelegram()
+    client = httpx.Client(transport=httpx.MockTransport(telegram))
+    chat = TelegramChat(client, "1:token", "42")
+    app = App(load_settings(tmp_path), profile, client, store, chat, cv)
+    handle, handled = app.bot.handle, []
+
+    def fail_once(event) -> None:
+        handled.append(event.action)
+        if len(handled) == 1:
+            store.save_draft(1, "jobs@example.com", Letter(subject="Hi", body="Text"), "hash")
+            store.set_draft_status(1, "sending")
+            raise ValueError("private text of an email")
+        handle(event)
+
+    def remind(_) -> None:
+        raise RuntimeError("private text of an interview")
+
+    monkeypatch.setattr(app.bot, "handle", fail_once)
+    monkeypatch.setattr(app.bot.planner, "remind", remind)
+    with pytest.raises(KeyboardInterrupt):
+        serve(app, chat, store, run_at="00:00")
+
+    assert telegram.pressed == ["apply:1", "insent:1"], "asked again whether it was sent"
+    assert store.job(1).status == "applied"
+    told = Texts(profile.message_language)("unexpected")
+    assert telegram.sent.count(told) == 1, "once a day is enough"
+    assert "ValueError at" in caplog.text and "private text" not in caplog.text
 
 
 def test_setup_writes_both_files(tmp_path: Path, monkeypatch) -> None:

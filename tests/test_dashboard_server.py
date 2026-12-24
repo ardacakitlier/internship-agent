@@ -270,6 +270,16 @@ def test_a_used_port_is_explained(monkeypatch, capsys) -> None:
     assert f"--port {port + 1}" in str(stopped.value)
 
 
+def test_only_a_container_listens_on_every_address(tmp_path: Path, monkeypatch) -> None:
+    monkeypatch.setattr(server, "_CONTAINER_MARKS", (tmp_path / "mark",))
+    with pytest.raises(server.CannotListen, match="not a container"):
+        server._listen(0, in_container=True)
+    (tmp_path / "mark").touch()
+    for in_container, address in ((True, "0.0.0.0"), (False, "127.0.0.1")):
+        with server._listen(0, in_container) as listener:
+            assert listener.getsockname()[0] == address
+
+
 def test_an_older_database_is_updated_before_the_first_visit(
     tmp_path: Path, make_settings, monkeypatch, make_job
 ) -> None:
