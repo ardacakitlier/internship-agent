@@ -1,6 +1,5 @@
 import {
   Check,
-  CircleQuestionMark,
   ExternalLink,
   FileText,
   History,
@@ -21,22 +20,14 @@ import { Sheet } from "@/components/ui/sheet";
 import { Skeleton } from "@/components/ui/skeleton";
 import { cn } from "@/lib/cn";
 import { useFormat } from "@/lib/format";
+import { EligibilityLabel, Requirements } from "./eligibility";
 import { NotRecorded, SourceName, Unknown, WeeklyTravel, WorkText } from "./facts";
 import { InterviewFacts } from "./interview";
 import { ScoreMeter } from "./score";
 import { JobStatusIcon, JobStatusLabel } from "./status";
 import { useJobPanel } from "./use-job-panel";
 
-type Verdict = "yes" | "maybe" | "no" | "unknown";
-type Judged = [Verdict, string];
 type Need = NonNullable<JobDetail["skills"]>[number];
-
-const VERDICTS: Record<Verdict, { icon: LucideIcon; color: string }> = {
-  yes: { icon: Check, color: "text-success" },
-  maybe: { icon: CircleQuestionMark, color: "text-warning" },
-  no: { icon: X, color: "text-error" },
-  unknown: { icon: CircleQuestionMark, color: "text-muted" },
-};
 
 function Section({ title, children }: { title: string; children: ReactNode }) {
   return (
@@ -45,76 +36,6 @@ function Section({ title, children }: { title: string; children: ReactNode }) {
       {children}
     </section>
   );
-}
-
-function FitRow({ name, items }: { name: string; items: Judged[] }) {
-  const { t } = useTranslation();
-  return (
-    <div className="grid grid-cols-[5.5rem_1fr] gap-x-3 py-2">
-      <dt className="text-sm text-muted">{name}</dt>
-      <dd className="space-y-1">
-        {items.map(([verdict, text], index) => {
-          const { icon: Icon, color } = VERDICTS[verdict];
-          return (
-            <span key={index} className="flex gap-2 text-sm">
-              <Icon className={cn("mt-0.5 size-4 shrink-0", color)} aria-hidden />
-              <span className="sr-only">{t(`job.fits.${verdict}`)}:</span>
-              <span className="min-w-0">{text}</span>
-            </span>
-          );
-        })}
-      </dd>
-    </div>
-  );
-}
-
-/** Words for what the API judged. Nothing is compared or added up here. */
-function useFitRows(job: JobDetail): { name: string; items: Judged[] }[] {
-  const { t } = useTranslation();
-  const format = useFormat();
-  const { fit, commute, weekly_hours: needed } = job;
-  const hours = fit && { free: fit.free_weekly_hours, total: fit.weekly_hours_before_commute };
-  /** The profile page shows the hours before any trip, so a smaller number is explained. */
-  const costsHours = hours !== null && hours.free < hours.total;
-
-  function week(): Judged {
-    if (job.season === "summer") return ["yes", t("job.weekSummer")];
-    if (needed === null) {
-      if (!hours) return ["unknown", t("job.weekUnknownFree")];
-      return ["unknown", t(costsHours ? "job.weekUnknownTrip" : "job.weekUnknown", hours)];
-    }
-    if (!fit) return ["unknown", t("common.hoursPerWeek", { count: needed })];
-    if (fit.hours === "maybe") return ["maybe", t("job.weekMaybe", { needed })];
-    const text = t(costsHours ? "job.weekFreeTrip" : "job.weekFree", { needed, ...hours });
-    return [fit.hours ?? "unknown", text];
-  }
-
-  function trip(): Judged {
-    if (job.workplace === "remote") return ["yes", t("job.commuteRemote")];
-    if (!commute) return ["unknown", t("job.commuteUnknown")];
-    const { minutes } = commute;
-    if (!commute.is_exact) return ["unknown", t("job.commuteCentre", { minutes })];
-    if (!fit) return ["unknown", t("job.commuteOnly", { minutes })];
-    const text = t("job.commuteExact", { minutes, limit: fit.max_commute_minutes });
-    return [fit.commute ?? "unknown", text];
-  }
-
-  const languages = (job.languages ?? []).map((need): Judged => {
-    const words = { language: format.language(need.code), level: need.level };
-    const text = need.yours
-      ? t("job.languageMet", { ...words, yours: need.yours })
-      : t("job.languageMissing", words);
-    return [need.is_met ? "yes" : "no", text];
-  });
-
-  return [
-    { name: t("job.week"), items: [week()] },
-    { name: t("job.commute"), items: [trip()] },
-    {
-      name: t("job.languages"),
-      items: languages.length > 0 ? languages : [["unknown", t("job.languagesNone")]],
-    },
-  ];
 }
 
 /** A listing that wants 'Java or Kotlin' is content with either one. */
@@ -226,7 +147,6 @@ function Reasons({ title, icon: Icon, reasons }: ReasonsProps) {
 
 function Assessment({ job }: { job: JobDetail }) {
   const { t } = useTranslation();
-  const rows = useFitRows(job);
   if (!job.match) {
     return (
       <Section title={t("job.fit")}>
@@ -236,12 +156,7 @@ function Assessment({ job }: { job: JobDetail }) {
   }
   return (
     <Section title={t("job.fit")}>
-      <dl className="-my-2 divide-y">
-        {rows.map((row) => (
-          <FitRow key={row.name} {...row} />
-        ))}
-        {job.skills && <SkillsRow needs={job.skills} />}
-      </dl>
+      <dl className="-my-2">{job.skills && <SkillsRow needs={job.skills} />}</dl>
       <div className="mt-5 grid gap-5 sm:grid-cols-2">
         <Reasons title={t("job.for")} icon={Plus} reasons={job.reasons_for} />
         <Reasons title={t("job.against")} icon={Minus} reasons={job.reasons_against} />
@@ -435,6 +350,17 @@ function Listing({ job }: { job: JobDetail }) {
               </span>
             </div>
             <ScoreMeter match={job.match} className="mt-2" />
+            {job.match.eligibility && (
+              <p className="mt-4 text-sm">
+                <EligibilityLabel
+                  eligibility={job.match.eligibility}
+                  className="text-base font-medium"
+                />
+                <span className="block text-muted">
+                  {t(`eligibility.${job.match.eligibility}Hint`)}
+                </span>
+              </p>
+            )}
           </div>
         )}
 
@@ -458,6 +384,11 @@ function Listing({ job }: { job: JobDetail }) {
           </Button>
         </div>
       </div>
+      {job.requirements && job.requirements.length > 0 && (
+        <Section title={t("requirements.title")}>
+          <Requirements needs={job.requirements} />
+        </Section>
+      )}
       <Assessment job={job} />
       <ScoreParts job={job} />
       <Application job={job} />

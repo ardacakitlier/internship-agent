@@ -11,6 +11,7 @@ import httpx2
 NOW = datetime(2026, 12, 23, 11, 0, tzinfo=UTC)
 ASSESSMENT_FIELDS = {
     "weekly_hours", "required_languages", "runs_during_term", "office_address", "skill_match",
+    "reasons_for", "reasons_against",
 }  # fmt: skip
 
 # Turns a new database into one from before version 7, before version 6, or before version 5.

@@ -14,7 +14,7 @@ from typing import Literal, NamedTuple
 
 from .models import Job
 from .profile import Profile
-from .text import normalize, sentences
+from .text import Sentence, normalize, sentences
 from .texts import Texts
 
 SkillKind = Literal[
@@ -225,7 +225,8 @@ _NO_TECHNOLOGY = re.compile(
     r"|Spring(?=[\s,/–-]*(?:\d{4}|[Ss]ummer|[Ff]all|[Aa]utumn|[Ww]inter|[Ss]emester|[Tt]erm)\b)"
 )
 _LANGUAGE = re.compile(
-    r"\b(?:English|Polish|German|French|angielsk\w*|polsk\w*|niemieck\w*|francusk\w*)\b",
+    r"\b(?:English|Polish|German|French|Spanish|Italian|Ukrainian|Russian|Czech|Dutch|angielsk\w*|"
+    r"polsk\w*|niemieck\w*|francusk\w*|hiszpańsk\w*|włosk\w*|ukraińsk\w*|rosyjsk\w*|czesk\w*)\b",
     re.IGNORECASE,
 )
 _IN = re.compile(
@@ -323,7 +324,7 @@ def _needs_of_part(part: Sequence[Sequence[str]], is_choice: bool) -> Iterator[t
         yield from (tuple(dict.fromkeys(options)) for options in part)
 
 
-def wishes(description: str, own: tuple[str, ...] = ()) -> Iterator[tuple[str, bool]]:
+def wishes(description: str, own: tuple[str, ...] = ()) -> Iterator[Sentence]:
     """Every sentence, and whether it is only about what would be nice to have."""
 
     def names_something(sentence: str) -> bool:
@@ -340,8 +341,8 @@ def _named(title: str, company: str, description: str, own: tuple[str, ...]) -> 
     if company.lower() in _IN_PROFILE:  # 'At GitLab, we ...' does not ask for Git.
         text = re.sub(rf"\b{re.escape(company)}\b", " ", text)
     needs = [*_named_in(title, own, is_optional=False)]
-    for sentence, is_optional in wishes(text, own):
-        needs += _named_in(sentence, own, is_optional)
+    for sentence in wishes(text, own):
+        needs += _named_in(sentence.words, own, sentence.is_optional)
     return tuple(_without_repeats(needs))
 
 

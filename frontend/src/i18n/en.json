@@ -128,9 +128,29 @@
     "strong": "Strong match",
     "good": "Good match",
     "weak": "Weak match",
+    "ruled_out": "A requirement is not met",
     "none": "Not assessed yet",
     "ai": "Read by AI",
     "rules": "Judged by rules"
+  },
+  "eligibility": {
+    "label": "Eligibility",
+    "eligible": "Eligible",
+    "eligibleHint": "You meet every requirement that the listing states.",
+    "conditional": "Conditionally eligible",
+    "conditionalHint": "The listing leaves something open. Ask before you apply.",
+    "not_eligible": "Not eligible",
+    "not_eligibleHint": "At least one requirement is clearly not met.",
+    "unknown": "Not enough information",
+    "unknownHint": "The listing does not say how much you would work."
+  },
+  "requirements": {
+    "title": "Requirements",
+    "unmet": "Not met",
+    "unclear": "Not clear yet",
+    "met": "Met",
+    "optional": "Nice to have",
+    "info": "Good to know"
   },
   "source": {
     "alert": "{{site}} alert"
@@ -304,29 +324,8 @@
   "job": {
     "details": "Internship details",
     "fit": "How it fits you",
-    "fits": {
-      "yes": "Fits",
-      "maybe": "Depends",
-      "no": "Does not fit",
-      "unknown": "Not known"
-    },
-    "week": "Week",
-    "weekFree": "{{needed, number}} h needed, {{free, number}} h free",
-    "weekMaybe": "{{needed, number}} h needed. Whether it fits depends on where the office is.",
-    "weekUnknown": "Hours not stated, {{free, number}} h free",
-    "weekUnknownFree": "Hours not stated",
-    "weekSummer": "Only in the summer break, so classes do not matter",
-    "commute": "Commute",
-    "commuteExact": "{{minutes, number}} min, your limit is {{limit, number}}",
-    "commuteOnly": "{{minutes, number}} min",
     "commuteCentre": "About {{minutes, number}} min to the city centre. The office address is not stated.",
     "commuteCentreShort": "About {{minutes, number}} min to centre",
-    "commuteUnknown": "Could not be worked out",
-    "commuteRemote": "None, the work is remote",
-    "languages": "Languages",
-    "languagesNone": "No requirement stated",
-    "languageMet": "{{language}} {{level}}, you have {{yours}}",
-    "languageMissing": "{{language}} {{level}}, not in your profile",
     "notAssessed": "The agent has not assessed this listing yet.",
     "for": "Why it fits",
     "against": "What speaks against it",
@@ -353,8 +352,6 @@
     "noLink": "This listing has no safe web link.",
     "cv": "Compare with your CV",
     "telegramNote": "Answer in Telegram. InternOS only reads, so it cannot send anything.",
-    "weekFreeTrip": "{{needed, number}} h needed. The commute leaves {{free, number}} of your {{total, number}} free hours.",
-    "weekUnknownTrip": "Hours not stated. The commute leaves {{free, number}} of your {{total, number}} free hours.",
     "profileChanged": "Outdated: your profile has changed since. The next search decides again while the listing is open.",
     "lastAttempt": "Last attempt",
     "reason": "Reason",

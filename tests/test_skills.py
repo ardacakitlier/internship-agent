@@ -132,7 +132,8 @@ def test_nice_to_have_is_kept_apart(asked) -> None:
 
 
 def test_a_short_heading_ends_the_nice_to_have_part() -> None:
-    parts = dict(wishes("Nice to have\nDocker\nRequirements\nSQL\nMust have: Git"))
+    text = "Nice to have\nDocker\nRequirements\nSQL\nMust have: Git"
+    parts = {sentence.words: sentence.is_optional for sentence in wishes(text)}
     assert parts["Docker"] and not parts["SQL"] and not parts["Must have: Git"]
 
 
@@ -173,9 +174,12 @@ def test_one_sentence_can_say_both(asked, text: str, names: list[str]) -> None:
 
 
 def test_abbreviations_do_not_end_a_sentence() -> None:
-    text = "A plus: databases, e.g. Redis. Work min. 20 h. Znasz np. Python"
-    assert [sentence for sentence, _ in wishes(text)] == [
-        "A plus: databases, e.g. Redis", "Work min. 20 h", "Znasz np. Python",
+    text = (
+        "A plus: databases, e.g. Redis. Work min. 20 h. Znasz np. Python. Od 3. roku. W j. polskim"
+    )
+    assert [sentence.words for sentence in wishes(text)] == [
+        "A plus: databases, e.g. Redis", "Work min. 20 h", "Znasz np. Python", "Od 3. roku",
+        "W j. polskim",
     ]  # fmt: skip
 
 

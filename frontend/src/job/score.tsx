@@ -9,6 +9,7 @@ const FILL: Record<Match["level"], string> = {
   strong: "bg-accent",
   good: "bg-muted",
   weak: "bg-border-strong",
+  ruled_out: "bg-border-strong",
 };
 
 export function ScoreMeter({ match, className }: { match: Match; className?: string }) {

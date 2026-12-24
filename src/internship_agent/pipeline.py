@@ -75,8 +75,7 @@ def search(
     good: list[StoredJob] = []
 
     def judge(stored: StoredJob, assessment: Assessment, by_rules: bool) -> StoredJob:
-        decision = decide(stored.job, assessment, profile, commute, find_office)
-        decision = decision.model_copy(update={"by_rules": by_rules})
+        decision = decide(stored.job, assessment, profile, commute, find_office, by_rules)
         return replace(stored, assessment=assessment, decision=decision)
 
     def record(judged: StoredJob) -> None:
@@ -84,7 +83,7 @@ def search(
         store.save_evaluation(judged.id, judged.assessment, judged.decision)
         if judged.decision.keep:
             good.append(judged)
-        elif not judged.decision.by_rules:
+        elif not (judged.decision.by_rules or judged.decision.is_doubtful):
             store.set_status(judged.id, "rejected", "; ".join(judged.decision.cons))
 
     rules = RuleAssistant()

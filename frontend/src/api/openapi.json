@@ -1965,6 +1965,24 @@
         ],
         "title": "Availability"
       },
+      "BothLanguages": {
+        "properties": {
+          "tr": {
+            "type": "string",
+            "title": "Tr"
+          },
+          "en": {
+            "type": "string",
+            "title": "En"
+          }
+        },
+        "type": "object",
+        "required": [
+          "tr",
+          "en"
+        ],
+        "title": "BothLanguages"
+      },
       "BusyTime": {
         "properties": {
           "start": {
@@ -3422,67 +3440,6 @@
         ],
         "title": "Fallback"
       },
-      "Fit": {
-        "properties": {
-          "free_weekly_hours": {
-            "type": "number",
-            "title": "Free Weekly Hours",
-            "description": "Left of the week, after classes and this commute"
-          },
-          "weekly_hours_before_commute": {
-            "type": "number",
-            "title": "Weekly Hours Before Commute",
-            "description": "The free hours of the profile page. The commute can take some of them"
-          },
-          "hours": {
-            "anyOf": [
-              {
-                "type": "string",
-                "enum": [
-                  "yes",
-                  "maybe",
-                  "no"
-                ]
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Hours",
-            "description": "'maybe' depends on where the office is. Summer internships always fit. Null when the hours are not stated"
-          },
-          "max_commute_minutes": {
-            "type": "integer",
-            "title": "Max Commute Minutes"
-          },
-          "commute": {
-            "anyOf": [
-              {
-                "type": "string",
-                "enum": [
-                  "yes",
-                  "no"
-                ]
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Commute",
-            "description": "Null without an exact address"
-          }
-        },
-        "type": "object",
-        "required": [
-          "free_weekly_hours",
-          "weekly_hours_before_commute",
-          "hours",
-          "max_commute_minutes",
-          "commute"
-        ],
-        "title": "Fit",
-        "description": "What the student has, next to what the listing needs. Judged by the agent's own rules."
-      },
       "FreeTime": {
         "properties": {
           "start": {
@@ -3887,11 +3844,11 @@
             "title": "Season",
             "description": "Null when not stated"
           },
-          "languages": {
+          "requirements": {
             "anyOf": [
               {
                 "items": {
-                  "$ref": "#/components/schemas/LanguageRequirement"
+                  "$ref": "#/components/schemas/Requirement"
                 },
                 "type": "array"
               },
@@ -3899,19 +3856,8 @@
                 "type": "null"
               }
             ],
-            "title": "Languages",
-            "description": "Null until assessed"
-          },
-          "fit": {
-            "anyOf": [
-              {
-                "$ref": "#/components/schemas/Fit"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "description": "Null without a profile"
+            "title": "Requirements",
+            "description": "Null until assessed, or without a profile"
           },
           "skills": {
             "anyOf": [
@@ -4020,8 +3966,7 @@
           "sources",
           "office_address",
           "season",
-          "languages",
-          "fit",
+          "requirements",
           "skills",
           "score",
           "reasons_for",
@@ -4405,59 +4350,6 @@
         ],
         "title": "Language"
       },
-      "LanguageRequirement": {
-        "properties": {
-          "code": {
-            "type": "string",
-            "title": "Code",
-            "description": "ISO 639-1"
-          },
-          "level": {
-            "type": "string",
-            "enum": [
-              "A1",
-              "A2",
-              "B1",
-              "B2",
-              "C1",
-              "C2"
-            ],
-            "title": "Level"
-          },
-          "yours": {
-            "anyOf": [
-              {
-                "type": "string",
-                "enum": [
-                  "A1",
-                  "A2",
-                  "B1",
-                  "B2",
-                  "C1",
-                  "C2"
-                ]
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Yours",
-            "description": "Null when the profile does not list the language"
-          },
-          "is_met": {
-            "type": "boolean",
-            "title": "Is Met"
-          }
-        },
-        "type": "object",
-        "required": [
-          "code",
-          "level",
-          "yours",
-          "is_met"
-        ],
-        "title": "LanguageRequirement"
-      },
       "LastSearch": {
         "properties": {
           "finished_at": {
@@ -4682,17 +4574,37 @@
             "type": "integer",
             "maximum": 100.0,
             "minimum": 0.0,
-            "title": "Score"
+            "title": "Score",
+            "description": "How well the skills fit, less a long trip"
           },
           "level": {
             "type": "string",
             "enum": [
               "strong",
               "good",
-              "weak"
+              "weak",
+              "ruled_out"
             ],
             "title": "Level",
-            "description": "'good' reaches the student's own minimum score"
+            "description": "'good' reaches the student's own minimum score. 'ruled_out', whatever the score is: a requirement is clearly not met"
+          },
+          "eligibility": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "eligible",
+                  "conditional",
+                  "not_eligible",
+                  "unknown"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Eligibility",
+            "description": "Whether the student may apply. 'conditional' depends on something the listing leaves open. Null when an older version judged it and found nothing against it"
           },
           "assessed_by": {
             "type": "string",
@@ -4707,6 +4619,7 @@
         "required": [
           "score",
           "level",
+          "eligibility",
           "assessed_by"
         ],
         "title": "Match"
@@ -5265,6 +5178,67 @@
         ],
         "title": "Reached",
         "description": "How many listings got this far, also those that went on or ended after it."
+      },
+      "Requirement": {
+        "properties": {
+          "kind": {
+            "type": "string",
+            "enum": [
+              "internship",
+              "time",
+              "period",
+              "flexible",
+              "status",
+              "year",
+              "graduation",
+              "language",
+              "commute"
+            ],
+            "title": "Kind"
+          },
+          "state": {
+            "type": "string",
+            "enum": [
+              "met",
+              "unmet",
+              "unclear",
+              "not_stated",
+              "info"
+            ],
+            "title": "State",
+            "description": "'unclear': the listing leaves open whether the student meets it. 'info' is no requirement"
+          },
+          "is_optional": {
+            "type": "boolean",
+            "title": "Is Optional",
+            "description": "Nice to have. It never rules a listing out"
+          },
+          "text": {
+            "$ref": "#/components/schemas/BothLanguages"
+          },
+          "quote": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Quote",
+            "description": "The sentence of the listing. Plain text from a stranger. Never render it as HTML"
+          }
+        },
+        "type": "object",
+        "required": [
+          "kind",
+          "state",
+          "is_optional",
+          "text",
+          "quote"
+        ],
+        "title": "Requirement",
+        "description": "What the listing demands besides skills, compared with the profile of today."
       },
       "ScoreParts": {
         "properties": {

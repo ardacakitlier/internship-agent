@@ -13,10 +13,11 @@ from .budget import AiBudget, Attempt
 from .errors import AssistantError, AssistantUnavailable, KnownUnusable
 from .models import Assessment, Job, LanguageNeed, Letter
 from .profile import Profile
+from .requirements import read
 from .settings import Effort
-from .skills import keywords, wishes
+from .skills import keywords
 from .store import Operation, Tokens
-from .text import normalize, without_legal_notices
+from .text import without_legal_notices
 from .texts import Texts
 
 LANGUAGE_NAMES = {"en": "English", "pl": "Polish", "tr": "Turkish"}
@@ -267,64 +268,38 @@ def _explain(error: Exception) -> AssistantError:
             return AssistantUnavailable("no Claude sign-in or API key was found", "sign_in")
 
 
-_FLUENT = r"(?:fluent|fluency|proficien\w+|native|excellent|biegl\w*|bardzo dobr\w*|b2|c1|c2)"
-_LANGUAGES = {
-    "pl": r"(?:polish|polski\w*)",
-    "de": r"(?:german|niemiecki\w*)",
-    "fr": r"(?:french|francuski\w*)",
-}
-# Only these words may stand between a language and its level. "Fluent English and basic Polish"
-# is not a demand for fluent Polish.
-_BETWEEN = (
-    r"(?:[\s.,:;()/&+–—-]|\b(?:in|and|of|both|written|spoken|verbal|communication|command|knowledge|"
-    r"language|level|skills|minimum|min|at|least|i|w|na|oraz|jezyk\w*|znajomosc\w*|poziom\w*|"
-    r"stopni\w*|poslugu\w*|sie|mowie|slowie|pismie|co|najmniej|english|angielsk\w*|polish|polsk\w*|german|"
-    r"niemieck\w*|french|francusk\w*)\b)*"
+# 'ul. Prosta 51' and 'Plac Unii 1', or 'Warsaw, Poland (Prosta 51)'.
+_NUMBERED = r"[A-ZŁŚŻŹĆÓ][\w .]{2,40}?\s\d+\w?\b"
+_ADDRESS = re.compile(
+    rf"\b(?:ul\.?|ulica|al\.|[Aa]lej[ea]|pl\.|[Pp]lac|[Rr]ondo)\s*{_NUMBERED}|"
+    rf"\bWars(?:aw|zawa)\b[^\n(]{{0,20}}\((?P<street>(?!Floor|Level|Building|Room|Phase|Piętro)"
+    rf"{_NUMBERED})\)"
 )
-_REQUIRED_LANGUAGE = {
-    code: re.compile(rf"\b{_FLUENT}\b{_BETWEEN}\b{name}\b|\b{name}\b{_BETWEEN}\b{_FLUENT}\b")
-    for code, name in _LANGUAGES.items()
-}
 
 
-def _required_languages(description: str) -> list[LanguageNeed]:
-    """Languages the listing clearly demands. A wrong one here would hide the listing."""
-    found: list[str] = []
-    for sentence, is_optional in wishes(description):
-        if is_optional:
-            continue
-        text = normalize(sentence)
-        found += [
-            code
-            for code, pattern in _REQUIRED_LANGUAGE.items()
-            if code not in found and pattern.search(text)
-        ]
-    return [LanguageNeed(code=code, level="B2") for code in found]
+def office_address(description: str) -> str | None:
+    found = _ADDRESS.search(description)
+    return (found["street"] or found.group()) if found else None
 
 
 class RuleAssistant:
     """Works without any AI account: keyword matching and a fixed letter."""
 
-    _HOURS = re.compile(
-        r"(?P<limit>\b(?:up to|ma(?:x|ks)\w*\.?|do|no more than)\s+)?"
-        r"(?:\b(?P<low>\d{2})\s*(?:-|–|to|do)\s*)?"
-        r"\b(?P<high>\d{2})\s*(?:h|hours|hrs|godzin\w*|godz)\b[^.\n]{0,20}\b(?:week|ty(?:g|dz)\w*)"
-    )
-    _SUMMER = re.compile(r"\b(summer|july|august|lato|wakacj\w*|letni\w*|lipiec|sierpien)\b")
-    _STREET = re.compile(r"\bul\.\s*[A-ZŁŚŻŹĆÓ][\w .]{2,40}?\s\d+\w?\b")
-
     def assess(self, job: Job, profile: Profile) -> Assessment:
-        text = normalize(f"{job.title} {job.description}")
         found = keywords(job, profile)
-        street = self._STREET.search(job.description)
+        stated = read(job)
         return Assessment(
             is_internship=True,
             skill_match=found.score,
             listing_language="pl" if re.search(r"[ąęłńśźż]", job.description) else "en",
-            required_languages=_required_languages(job.description),
-            weekly_hours=self._fewest_hours(text),
-            runs_during_term=False if self._SUMMER.search(text) else None,
-            office_address=street.group() if street else None,
+            required_languages=[
+                LanguageNeed(code=one.value.code, level=one.value.level)
+                for one in stated.languages
+                if one.value.level and not one.is_optional
+            ],
+            weekly_hours=stated.weekly_hours.value if stated.weekly_hours else None,
+            runs_during_term=None if stated.season is None else stated.season == "term",
+            office_address=office_address(job.description),
             reasons_for=found.reasons_for(),
             reasons_against=found.reasons_against(Texts(profile.message_language)),
         )
@@ -382,15 +357,3 @@ class RuleAssistant:
                 "W załączniku przesyłam CV. Chętnie opowiem więcej podczas rozmowy."
             ),
         )
-
-    def _fewest_hours(self, text: str) -> int | None:
-        """The least that is accepted: '20-40 hours' fits a student with 20 free hours.
-
-        'Up to 40 hours' does not say what the least is.
-        """
-        hours = [
-            int(match["low"] or match["high"])
-            for match in self._HOURS.finditer(text)
-            if match["low"] or not match["limit"]
-        ]
-        return min(hours, default=None)

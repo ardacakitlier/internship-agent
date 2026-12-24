@@ -28,6 +28,29 @@ with your profile, so the same facts always give the same decision, and every re
 its reason. Without Claude, a simpler keyword reader does the same job for free. Keywords can offer
 you a listing, but they never drop one for good: what they do not recommend is kept as undecided.
 
+**The match and whether you may apply are two answers.** The match says how well your skills,
+interests and the trip fit. Eligibility compares what the listing demands with your profile:
+
+| | When |
+|---|---|
+| Eligible | you meet everything that the listing demands |
+| Conditionally eligible | something is open, such as full-time work without dates, or a graduation in a part of your year |
+| Not eligible | at least one requirement is clearly not met |
+| Not enough information | the listing does not say how much you would work |
+
+- **What is compared.** Weekly hours, full-time or part-time, summer or term, the length, being a student
+  or a graduate, the year of studies, the date of graduation, languages with their level, and your limit
+  for the trip. The rules know English and Polish.
+- **Full-time counts as 40 hours a week.** In the summer that is fine. During the term, or for more than
+  four months, it is compared with your free hours. When the listing gives no dates, it stays open.
+- **A language without a level** counts as B2. With less than that, it stays open.
+- **A wish is no requirement.** "German is a plus" is shown, but never counts against a listing.
+- **In doubt, nothing is held against a listing.** What is missing or unclear is shown as a question to
+  ask. Only a requirement that is clearly not met rules a listing out.
+- **Nothing is hidden.** A listing that you may not apply to is never called a strong match and comes
+  after the others in "Best match". It keeps its score, and its page names each requirement next to the
+  sentence of the listing that says so.
+
 **Commute.** The program reads Warsaw's public transport timetable (about 168,000 stop-to-stop hops
 on a weekday morning) and runs the
 [Connection Scan Algorithm](https://arxiv.org/abs/1703.05997) from your home. That gives the travel
@@ -82,7 +105,7 @@ the address.
 | Page | What it shows |
 |---|---|
 | Overview | what waits for your answer, what was found, the best matches, opportunities by state, the last search and the schedule |
-| Discover | every listing, with search, filters, sorting and pages |
+| Discover | every listing, with its match and whether you may apply, search, filters, sorting and pages |
 | Applications | every listing that was suggested to you, from the draft to the interview, job offer or rejection, each with its history |
 | Calendar | one week with classes, imported events, interviews, what collides and what stays free |
 | Commute | a map of Warsaw in travel times, the trip to every open listing, and remote, hybrid and office work side by side |
@@ -101,8 +124,8 @@ English and Turkish, dark and light. Ctrl+K searches and jumps, and everything w
 keyboard.
 
 A listing is **open to apply** when it is recommended, was shown by a source in the last 30 days, and
-is neither answered nor being sent. "Strong matches" counts those that reach the score, and opens
-exactly that list. Everything else stays in Discover and Applications.
+is neither answered nor being sent. "Strong matches" counts those that reach the score without an unmet
+requirement, and opens exactly that list. Everything else stays in Discover and Applications.
 
 **Needs your attention** counts what only you can settle: emails whose delivery is unconfirmed,
 answers of companies to read, interviews without a time, emails that failed, letters to approve and
@@ -275,6 +298,10 @@ by company, position and source.
   the iCal address only now and then.
 - The reasons for and against a listing are shown as they were written during the search, in the
   language of your Telegram messages. Listings stay in their own language.
+- The rules for requirements know the usual sentences, not every one. Before you apply, read the listing
+  itself: its page shows which sentences were understood.
+- Listings that were judged by an earlier version name no eligibility of their own until they are judged
+  again. An unmet requirement that was found then still counts.
 - The pages are built once after the installation, and again after an update.
 - Many companies accept applications only through a form on their site. For those, the bot writes
   the letter and gives the link, and you fill in the form.

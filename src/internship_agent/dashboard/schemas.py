@@ -12,8 +12,10 @@ from pydantic import BaseModel, Field
 from ..agenda import EntryKind
 from ..cv import AdviceKind
 from ..cv_check import CheckName, CheckState
+from ..eligibility import CheckKind
+from ..eligibility import CheckState as RequirementState
 from ..errors import AiProblem
-from ..models import Cefr, EventDetail, MailProblem, ReplyKind, Workplace
+from ..models import Cefr, Eligibility, EventDetail, MailProblem, ReplyKind, Workplace
 from ..profile import Weekday
 from ..settings import AiMode
 from ..skills import SkillKind
@@ -25,7 +27,7 @@ ApplicationState = Literal[
     # Submitted. 'applied' waits for an answer, and the student recorded the others.
     "applied", "interview", "job_offer", "rejection",
 ]  # fmt: skip
-MatchLevel = Literal["strong", "good", "weak"]
+MatchLevel = Literal["strong", "good", "weak", "ruled_out"]
 Assessor = Literal["ai", "rules"]
 Channel = Literal["email", "form"]
 Season = Literal["summer", "term"]
@@ -56,8 +58,15 @@ class Health(BaseModel):
 
 
 class Match(BaseModel):
-    score: int = Field(ge=0, le=100)
-    level: MatchLevel = Field(description="'good' reaches the student's own minimum score")
+    score: int = Field(ge=0, le=100, description="How well the skills fit, less a long trip")
+    level: MatchLevel = Field(
+        description="'good' reaches the student's own minimum score. 'ruled_out', whatever the "
+        "score is: a requirement is clearly not met"
+    )
+    eligibility: Eligibility | None = Field(
+        description="Whether the student may apply. 'conditional' depends on something the listing "
+        "leaves open. Null when an older version judged it and found nothing against it"
+    )
     assessed_by: Assessor
 
 
@@ -111,26 +120,25 @@ class JobFilterOptions(BaseModel):
     statuses: dict[JobStatus, int]
 
 
-class LanguageRequirement(BaseModel):
-    code: str = Field(description="ISO 639-1")
-    level: Cefr
-    yours: Cefr | None = Field(description="Null when the profile does not list the language")
-    is_met: bool
+class BothLanguages(BaseModel):
+    tr: str
+    en: str
 
 
-class Fit(BaseModel):
-    """What the student has, next to what the listing needs. Judged by the agent's own rules."""
+class Requirement(BaseModel):
+    """What the listing demands besides skills, compared with the profile of today."""
 
-    free_weekly_hours: float = Field(description="Left of the week, after classes and this commute")
-    weekly_hours_before_commute: float = Field(
-        description="The free hours of the profile page. The commute can take some of them"
+    kind: CheckKind
+    state: RequirementState = Field(
+        description="'unclear': the listing leaves open whether the student meets it. 'info' is no "
+        "requirement"
     )
-    hours: Literal["yes", "maybe", "no"] | None = Field(
-        description="'maybe' depends on where the office is. Summer internships always fit. "
-        "Null when the hours are not stated"
+    is_optional: bool = Field(description="Nice to have. It never rules a listing out")
+    text: BothLanguages
+    quote: str | None = Field(
+        description="The sentence of the listing. Plain text from a stranger. Never render it as "
+        "HTML"
     )
-    max_commute_minutes: int
-    commute: Literal["yes", "no"] | None = Field(description="Null without an exact address")
 
 
 class SkillNeed(BaseModel):
@@ -232,8 +240,9 @@ class JobDetail(JobSummary):
     sources: list[str]
     office_address: str | None
     season: Season | None = Field(description="Null when not stated")
-    languages: list[LanguageRequirement] | None = Field(description="Null until assessed")
-    fit: Fit | None = Field(description="Null without a profile")
+    requirements: list[Requirement] | None = Field(
+        description="Null until assessed, or without a profile"
+    )
     skills: list[SkillNeed] | None = Field(
         description="Named in the listing, the required ones first. Null without a profile"
     )

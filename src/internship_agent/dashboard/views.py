@@ -8,7 +8,8 @@ from urllib.parse import urlsplit
 from zoneinfo import ZoneInfo
 
 from ..budget import AiBudget
-from ..models import Assessment, Decision, Job
+from ..eligibility import Trip, check
+from ..models import Decision, Job
 from ..profile import WEEKDAYS, Profile
 from ..schedule import (
     LONGEST_SHIFT_HOURS,
@@ -18,10 +19,11 @@ from ..schedule import (
     longest_free_slot,
     weekly_travel_hours,
 )
-from ..scoring import Trip, trip_of, week_fit
+from ..scoring import trip_of
 from ..settings import CallLimits, Settings
 from ..skills import StudentSkills, keywords
 from ..store import AiUsage
+from ..texts import Texts
 from ..workplace import place_of
 from . import schemas
 from .queries import JobRow, Page, ReadOnlyStore
@@ -86,10 +88,18 @@ class Jobs:
         decision = row.stored.decision
         if decision is None:
             return None
-        level: schemas.MatchLevel = "good" if decision.score >= self._good else "weak"
+        level: schemas.MatchLevel
+        if decision.has_conflict:
+            level = "ruled_out"
+        elif decision.score >= self.strong:
+            level = "strong"
+        else:
+            level = "good" if decision.score >= self._good else "weak"
         return schemas.Match(
             score=decision.score,
-            level="strong" if decision.score >= self.strong else level,
+            level=level,
+            # Older versions stored only that something rules a listing out.
+            eligibility="not_eligible" if decision.has_conflict else decision.eligibility,
             assessed_by="rules" if decision.by_rules else "ai",
         )
 
@@ -129,7 +139,7 @@ class Jobs:
         self, row: JobRow, store: ReadOnlyStore, interviews: Sequence[schemas.PlannedInterview]
     ) -> schemas.JobDetail:
         stored = row.stored
-        assessment, decision = stored.assessment, stored.decision
+        assessment = stored.assessment
         season: dict[bool | None, schemas.Season] = {True: "term", False: "summer"}
         events = store.events_of(stored.id)
         return schemas.JobDetail(
@@ -139,8 +149,7 @@ class Jobs:
             sources=store.sources_of(stored.id) or [stored.job.source],
             office_address=assessment.office_address if assessment else None,
             season=season.get(assessment.runs_during_term) if assessment else None,
-            languages=self._languages(assessment) if assessment else None,
-            fit=self._fit(row),
+            requirements=self._requirements(row),
             skills=[
                 schemas.SkillNeed(
                     options=list(need.options), is_optional=need.is_optional, yours=need.yours
@@ -150,8 +159,9 @@ class Jobs:
             if self._skills
             else None,
             score=self._score(row),
-            reasons_for=decision.pros if decision else [],
-            reasons_against=decision.cons if decision else [],
+            # What `requirements` says is not repeated here.
+            reasons_for=assessment.reasons_for[:3] if assessment else [],
+            reasons_against=assessment.reasons_against[:3] if assessment else [],
             profile_changed=self.has_changed_since(row),
             application_detail=self._application(row),
             interview=interviews[0] if interviews else None,
@@ -195,36 +205,20 @@ class Jobs:
             else None,
         )
 
-    def _fit(self, row: JobRow) -> schemas.Fit | None:
+    def _requirements(self, row: JobRow) -> list[schemas.Requirement] | None:
         profile, assessment, decision = self._profile, row.stored.assessment, row.stored.decision
-        if profile is None:
+        if profile is None or assessment is None or decision is None:
             return None
-        trip = self._trip(decision) if decision else Trip()
-        minutes, is_exact = trip.from_home, trip.is_exact
-        needed = assessment.weekly_hours if assessment else None
-        # As in decide(): there are no classes in the summer, so the week does not matter.
-        is_summer = assessment is not None and assessment.runs_during_term is False
-        week = week_fit(profile, needed or 0, trip)
-        is_near = minutes is not None and minutes <= profile.max_commute_minutes
-        return schemas.Fit(
-            free_weekly_hours=week.free,
-            weekly_hours_before_commute=week.total,
-            hours="yes" if is_summer else None if needed is None else week.fits,
-            max_commute_minutes=profile.max_commute_minutes,
-            commute=("yes" if is_near else "no") if is_exact and minutes is not None else None,
-        )
-
-    def _languages(self, assessment: Assessment) -> list[schemas.LanguageRequirement]:
-        profile = self._profile
-        spoken = profile.languages if profile else {}
+        checks = check(row.stored.job, assessment, profile, self._trip(decision), decision.by_rules)
         return [
-            schemas.LanguageRequirement(
-                code=need.code.lower(),
-                level=need.level,
-                yours=spoken.get(need.code.lower()),
-                is_met=profile is not None and profile.speaks(need.code, need.level),
+            schemas.Requirement(
+                kind=one.kind,
+                state=one.state,
+                is_optional=one.is_optional,
+                text=schemas.BothLanguages(tr=one.say(Texts("tr")), en=one.say(Texts("en"))),
+                quote=one.quote or None,
             )
-            for need in assessment.required_languages
+            for one in checks
         ]
 
     def _application(self, row: JobRow) -> schemas.ApplicationDetail | None:

@@ -19,6 +19,7 @@ import {
   jobPage,
   job,
   overview,
+  requirement,
   settings,
   usage,
 } from "./data";
@@ -328,13 +329,8 @@ describe("internship panel", () => {
     await app.user.click(await screen.findByRole("link", { name: "Python Intern" }));
     expect(app.address()).toBe("/discover?q=python&job=1");
     const panel = within(await screen.findByRole("dialog", { name: /Python Intern/ }));
-    expect(
-      panel.getByText("20 h needed. The commute leaves 24 of your 25 free hours."),
-    ).toBeInTheDocument();
+    expect(panel.getByText("20 h fit")).toBeInTheDocument();
     expect(panel.queryByText(/^Outdated/)).not.toBeInTheDocument();
-    expect(panel.getByText("25 min, your limit is 45")).toBeInTheDocument();
-    expect(panel.getByText("English B2, you have C1")).toBeInTheDocument();
-    expect(panel.getByText("German B1, not in your profile")).toBeInTheDocument();
     expect(panel.getByText("Read by AI")).toBeInTheDocument();
     expect(panel.getByText(/LinkedIn alert/)).toBeInTheDocument();
     expect(panel.getByText("Needs German")).toBeInTheDocument();
@@ -346,11 +342,67 @@ describe("internship panel", () => {
     expect(screen.getByRole("link", { name: "Python Intern" })).toHaveFocus();
   });
 
-  it("says when the commute costs no hours, and when the assessment is outdated", async () => {
-    const fit = { ...jobDetail.fit, free_weekly_hours: 25 };
-    openApp("/?job=1", { "jobs/1": { ...jobDetail, fit, profile_changed: true } });
+  it("groups the requirements by whether they are met, with the listing's own words", async () => {
+    openApp("/discover?job=1");
     const panel = within(await screen.findByRole("dialog", { name: /Python Intern/ }));
-    expect(panel.getByText("20 h needed, 25 h free")).toBeInTheDocument();
+    expect(panel.getByText("Conditionally eligible")).toBeInTheDocument();
+    expect(panel.getByText(/^The listing leaves something open/)).toBeInTheDocument();
+    const inGroup = (name: string) =>
+      within(panel.getByRole("list", { name }))
+        .getAllByRole("listitem")
+        .map((item) => item.textContent);
+    expect(inGroup("Not met")).toEqual(["German is missingEnglish B2 and German B1"]);
+    expect(inGroup("Not clear yet")).toEqual([
+      "Graduation is openGraduating in 2028",
+      "No office address",
+    ]);
+    expect(inGroup("Met")).toEqual(["20 h fit", "English is fineEnglish B2 and German B1"]);
+    expect(inGroup("Nice to have")).toEqual(["French would be a plus"]);
+    expect(inGroup("Good to know")).toEqual(["Flexible hours"]);
+  });
+
+  it("quotes a sentence about two requirements once", async () => {
+    const quote = "English and Polish B2";
+    const requirements = [
+      requirement("language", "unmet", "No English", quote),
+      requirement("language", "unmet", "No Polish", quote),
+    ];
+    openApp("/discover?job=1", { "jobs/1": { ...jobDetail, requirements } });
+    const panel = within(await screen.findByRole("dialog", { name: /Python Intern/ }));
+    expect(panel.getByText("No Polish")).toBeInTheDocument();
+    expect(panel.getAllByText(quote)).toHaveLength(1);
+  });
+
+  it("never calls a listing with an unmet requirement a strong match", async () => {
+    const match = {
+      score: 95,
+      level: "ruled_out",
+      eligibility: "not_eligible",
+      assessed_by: "rules",
+    };
+    openApp("/discover?job=1", {
+      jobs: { items: [{ ...job, match }], total: 1, page: 1, page_size: 25 },
+      "jobs/1": { ...jobDetail, match },
+    });
+    const panel = within(await screen.findByRole("dialog", { name: /Python Intern/ }));
+    expect(panel.getAllByText("95").length).toBeGreaterThan(0);
+    expect(panel.getByText("A requirement is not met")).toBeInTheDocument();
+    expect(screen.getAllByText("Not eligible")).toHaveLength(2); // in the list and in the panel
+    expect(screen.queryByText("Strong match")).not.toBeInTheDocument();
+  });
+
+  it("explains the requirements in Turkish too", async () => {
+    language.set("tr");
+    openApp("/discover?job=1");
+    const panel = within(await screen.findByRole("dialog", { name: /Python Intern/ }));
+    expect(panel.getByRole("heading", { name: "Karşılanmayan" })).toBeInTheDocument();
+    expect(panel.getByText("German is missing (tr)")).toBeInTheDocument();
+    expect(panel.getByText("Koşullu uygun")).toBeInTheDocument();
+  });
+
+  it("says when the assessment is outdated", async () => {
+    openApp("/?job=1", { "jobs/1": { ...jobDetail, profile_changed: true } });
+    const panel = within(await screen.findByRole("dialog", { name: /Python Intern/ }));
     expect(panel.getByText(/^Outdated: your profile has changed since/)).toBeInTheDocument();
     expect(panel.getByText("Python is used daily")).toBeInTheDocument();
   });
@@ -438,13 +490,13 @@ describe("internship panel", () => {
 
   it("copes with an assistant that says the same thing twice", async () => {
     const complaints = vi.spyOn(console, "error").mockImplementation(() => {});
-    const german = { code: "de", level: "B1", yours: null, is_met: false };
+    const german = requirement("language", "unmet", "No German");
     openApp("/?job=1", {
-      "jobs/1": { ...jobDetail, languages: [german, german], reasons_against: ["Far", "Far"] },
+      "jobs/1": { ...jobDetail, requirements: [german, german], reasons_against: ["Far", "Far"] },
     });
     const panel = within(await screen.findByRole("dialog", { name: /Python Intern/ }));
     expect(panel.getAllByText("Far")).toHaveLength(2);
-    expect(panel.getAllByText("German B1, not in your profile")).toHaveLength(2);
+    expect(panel.getAllByText("No German")).toHaveLength(2);
     expect(complaints).not.toHaveBeenCalled();
   });
 

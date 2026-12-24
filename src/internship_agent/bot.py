@@ -89,6 +89,8 @@ class Bot:
         where = " · ".join(part for part in (job.company or job.source, job.team) if part)
         lines = [f"<b>{_esc(job.title)}</b>", _esc(where)]
         lines.append(f"{self._text('score')}: <b>{decision.score}/100</b>")
+        if decision.eligibility:
+            lines.append(self._text(f"may_apply_{decision.eligibility}"))
         lines.append(self._travel_line(stored))
         if decision.by_rules:
             lines.append(self._text("by_rules"))

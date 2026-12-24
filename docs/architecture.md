@@ -117,7 +117,9 @@ What else is guarded, and where:
 | `budget.py` | limits, usage log and `/usage` |
 | `settings.py` | `.env`, AI modes and their default limits |
 | `identity.py` | whether two listings are the same opening |
-| `scoring.py`, `schedule.py` | the decisions |
+| `requirements.py` | what a listing demands in its own words: hours, period, studies, graduation, languages |
+| `eligibility.py` | those demands compared with the profile, one by one |
+| `scoring.py`, `schedule.py` | the score and the decision, and the free hours |
 | `transit.py` | timetable and travel times |
 | `workplace.py` | remote, hybrid or in the office |
 | `skills.py` | which technologies a listing names, which of them you have, and the score by keywords |

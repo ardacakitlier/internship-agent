@@ -52,6 +52,11 @@ card says so, and Claude reads it as soon as a request is left. Offers that you 
 not change. A listing that Claude has read and Python then rejected stays rejected, unless the company
 edits it.
 
+**What Claude is not asked.** Its instructions and the format of its answers did not change, so stored
+answers stay valid. Graduation, the year of studies and wishes about languages are read by the rules in
+every mode. Where both read the same thing, such as weekly hours, Claude's answer counts. Rules alone
+never drop a listing for good, also not one that Claude has read.
+
 **When the AI cannot be used**, because the limit is reached, credentials are missing or Claude cannot
 be reached, the search goes on with rules and says so. Good listings are still offered, with a note
 on the card. Unclear ones wait for the next search. You get a template letter with a warning above

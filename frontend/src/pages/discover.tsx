@@ -13,6 +13,7 @@ import { Select } from "@/components/ui/select";
 import { SkeletonRows } from "@/components/ui/skeleton";
 import { CommuteText, Unknown } from "@/job/facts";
 import { JobLink } from "@/job/job-link";
+import { EligibilityLabel } from "@/job/eligibility";
 import { Score } from "@/job/score";
 import { JobStatusIcon, JobStatusLabel } from "@/job/status";
 import { cn } from "@/lib/cn";
@@ -198,7 +199,10 @@ function JobTable({ jobs }: { jobs: JobSummary[] }) {
             </td>
             <td className={cn(cell, "w-1/3")}>
               <JobLink id={job.id} title={job.title} isRow />
-              <span className="block text-muted">{job.company || t("common.noCompany")}</span>
+              <span className="flex flex-wrap gap-x-4 text-muted">
+                {job.company || t("common.noCompany")}
+                <EligibilityLabel eligibility={job.match?.eligibility} />
+              </span>
             </td>
             <td className={cn(cell, "text-muted xl:min-w-40")}>{job.location || <Unknown />}</td>
             <td className={cn(cell, "xl:whitespace-nowrap")}>
@@ -242,6 +246,7 @@ function JobCards({ jobs }: { jobs: JobSummary[] }) {
             <Score match={job.match} className="shrink-0" />
           </div>
           <div className="mt-2 flex flex-wrap items-center gap-x-4 gap-y-1 text-sm">
+            <EligibilityLabel eligibility={job.match?.eligibility} />
             <JobStatusLabel status={job.application ?? job.status} />
             <span className="text-muted">{job.location || <Unknown />}</span>
             {job.workplace !== "remote" && job.commute && <CommuteText job={job} />}

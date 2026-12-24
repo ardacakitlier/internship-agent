@@ -175,8 +175,9 @@ class _DemoStore(Store):
                     "reasons_against": found.reasons_against(text),
                 }
             )
-        decision = decide(job, assessment, self._profile, self._commute, lambda _: None)
-        decision = decision.model_copy(update={"by_rules": listing.by_rules})
+        decision = decide(
+            job, assessment, self._profile, self._commute, lambda _: None, listing.by_rules
+        )
         self.save_evaluation(job_id, assessment, decision)
         steps = self._apply_outcome(job_id, listing)
 
@@ -398,7 +399,8 @@ def _description(listing: Listing) -> str:
     parts = [
         f"{listing.company} is a made-up company in this demo. {role.summary}",
         "What you will do\n" + "\n".join(f"• {task}" for task in role.tasks),
-        "What we look for\n" + "\n".join(f"• {item}" for item in role.wanted),
+        "What we look for\n"
+        + "\n".join(f"• {item}" for item in (*role.wanted, listing.asks) if item),
         *(["Nice to have\n" + "\n".join(f"• {item}" for item in role.bonus)] if role.bonus else []),
         f"Details\n• Working time: {hours}\n• Period: {period}\n• Languages: {languages}\n"
         f"• Office: {place}" + _working_model(listing),
