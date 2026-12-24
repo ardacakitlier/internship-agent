@@ -8,7 +8,8 @@ email, shows you exactly what will be sent, and sends it only after you press **
 on your own computer shows what was found, why it fits, and what happened to every application. If
 you want, it also notices when a company answers. Interviews go into a calendar with your classes, so
 you see at once when the two collide. It also counts which technologies the listings ask for, and
-which of them would help you most.
+which of them would help you most. Your CV becomes a PDF in the order that a listing asks for, with
+nothing in it that you did not write.
 
 It is made for students, who have to fit an internship around classes: hours per week, required
 Polish and the trip from the university matter as much as the job itself.
@@ -80,6 +81,7 @@ the address.
 | Calendar | one week with classes, imported events, interviews, what collides and what stays free |
 | Commute | a map of Warsaw in travel times, the trip to every open listing, and remote, hybrid and office work side by side |
 | Skills | which technologies open listings ask for, which of them you have, and what is worth learning next |
+| CV | your CV as a listing asks for it, what a program can read in the file, and which version each company got |
 | AI usage | what is left today and this month, tokens, cached answers, estimated cost, daily charts |
 | Profile | your week with its free and counted hours, skills, languages and commute limit |
 | Settings | theme and language, a read-only view of the configuration, and when each service last worked |
@@ -152,6 +154,7 @@ as OpenAPI at `/api/v1/openapi.json`. The documentation is served from your comp
 | `/api/v1/jobs`, `/api/v1/jobs/{id}`, `/api/v1/jobs/filters` | listings, one listing, what can be filtered |
 | `/api/v1/applications` | states of applications, without letters or recipients |
 | `/api/v1/calendar`, `/api/v1/calendar/interviews.ics` | one week, and the interviews to come as a calendar file |
+| `/api/v1/cv` | the CV without contact details, what a program finds in the file, and its versions |
 | `/api/v1/usage` | limits, tokens and estimated cost |
 | `/api/v1/profile`, `/api/v1/settings` | what is safe to show of both |
 
@@ -161,8 +164,9 @@ as OpenAPI at `/api/v1/openapi.json`. The documentation is served from your comp
   put it behind a proxy or a tunnel.
 - Requests from other websites and for other host names are refused.
 - Every answer is built from a list of allowed fields. Keys, passwords, tokens, your email address,
-  phone number, home location, CV, letters, recipients and the address of a linked calendar are on
+  phone number, home location, letters, recipients and the address of a linked calendar are on
   none of them. A test fills all of them in and searches every answer for them.
+- The CV page shows the words of your CV, but not your contact details, and never the PDF itself.
 - Listings are text from strangers. They are shown as plain text, only `http` and `https` links can
   be opened, and the page runs no script but its own.
 - Fonts, icons and documentation are part of the build. The pages load nothing from the internet,
@@ -315,6 +319,39 @@ copy.
 - **It writes to no calendar by itself.** There is no Google sign-in, on purpose: reading an iCal address
   needs no permission to change anything.
 
+## Your CV
+
+InternOS sends the file at `private/cv.pdf`, and that can stay all you need. Or let the program make
+your CV: copy [`cv.example.yaml`](cv.example.yaml) to `private/cv.yaml`, add your jobs and
+the details of your projects, and run:
+
+```
+internship-agent cv build --open      # the PDF for all listings
+internship-agent cv use 1             # send version 1 from now on; "cv own" goes back to your file
+internship-agent cv build 12 --open   # for listing 12, and only for it
+internship-agent cv check 12          # what a program can read in it, and what the listing asks for
+internship-agent cv letter 12         # the letter for listing 12 as a PDF, for a form
+internship-agent cv                   # all versions, and which company got which
+```
+
+![The CV page: the CV in the order that a listing asks for, what the listing asks for, and the file that is sent](docs/screenshots/cv.png)
+
+- **It invents nothing.** The PDF contains only what stands in your two files. For a listing, rules
+  change the order: skills and projects that it asks for come first. If that takes more than one
+  page, projects that show nothing of it are left out, and you are told which. No AI is asked, and it
+  never gets `cv.yaml`.
+- **It gives advice, and leaves the rest to you.** For each thing a listing asks for, it says whether
+  your CV shows it in a job or project, only lists it, uses another word for it, or does not have it.
+  A letter that names a technology missing from your profile gets a warning above its preview.
+- **It checks what programs need.** Employers read CVs with programs (ATS). None of them publishes its
+  score, so InternOS does not make one up. It opens the file that will be sent and looks at what can go
+  wrong in any of them: text that cannot be read, missing contact details, unusual headings, too many
+  pages, skills that are not named.
+- **Every version is kept.** A new one is a new file and is not sent by itself, unless you made it for
+  that listing. The preview on Telegram names the version, and the approval holds for exactly that
+  file. What a company got can neither be overwritten nor removed with the program. If you send your own
+  file, a copy of it is kept as well.
+
 ## Safety
 
 - An email leaves only after a button press on a preview of that same email. Pressing twice sends
@@ -346,7 +383,7 @@ internship-agent start          # runs every day, talks on Telegram
 internship-agent dashboard      # in a second terminal: your data in the browser
 ```
 
-Put your CV at `private/cv.pdf`. `start` must keep running. If the computer was off at the search
+Put your CV at `private/cv.pdf`, or let the program [make one](#your-cv). `start` must keep running. If the computer was off at the search
 time, the search runs when you start it again.
 
 | Service | Needed for | Cost |
@@ -495,6 +532,9 @@ These are synthetic requests, not measured savings: no real API usage was measur
   university in the afternoon can take a little longer or shorter.
 - Listings that were judged by an earlier version show no trip from university, no hybrid work and no
   points for the trip, until they are judged again.
+- The CV has one layout and English headings. A letter as a PDF has the language of the letter. Which
+  version went out is recorded from now on, and not for applications from before.
+- The checks of a CV find what makes it unreadable. They do not say how well it is written.
 - Without Claude, matching is by keywords, so expect some odd scores. `preview` lists the undecided
   listings with the reasons, and `/status` counts them.
 - A listing that no source has shown for 30 days is treated as closed. It is not read or recommended
@@ -537,6 +577,9 @@ After a change to the API, run `python -m internship_agent.dashboard.contract` a
 | `transit.py` | timetable and travel times |
 | `workplace.py` | remote, hybrid or in the office |
 | `skills.py` | which technologies a listing names, which of them you have, and the score by keywords |
+| `cv.py` | the words of the CV, their order for a listing, and the advice |
+| `cv_pdf.py`, `cv_check.py` | writes the PDF, and reads one like the program of an employer |
+| `cv_files.py`, `cv_commands.py` | versions on the disk, and `internship-agent cv` |
 | `pipeline.py` | one search, from sources to offers |
 | `bot.py`, `telegram.py` | the conversation |
 | `agenda.py` | clashes, free time, usual week and reminders |
@@ -545,7 +588,7 @@ After a change to the API, run `python -m internship_agent.dashboard.contract` a
 | `store.py` | SQLite: what was seen, offered, sent and answered, and every AI request |
 | `dashboard/api.py`, `security.py`, `server.py` | addresses, protection and the local server |
 | `dashboard/queries.py`, `views.py`, `schemas.py` | reading SQLite, choosing what may be shown, and its shape |
-| `dashboard/calendar.py`, `commute.py`, `skills.py` | one week, the city and the skills, as their pages draw them |
+| `dashboard/calendar.py`, `commute.py`, `skills.py`, `cv.py` | one week, the city, the skills and the CV, as their pages draw them |
 | `dashboard/demo.py` | the made-up student and a month of history |
 | `frontend/src/pages`, `job`, `layout`, `components` | the pages and their parts |
 
@@ -555,3 +598,8 @@ Timetable: Miasto Stołeczne Warszawa (ZTM), as a
 [GTFS feed by Mikołaj Kuranowski](https://mkuran.pl/gtfs/). Address search: ©
 [OpenStreetMap](https://www.openstreetmap.org/copyright) contributors, through Nominatim. Listings:
 the companies' public career pages and Adzuna.
+
+The PDFs use [Source Sans 3](https://github.com/adobe-fonts/source-sans) by Adobe, under the
+[SIL Open Font License](src/internship_agent/fonts/OFL.txt). They are written with
+[fpdf2](https://py-pdf.github.io/fpdf2/) (LGPL-3.0) and read with
+[pypdf](https://pypdf.readthedocs.io/) (BSD).

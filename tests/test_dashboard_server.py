@@ -165,7 +165,7 @@ def test_the_demo_has_no_event_in_the_future(hour: int) -> None:
             store._db.execute(f"SELECT MAX({column}) FROM {table}").fetchone()[0]
             for table, column in (
                 ("events", "at"), ("searches", "finished_at"), ("drafts", "updated_at"),
-                ("ai_calls", "started_at"),
+                ("ai_calls", "started_at"), ("cvs", "saved_at"),
             )
         ]  # fmt: skip
         store.close()
@@ -190,6 +190,14 @@ def test_the_demo_shows_every_state() -> None:
         skills = client.get("/api/v1/skills").json()
         assert skills["nothing_missing"] and len(skills["learn"]) == 5
         assert any(skill["optional_in"] and skill["required_in"] for skill in skills["wanted"])
+        cv = client.get("/api/v1/cv").json()
+        assert cv["file"]["is_up_to_date"] and len(cv["versions"]) == 6
+        assert {version["kind"] for version in cv["versions"]} == {"studio", "own"}
+        states = {check["name"]: check["state"] for check in cv["file"]["checks"]}
+        assert states.pop("extra_skills") == "warning"
+        assert set(states.values()) == {"good"}
+        listing = client.get("/api/v1/cv?listing=1").json()
+        assert len({one["kind"] for one in listing["advice"]}) >= 2
         folder = settings.home
     assert not folder.exists()
 
@@ -321,7 +329,8 @@ from internship_agent.dashboard.api import create_app
 from internship_agent.dashboard.demo import demo_home
 with demo_home() as settings:
     client = TestClient(create_app(settings), base_url="http://127.0.0.1")
-    for path in ("overview", "jobs", "jobs/1", "applications", "usage", "profile", "settings"):
+    for path in ("overview", "jobs", "jobs/1", "applications", "usage", "profile", "settings",
+                 "cv", "cv?listing=1"):
         assert client.get("/api/v1/" + path).status_code == 200
 loaded = {"anthropic", "imaplib", "internship_agent.assistant", "internship_agent.mailer",
           "internship_agent.app"} & set(sys.modules)

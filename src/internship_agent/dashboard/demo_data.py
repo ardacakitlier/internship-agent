@@ -17,6 +17,7 @@ Outcome = Literal[
 DEMO_PROFILE: dict[str, object] = {
     "name": "Mira Halden",
     "email": "mira@example.com",
+    "links": {"portfolio": "https://example.com/mira"},
     "education": {
         "university": "Northbridge University of Technology",
         "degree": "Computer Engineering",
@@ -39,6 +40,57 @@ DEMO_PROFILE: dict[str, object] = {
         "thu": ["08:00-12:00 seminar"],
     },
     "message_language": "en",
+}
+
+# What only the CV needs. The profile does not list FastAPI and PostgreSQL, so the demo has advice.
+DEMO_CV: dict[str, object] = {
+    "title": "Computer Engineering student, backend and data",
+    "summary": "Third-year student who likes small tools that do one thing well. I plan, build and "
+    "run my own projects, and I write down why something works.",
+    "education": ["Databases, algorithms, operating systems, computer networks"],
+    "experience": [
+        {
+            "role": "Teaching assistant, first steps in programming",
+            "organisation": "Northbridge University of Technology",
+            "when": "Feb 2026 – Jun 2026",
+            "points": [
+                "Helped a group of 24 first-year students with their weekly exercises",
+                "Wrote a script that runs their homework and explains the first mistake",
+            ],
+            "skills": ["Python", "Git"],
+        },
+        {
+            "role": "Volunteer, lending desk",
+            "organisation": "Riverside Tool Library",
+            "when": "2025",
+            "points": ["Moved the paper list of 300 tools into a small database"],
+            "skills": ["SQL"],
+        },
+    ],
+    "projects": [
+        {
+            "name": "Trailmark",
+            "when": "2026",
+            "points": [
+                "Finds a walk for the time that is left, from 180 places and their opening hours",
+                "Runs in containers on a small server that I look after myself",
+            ],
+            "skills": ["TypeScript", "FastAPI", "PostgreSQL", "Docker"],
+        },
+        {
+            "name": "Quiet Hours",
+            "description": "a command-line tool that mutes a computer during lectures.",
+            "when": "2025",
+            "skills": ["Python", "Linux"],
+        },
+        {
+            "name": "Paper Boats",
+            "description": "a puzzle game for the browser, with 40 levels.",
+            "when": "2024",
+            "skills": ["TypeScript"],
+        },
+    ],
+    "certificates": ["English C1, 2025"],
 }
 
 # A calendar that the student imported: (weekday, start, end, title). It stands in this week and in
@@ -258,6 +310,7 @@ class Listing:
     answers: tuple[tuple[ReplyKind, int], ...] = ()
     is_judged: bool = True  # The student has said what the last answer means.
     office_days: int | None = None  # Hybrid work. 0: the listing does not say how many.
+    has_own_cv: bool = False  # The student made a version of the CV for it.
     interview: Meeting | None = None
 
 
@@ -269,7 +322,8 @@ _BOTH: tuple[tuple[str, Cefr], ...] = (("en", "B2"), ("pl", "B1"))
 LISTINGS: tuple[Listing, ...] = (
     # Found by the newest search
     Listing("Backend Engineering Intern (Python)", "Tramline Labs", "Śródmieście", "backend",
-            "greenhouse", 0, 94, 20, "offered", also_on="linkedin.com alert", office_days=2),
+            "greenhouse", 0, 94, 20, "offered", also_on="linkedin.com alert", office_days=2,
+            has_own_cv=True),
     Listing("Data Platform Intern", "Lumenleaf", "Wola", "data", "ashby", 0, 89, 20, "offered"),
     Listing("Developer Tools Intern", "Quillstack", "remote", "tools", "lever", 0, 91, 16, "new"),
     Listing("Stażysta / Stażystka ds. testów", "Oakthread", "Ochota", "qa", "adzuna", 0, 58, None,
@@ -282,7 +336,7 @@ LISTINGS: tuple[Listing, ...] = (
     Listing("Software Engineering Intern, Payments", "Amberline Payments", "Wola", "backend",
             "greenhouse", 1, 87, 20, "offered", also_on="adzuna", office_days=3),
     Listing("Full-stack Intern", "Paperkite Software", "Mokotów", "fullstack", "ashby", 1, 85, 20,
-            "draft"),
+            "draft", has_own_cv=True),
     Listing("Site Reliability Intern", "Northlight Grid", "Wola", "devops", "smartrecruiters", 1,
             76, 32, "rejected"),
     Listing("Junior Data Analyst Internship", "Blue Samovar Analytics", "Śródmieście", "analytics",
@@ -296,7 +350,7 @@ LISTINGS: tuple[Listing, ...] = (
     Listing("Frontend Intern (React)", "Fernweh Mobility", "Żoliborz", "frontend", "adzuna", 2, 74,
             20, "skipped"),
     Listing("Security Engineering Intern", "Owlgate Security", "Wola", "security", "ashby", 3, 82,
-            20, "sent", answers=(("received", 1), ("interview", 2))),
+            20, "sent", answers=(("received", 1), ("interview", 2)), has_own_cv=True),
     Listing("Data Engineering Intern", "Kestrelway", "Śródmieście", "data", "greenhouse", 3, 92, 20,
             "unconfirmed"),
     Listing("QA Automation Intern", "Vistulane", "Ochota", "qa", "smartrecruiters", 3, 66, 20,
@@ -327,7 +381,8 @@ LISTINGS: tuple[Listing, ...] = (
             32, "rejected"),
     Listing("Internal Tools Intern", "Kestrelway", "Śródmieście", "tools", "greenhouse", 9, 88, 16,
             "sent", answers=(("received", 1), ("interview", 6)),
-            interview=Meeting(_WITH_CLASSES, "11:00", "12:00", "ul. Przykładowa 20, Śródmieście")),
+            interview=Meeting(_WITH_CLASSES, "11:00", "12:00", "ul. Przykładowa 20, Śródmieście"),
+            has_own_cv=True),
     Listing("Junior SOC Intern", "Owlgate Security", "Wola", "security", "ashby", 9, 68, 30,
             "rejected", _BOTH),
     Listing("React Developer Intern", "Copperpine", "Mokotów", "frontend", "justjoin.it alert", 10,

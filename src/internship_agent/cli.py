@@ -1,4 +1,4 @@
-"""Command line: setup, check, preview, start, usage, calendar, dashboard, demo."""
+"""Command line: setup, check, preview, start, usage, calendar, cv, dashboard, demo."""
 
 import argparse
 import imaplib
@@ -19,6 +19,7 @@ from pydantic import ValidationError
 from .agenda import regular_blocks
 from .app import App, http_client, serve
 from .budget import AiBudget, open_ledger
+from .cv_commands import CvCommands, CvProblem, read_details
 from .demo import ConsoleChat, print_not_offered, run_demo
 from .filters import passes
 from .ics import CalendarError, download, read_calendar, write_calendar
@@ -75,6 +76,7 @@ def check(settings: Settings) -> None:
             CalendarError,
             InboxError,
             SetupProblem,
+            CvProblem,
             anthropic.AnthropicError,
             imaplib.IMAP4.error,
             smtplib.SMTPException,
@@ -108,6 +110,8 @@ def check(settings: Settings) -> None:
         adzuna = Adzuna(client, settings.adzuna_app_id, settings.adzuna_app_key)
         print(f"✅ Profil / Profile: {profile.name}")
         show("CV", True, find_cv)
+        details = settings.cv_details
+        show(details.name, details.exists(), lambda: read_details(details))
         show("Telegram", bool(settings.telegram_token), lambda: telegram.call("getMe", {}))
         show("Gmail", bool(settings.gmail_app_password), log_in_to_gmail)
         show(
@@ -268,6 +272,14 @@ def calendar(settings: Settings, action: str, name: str | None) -> None:
         list_calendars(settings)
 
 
+def cv(settings: Settings, action: str, number: int | None, open_it: bool) -> None:
+    profile = _profile(settings)
+    # Only a new version is worth a new database.
+    is_new = action == "build" and not settings.database.exists()
+    with closing(Store(settings.database) if is_new else _existing_store(settings)) as store:
+        CvCommands(settings, profile, store).run(action, number, open_it)
+
+
 def dashboard(is_demo: bool, port: int, browser: bool) -> None:
     from .dashboard.server import PortInUse, run_dashboard  # slow to load, and only needed here
 
@@ -309,15 +321,31 @@ def main() -> None:
     diary = commands.add_parser("calendar", help="bring in a timetable, or take interviews out")
     diary.add_argument("action", choices=("import", "export", "list", "remove"))
     diary.add_argument("name", nargs="?", help="an .ics file; for `remove` the name in the list")
+    papers = commands.add_parser("cv", help="make, check and choose versions of your CV")
+    papers.add_argument(
+        "action",
+        nargs="?",
+        default="list",
+        choices=("list", "check", "build", "use", "own", "remove", "letter"),
+    )
+    papers.add_argument(
+        "number",
+        nargs="?",
+        type=int,
+        help="a listing for check, build and letter; a version for use and remove",
+    )
+    papers.add_argument("--open", action="store_true", help="show the new PDF")
     args = parser.parse_args()
     try:
         if args.command == "dashboard":
             dashboard(args.demo, args.port, not args.no_browser)
         elif args.command == "calendar":
             calendar(load_settings(), args.action, args.name)
+        elif args.command == "cv":
+            cv(load_settings(), args.action, args.number, args.open)
         else:
             _COMMANDS[args.command][0](load_settings())
-    except (SetupProblem, SettingsError, StoreError) as problem:
+    except (SetupProblem, SettingsError, StoreError, CvProblem) as problem:
         sys.exit(str(problem))
     except httpx.HTTPError as error:
         sys.exit(f"Network problem: {type(error).__name__}")

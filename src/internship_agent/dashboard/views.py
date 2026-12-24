@@ -237,6 +237,7 @@ class Jobs:
             problem=row.problem if state == "failed" else None,
             is_retry_safe=state == "failed" if was_tried else None,
             open_reply=row.open_reply,
+            cv_version=row.cv_id,
         )
 
     def application(self, row: JobRow) -> schemas.ApplicationSummary:

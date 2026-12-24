@@ -16,6 +16,7 @@ from ..store import (
     SCHEMA_VERSION,
     STILL_LISTED,
     UNCONFIRMED,
+    WENT_OUT,
     EventKind,
     JobStatus,
     Store,
@@ -58,7 +59,8 @@ _TITLE_AND_COMPANY = """normalize(
 _FROM = "FROM jobs LEFT JOIN drafts ON drafts.job_id = jobs.id"
 _COLUMNS = f"""jobs.*, {_STATE} AS state, {_FOUND_AT} AS found_at, {_CHANGED_AT} AS changed_at,
     {_ATTEMPTED_AT} AS attempted_at, {_PROBLEM} AS problem, {_OPEN_REPLY} AS open_reply,
-    drafts.job_id IS NOT NULL AS has_draft, drafts.recipient IS NOT NULL AS has_recipient"""
+    drafts.job_id IS NOT NULL AS has_draft, drafts.recipient IS NOT NULL AS has_recipient,
+    CASE WHEN {WENT_OUT} THEN drafts.cv_id END AS cv_id"""
 # Still possible, and recommended: listed, and neither answered nor ruled out.
 _OPEN_MATCH = f"""jobs.status IN ('new', 'offered') 
     AND COALESCE(drafts.status, '') NOT IN ('sending', 'unconfirmed')
@@ -95,6 +97,7 @@ class JobRow:
     open_reply: ReplyKind | None
     has_draft: bool
     has_recipient: bool
+    cv_id: int | None  # the version of the CV in the email, once it was sent
 
 
 @dataclass(frozen=True)
@@ -200,6 +203,10 @@ class ReadOnlyStore(Store):
             where.append(f"state IN ({_marks(states)})")
             values += states
         return self._page(where, values, _APPLICATION_SORTS[sort], order, page)
+
+    def letters(self) -> list[JobRow]:
+        """Listings that a letter was written for, the newest first."""
+        return self._page(["drafts.job_id IS NOT NULL"], [], "changed_at", "desc", _EVERYTHING)[0]
 
     def _page(
         self, where: list[str], values: list[object], sort: str, order: Order, page: Page
@@ -354,4 +361,5 @@ def _to_row(row: sqlite3.Row) -> JobRow:
         open_reply=row["open_reply"],
         has_draft=bool(row["has_draft"]),
         has_recipient=bool(row["has_recipient"]),
+        cv_id=row["cv_id"],
     )

@@ -9,6 +9,7 @@ const KNOWN_ERRORS = [
   "offline",
   "profile_missing",
   "profile_invalid",
+  "cv_details_invalid",
   "job_not_found",
   "database_unavailable",
   "invalid_request",

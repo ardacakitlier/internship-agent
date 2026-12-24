@@ -867,6 +867,90 @@
         }
       }
     },
+    "/api/v1/cv": {
+      "get": {
+        "tags": [
+          "cv"
+        ],
+        "summary": "Cv",
+        "description": "The CV as it would be made now, what a program finds in the file, and its versions.\n\nContact details, the files and the letters are never part of the answer.",
+        "operationId": "cv_api_v1_cv_get",
+        "parameters": [
+          {
+            "name": "listing",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "integer",
+                  "maximum": 9007199254740992,
+                  "minimum": 1
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "For this one. Empty for all listings",
+              "title": "Listing"
+            },
+            "description": "For this one. Empty for all listings"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CvView"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Asked by another website",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorAnswer"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "A parameter is not valid",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorAnswer"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Local data cannot be read",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorAnswer"
+                }
+              }
+            }
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorAnswer"
+                }
+              }
+            },
+            "description": "Not Found"
+          }
+        }
+      }
+    },
     "/api/v1/usage": {
       "get": {
         "tags": [
@@ -1342,6 +1426,18 @@
             ],
             "title": "Open Reply",
             "description": "What the company's answer seems to say, by local rules. Null once the student has said what it means"
+          },
+          "cv_version": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Cv Version",
+            "description": "The version of the CV that was sent. Null when none was, or when that was not recorded yet"
           }
         },
         "type": "object",
@@ -1352,7 +1448,8 @@
           "attempted_at",
           "problem",
           "is_retry_safe",
-          "open_reply"
+          "open_reply",
+          "cv_version"
         ],
         "title": "ApplicationDetail"
       },
@@ -2232,6 +2329,535 @@
           "count"
         ],
         "title": "Counted"
+      },
+      "CvAdvice": {
+        "properties": {
+          "kind": {
+            "type": "string",
+            "enum": [
+              "shown",
+              "listed",
+              "other_word",
+              "implied",
+              "not_listed",
+              "only_named",
+              "missing"
+            ],
+            "title": "Kind"
+          },
+          "options": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Options"
+          },
+          "is_optional": {
+            "type": "boolean",
+            "title": "Is Optional"
+          },
+          "yours": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Yours",
+            "description": "The skill, as the CV or the profile writes it"
+          },
+          "listing_word": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Listing Word",
+            "description": "Only for 'other_word'"
+          },
+          "where": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Where",
+            "description": "Jobs and projects of the CV that show it"
+          }
+        },
+        "type": "object",
+        "required": [
+          "kind",
+          "options",
+          "is_optional",
+          "yours",
+          "listing_word",
+          "where"
+        ],
+        "title": "CvAdvice",
+        "description": "What the CV says about one thing that the listing asks for. Never changed by itself."
+      },
+      "CvCheck": {
+        "properties": {
+          "name": {
+            "type": "string",
+            "enum": [
+              "opens",
+              "text",
+              "letters",
+              "contact",
+              "headings",
+              "length",
+              "skills",
+              "extra_skills"
+            ],
+            "title": "Name"
+          },
+          "state": {
+            "type": "string",
+            "enum": [
+              "good",
+              "warning",
+              "problem"
+            ],
+            "title": "State"
+          },
+          "found": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Found"
+          }
+        },
+        "type": "object",
+        "required": [
+          "name",
+          "state",
+          "found"
+        ],
+        "title": "CvCheck",
+        "description": "What a program finds in the file. `found` never holds a contact detail."
+      },
+      "CvEntry": {
+        "properties": {
+          "title": {
+            "type": "string",
+            "title": "Title"
+          },
+          "place": {
+            "type": "string",
+            "title": "Place"
+          },
+          "when": {
+            "type": "string",
+            "title": "When"
+          },
+          "address": {
+            "type": "string",
+            "title": "Address",
+            "description": "Of a web page. Only text, not a link"
+          },
+          "text": {
+            "type": "string",
+            "title": "Text"
+          },
+          "points": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Points"
+          },
+          "skills": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Skills"
+          }
+        },
+        "type": "object",
+        "required": [
+          "title",
+          "place",
+          "when",
+          "address",
+          "text",
+          "points",
+          "skills"
+        ],
+        "title": "CvEntry"
+      },
+      "CvFile": {
+        "properties": {
+          "version": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Version",
+            "description": "Null for the student's own file"
+          },
+          "is_for_listing": {
+            "type": "boolean",
+            "title": "Is For Listing"
+          },
+          "exists": {
+            "type": "boolean",
+            "title": "Exists"
+          },
+          "is_up_to_date": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Is Up To Date",
+            "description": "False when a new version would say something else. Null for the own file"
+          },
+          "checks": {
+            "items": {
+              "$ref": "#/components/schemas/CvCheck"
+            },
+            "type": "array",
+            "title": "Checks"
+          }
+        },
+        "type": "object",
+        "required": [
+          "version",
+          "is_for_listing",
+          "exists",
+          "is_up_to_date",
+          "checks"
+        ],
+        "title": "CvFile",
+        "description": "The file that goes with an application."
+      },
+      "CvLetter": {
+        "properties": {
+          "listing": {
+            "$ref": "#/components/schemas/NamedListing"
+          },
+          "state": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "offered",
+                  "draft",
+                  "sending",
+                  "unconfirmed",
+                  "failed",
+                  "cancelled",
+                  "skipped",
+                  "applied",
+                  "interview",
+                  "job_offer",
+                  "rejection"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "State"
+          },
+          "changed_at": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Changed At"
+          },
+          "cv_version": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Cv Version"
+          }
+        },
+        "type": "object",
+        "required": [
+          "listing",
+          "state",
+          "changed_at",
+          "cv_version"
+        ],
+        "title": "CvLetter",
+        "description": "That there is a letter, and not what it says."
+      },
+      "CvPreview": {
+        "properties": {
+          "name": {
+            "type": "string",
+            "title": "Name"
+          },
+          "title": {
+            "type": "string",
+            "title": "Title"
+          },
+          "contact": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Contact",
+            "description": "Only which details stand there: 'email', 'phone', or the name of a link"
+          },
+          "summary": {
+            "type": "string",
+            "title": "Summary"
+          },
+          "education": {
+            "$ref": "#/components/schemas/CvEntry"
+          },
+          "experience": {
+            "items": {
+              "$ref": "#/components/schemas/CvEntry"
+            },
+            "type": "array",
+            "title": "Experience"
+          },
+          "projects": {
+            "items": {
+              "$ref": "#/components/schemas/CvEntry"
+            },
+            "type": "array",
+            "title": "Projects"
+          },
+          "skills": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Skills"
+          },
+          "languages": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Languages"
+          },
+          "certificates": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Certificates"
+          },
+          "consent": {
+            "type": "string",
+            "title": "Consent"
+          },
+          "pages": {
+            "type": "integer",
+            "title": "Pages"
+          },
+          "left_out": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Left Out",
+            "description": "Projects that made room for a single page"
+          },
+          "unprintable": {
+            "type": "string",
+            "title": "Unprintable",
+            "description": "Letters that the font does not have"
+          }
+        },
+        "type": "object",
+        "required": [
+          "name",
+          "title",
+          "contact",
+          "summary",
+          "education",
+          "experience",
+          "projects",
+          "skills",
+          "languages",
+          "certificates",
+          "consent",
+          "pages",
+          "left_out",
+          "unprintable"
+        ],
+        "title": "CvPreview",
+        "description": "The CV as it would be made now, from what the student wrote."
+      },
+      "CvVersionView": {
+        "properties": {
+          "number": {
+            "type": "integer",
+            "title": "Number"
+          },
+          "kind": {
+            "type": "string",
+            "enum": [
+              "studio",
+              "own"
+            ],
+            "title": "Kind"
+          },
+          "saved_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Saved At"
+          },
+          "pages": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Pages"
+          },
+          "listing": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/NamedListing"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The one it was made for"
+          },
+          "is_in_use": {
+            "type": "boolean",
+            "title": "Is In Use",
+            "description": "Goes with every listing that has no version of its own"
+          },
+          "exists": {
+            "type": "boolean",
+            "title": "Exists"
+          },
+          "sent_to": {
+            "items": {
+              "$ref": "#/components/schemas/NamedListing"
+            },
+            "type": "array",
+            "title": "Sent To"
+          }
+        },
+        "type": "object",
+        "required": [
+          "number",
+          "kind",
+          "saved_at",
+          "pages",
+          "listing",
+          "is_in_use",
+          "exists",
+          "sent_to"
+        ],
+        "title": "CvVersionView"
+      },
+      "CvView": {
+        "properties": {
+          "listing": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/NamedListing"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Null for the CV for all listings"
+          },
+          "has_details": {
+            "type": "boolean",
+            "title": "Has Details",
+            "description": "Whether private/cv.yaml exists"
+          },
+          "preview": {
+            "$ref": "#/components/schemas/CvPreview"
+          },
+          "file": {
+            "$ref": "#/components/schemas/CvFile"
+          },
+          "advice": {
+            "anyOf": [
+              {
+                "items": {
+                  "$ref": "#/components/schemas/CvAdvice"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Advice",
+            "description": "What the listing asks for, the required things first. Null without a listing"
+          },
+          "versions": {
+            "items": {
+              "$ref": "#/components/schemas/CvVersionView"
+            },
+            "type": "array",
+            "title": "Versions",
+            "description": "The newest first"
+          },
+          "letters": {
+            "items": {
+              "$ref": "#/components/schemas/CvLetter"
+            },
+            "type": "array",
+            "title": "Letters",
+            "description": "The newest first"
+          },
+          "listings": {
+            "items": {
+              "$ref": "#/components/schemas/NamedListing"
+            },
+            "type": "array",
+            "title": "Listings",
+            "description": "Open listings, the best match first"
+          }
+        },
+        "type": "object",
+        "required": [
+          "listing",
+          "has_details",
+          "preview",
+          "file",
+          "advice",
+          "versions",
+          "letters",
+          "listings"
+        ],
+        "title": "CvView"
       },
       "DailyCount": {
         "properties": {

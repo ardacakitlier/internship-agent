@@ -8,6 +8,8 @@ import pytest
 
 from internship_agent.assistant import AssistantError, RuleAssistant
 from internship_agent.bot import Bot
+from internship_agent.cv import CvDetails
+from internship_agent.cv_files import CvFiles, plan_cv
 from internship_agent.errors import BudgetExhausted
 from internship_agent.mailer import DeliveryUnknown, FileMailer, MailError
 from internship_agent.models import Decision, Letter
@@ -57,7 +59,7 @@ class Writer:
 
 
 @pytest.fixture
-def world(store, profile, cv, make_job, make_assessment):
+def world(store, profile, cvs, make_job, make_assessment):
     class World:
         chat, mailer, writer = Chat(), Mailer(), Writer()
 
@@ -67,7 +69,7 @@ def world(store, profile, cv, make_job, make_assessment):
 
         def make_bot(self, mailer) -> Bot:
             return Bot(
-                self.chat, store, profile, self.writer, mailer, cv, lambda: None, run_at="08:00"
+                self.chat, store, profile, self.writer, mailer, cvs, lambda: None, run_at="08:00"
             )
 
         def offer(self, listing_language="en", **changes) -> int:
@@ -274,7 +276,7 @@ def test_missing_cv_stops_the_email(world, cv: Path) -> None:
     cv.unlink()
     world.press(f"send:{job_id}")
     assert world.mailer.sent == []
-    assert "CV not found" in world.chat.last
+    assert "CV not found: cv.pdf" in world.chat.last, "not where it is on this computer"
 
 
 def test_listing_text_cannot_inject_markup(world) -> None:
@@ -437,7 +439,7 @@ def test_no_letter_is_paid_for_without_a_cv(world, cv: Path) -> None:
     cv.unlink()
     job_id = world.offer()
     world.press(f"apply:{job_id}")
-    assert "CV not found" in world.chat.last
+    assert "CV not found: cv.pdf" in world.chat.last, "not where it is on this computer"
     assert world.writer.languages == []
     cv.write_bytes(content)
     world.press(f"apply:{job_id}", 1)
@@ -477,19 +479,19 @@ def test_a_failed_revision_shows_the_unchanged_letter_again(world) -> None:
     assert "First version" in world.mailer.sent[0].get_body(("plain",)).get_content()
 
 
-def test_free_mode_says_that_the_letter_is_a_template(world, store, profile, cv) -> None:
+def test_free_mode_says_that_the_letter_is_a_template(world, store, profile, cvs) -> None:
     job_id = world.offer()
     world.bot = Bot(
-        world.chat, store, profile, RuleAssistant(), world.mailer, cv, lambda: None, run_at="08:00"
+        world.chat, store, profile, RuleAssistant(), world.mailer, cvs, lambda: None, run_at="08:00"
     )
     world.press(f"apply:{job_id}")
     assert "This is a fixed template" in world.chat.last
     assert "⚠️" not in world.chat.last, "this is the normal way of working in free mode"
 
 
-def test_usage_command(world, store, profile, cv) -> None:
+def test_usage_command(world, store, profile, cvs) -> None:
     world.bot = Bot(
-        world.chat, store, profile, world.writer, world.mailer, cv, lambda: None,
+        world.chat, store, profile, world.writer, world.mailer, cvs, lambda: None,
         run_at="08:00", usage=lambda: "Listings <read>: 1",
     )  # fmt: skip
     for command in ("/usage", "/kullanim", "/KULLANIM"):
@@ -631,3 +633,116 @@ def test_the_card_says_where_the_work_happens(world, store, changes, words: str)
     stored = store.job(world.offer())
     decision = stored.decision.model_copy(update=changes)
     assert words in world.bot.card(replace(stored, decision=decision))
+
+
+def made_for(world, cvs, job_id: int, profile, **details):
+    """A new version of the CV for one listing."""
+    stored = world.store.job(job_id)
+    plan = plan_cv(profile, CvDetails(**details), stored.job)
+    return cvs.build(plan, stored, datetime(2027, 1, 4, tzinfo=UTC))
+
+
+def attached(message) -> bytes:
+    (file,) = message.iter_attachments()
+    return file.get_content()
+
+
+def test_the_cv_for_a_listing_goes_with_its_application(world, cvs, profile) -> None:
+    job_id = world.offer()
+    built = made_for(world, cvs, job_id, profile)
+    world.press(f"apply:{job_id}")
+    assert "CV_Alex_Example.pdf (" in world.chat.last, "the company sees no version number"
+    assert "CV version 1, made for this listing" in world.chat.last
+    world.press(f"send:{job_id}")
+    assert attached(world.mailer.sent[0]) == built.path.read_bytes()
+    assert [(use.cv_id, use.job_id) for use in world.store.cv_uses()] == [(1, job_id)]
+
+
+def test_a_new_version_after_the_preview_is_shown_first(world, cvs, profile) -> None:
+    job_id = world.offer()
+    world.press(f"apply:{job_id}")
+    made_for(world, cvs, job_id, profile)
+    world.press(f"send:{job_id}")
+    assert world.mailer.sent == []
+    assert "CV version 1, made for this listing" in world.chat.last
+    world.press(f"send:{job_id}")
+    assert len(world.mailer.sent) == 1
+
+
+def test_a_version_that_is_removed_while_sending_stops_the_email(
+    world, cvs, profile, monkeypatch
+) -> None:
+    claim = world.store.claim_draft
+    job_id = world.offer()
+    built = made_for(world, cvs, job_id, profile)
+
+    def remove_then_claim(*args):
+        cvs.remove(built.version)  # `internship-agent cv remove`, in another window
+        return claim(*args)
+
+    monkeypatch.setattr(world.store, "claim_draft", remove_then_claim)
+    world.press(f"apply:{job_id}")
+    world.press(f"send:{job_id}")
+    assert world.mailer.sent == [], "nobody could tell later which CV the company got"
+    monkeypatch.setattr(world.store, "claim_draft", claim)
+    world.press(f"send:{job_id}")
+    assert len(world.mailer.sent) == 1, "the new preview has the student's own file"
+
+
+def test_the_students_own_file_is_kept_as_it_was_sent(world, cvs, cv) -> None:
+    first, second = world.offer(), world.offer(title="Other", url="https://example.com/2")
+    original = cv.read_bytes()
+    for job_id in (first, second):
+        world.press(f"apply:{job_id}")
+        assert "CV version" not in world.chat.last
+        world.press(f"send:{job_id}")
+    cv.write_bytes(b"%PDF-1.4 a later version")
+    (version,) = world.store.cvs()
+    assert (version.kind, version.job_id) == ("own", None), "one copy for both"
+    assert cvs.path_of(version).read_bytes() == original
+    assert {use.job_id for use in world.store.cv_uses()} == {first, second}
+
+
+def test_a_damaged_copy_is_not_taken_for_what_was_sent(world, cvs, cv) -> None:
+    kept = cvs.keep_own(cv.read_bytes())
+    cvs.path_of(kept).write_bytes(b"something else")
+    job_id = world.offer()
+    world.press(f"apply:{job_id}")
+    world.press(f"send:{job_id}")
+    (use,) = world.store.cv_uses()
+    assert use.cv_id != kept.id
+    assert cvs.path_of(world.store.cv(use.cv_id)).read_bytes() == cv.read_bytes()
+
+
+def test_test_mode_sends_no_cv_to_anybody(world, tmp_path) -> None:
+    world.bot = world.make_bot(FileMailer(tmp_path / "outbox"))
+    job_id = world.offer()
+    world.press(f"apply:{job_id}")
+    world.press(f"send:{job_id}")
+    assert world.store.cv_uses() == []
+
+
+def test_nothing_is_sent_when_the_cv_cannot_be_kept(world, monkeypatch) -> None:
+    def fail(*_: object) -> None:
+        raise PermissionError("C:/private/cv")
+
+    monkeypatch.setattr(CvFiles, "keep_own", fail)
+    job_id = world.offer()
+    world.press(f"apply:{job_id}")
+    world.press(f"send:{job_id}")
+    assert world.mailer.sent == []
+    assert "no copy of the CV could be saved (PermissionError)" in world.chat.last
+    monkeypatch.undo()
+    world.press(f"send:{job_id}", world.store.draft(job_id).message_id)
+    assert len(world.mailer.sent) == 1
+
+
+def test_a_letter_that_claims_too_much_is_marked(world, monkeypatch) -> None:
+    def boast(*_: object) -> Letter:
+        return Letter(subject="Python Intern", body="I have used Kubernetes and Python.")
+
+    monkeypatch.setattr(world.writer, "write_letter", boast)
+    job_id = world.offer()
+    world.press(f"apply:{job_id}")
+    assert "your profile does not: Kubernetes. Do not send it" in world.chat.last
+    assert world.chat.actions()[0] == f"send:{job_id}", "the student decides"

@@ -7,7 +7,7 @@ counts too, and one that is not in the catalogue is found only if the profile na
 
 import re
 from collections import defaultdict
-from collections.abc import Collection, Iterator, Sequence
+from collections.abc import Collection, Iterable, Iterator, Sequence
 from functools import lru_cache
 from itertools import pairwise
 from typing import Literal, NamedTuple
@@ -387,7 +387,7 @@ class StudentSkills:
         for name, written in list(self._covers.items()):
             for base in bases_of(name):
                 self._covers.setdefault(base, written)
-        self._unknown = tuple(unknown)
+        self.unknown = tuple(unknown)  # not in the catalogue
 
     def covering(self, name: str) -> str | None:
         """The skill that covers it. FastAPI covers Python, but not the other way round."""
@@ -400,7 +400,7 @@ class StudentSkills:
         ]
 
     def _named(self, job: Job) -> Sequence[Need]:
-        return _named(job.title, job.company, job.description, self._unknown)
+        return _named(job.title, job.company, job.description, self.unknown)
 
     def needs(self, job: Job) -> list[Need]:
         """What the listing asks for, the required things first."""
@@ -409,10 +409,35 @@ class StudentSkills:
             for need in self._named(job)
         ]
 
+    def names_in(self, texts: Iterable[str]) -> set[str]:
+        """What sentences about the student name, by the same rules as in a listing."""
+        return {
+            name
+            for text in texts
+            for need in _named_in(_ADDRESS.sub(" ", text), self.unknown, is_optional=False)
+            for name in need.options
+        }
+
+    def shown_in(self, texts: Iterable[str]) -> set[str]:
+        """The same, with what it includes: who used FastAPI used Python."""
+        names = self.names_in(texts)
+        return names.union(*map(bases_of, names))
+
     def named_in(self, job: Job) -> list[str]:
         """The student's skills that the listing asks for, in the student's own words."""
         names = (name for need in self._named(job) for name in need.options)
         return list(dict.fromkeys(filter(None, map(self.covering, names))))
+
+
+def words_for(text: str, own: tuple[str, ...] = ()) -> dict[str, list[str]]:
+    """How a text writes each technology that it names: 'Postgres' for PostgreSQL."""
+    words: dict[str, list[str]] = defaultdict(list)
+    text = _ADDRESS.sub(" ", text)
+    for found in _find(text, own):
+        word = text[found.start : found.end]
+        if word not in words[found.name]:
+            words[found.name].append(word)
+    return words
 
 
 def bases_of(name: str) -> Iterator[str]:

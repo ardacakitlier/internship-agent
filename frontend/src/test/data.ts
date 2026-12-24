@@ -2,6 +2,7 @@ import type {
   ApplicationPage,
   CalendarWeek,
   CommuteView,
+  CvView,
   SkillsView,
   JobDetail,
   JobPage,
@@ -88,6 +89,7 @@ export const jobDetail: JobDetail = {
     problem: null,
     is_retry_safe: null,
     open_reply: null,
+    cv_version: null,
   },
   history: [
     { kind: "found", at: "2026-12-20T08:00:00Z", detail: null },
@@ -529,3 +531,92 @@ function wanted(
   const jobs = required.length + optional.length;
   return { name, kind, yours, jobs, required_in: required, optional_in: optional };
 }
+
+const here = { job_id: 1, title: "Python Intern", company: "Quillstack" };
+const noEntry = { place: "", when: "", address: "", text: "", points: [], skills: [] };
+
+export const cv: CvView = {
+  listing: null,
+  has_details: true,
+  preview: {
+    name: "Mira Halden",
+    title: "Backend student",
+    contact: ["email", "phone", "github"],
+    summary: "Likes small tools.",
+    education: { ...noEntry, title: "Computer Engineering", place: "Northbridge", when: "2028" },
+    experience: [
+      { ...noEntry, title: "Tutor", place: "School", when: "2025", points: ["Taught SQL"] },
+    ],
+    projects: [
+      {
+        ...noEntry,
+        title: "Trailmark",
+        address: "github.com/mira/trailmark",
+        text: "<img src=x onerror=alert(1)>",
+        skills: ["Docker"],
+      },
+    ],
+    skills: ["Python", "SQL"],
+    languages: ["English (C1)"],
+    certificates: ["English C1"],
+    consent: "",
+    pages: 1,
+    left_out: [],
+    unprintable: "",
+  },
+  file: {
+    version: 2,
+    is_for_listing: false,
+    exists: true,
+    is_up_to_date: true,
+    checks: [
+      { name: "opens", state: "good", found: [] },
+      { name: "contact", state: "problem", found: ["phone"] },
+      { name: "skills", state: "warning", found: ["Git"] },
+    ],
+  },
+  advice: null,
+  versions: [
+    {
+      number: 2,
+      kind: "studio",
+      saved_at: "2026-12-20T10:00:00Z",
+      pages: 1,
+      listing: null,
+      is_in_use: true,
+      exists: true,
+      sent_to: [here],
+    },
+    {
+      number: 1,
+      kind: "own",
+      saved_at: "2026-12-01T10:00:00Z",
+      pages: null,
+      listing: null,
+      is_in_use: false,
+      exists: false,
+      sent_to: [],
+    },
+  ],
+  letters: [{ listing: here, state: "applied", changed_at: "2026-12-21T10:00:00Z", cv_version: 2 }],
+  listings: [here, { job_id: 2, title: "Mystery Trainee", company: "" }],
+};
+
+const need = { is_optional: false, yours: null, listing_word: null, where: [] };
+
+export const cvForListing: CvView = {
+  ...cv,
+  listing: here,
+  file: { ...cv.file, is_up_to_date: false },
+  advice: [
+    { ...need, kind: "shown", options: ["SQL"], yours: "SQL", where: ["Tutor"] },
+    {
+      ...need,
+      kind: "other_word",
+      options: ["PostgreSQL"],
+      yours: "Postgres",
+      listing_word: "PostgreSQL",
+    },
+    { ...need, kind: "missing", options: ["Java", "Kotlin"], is_optional: true },
+  ],
+};

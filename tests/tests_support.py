@@ -6,8 +6,11 @@ import sqlite3
 import anthropic
 import httpx2
 
-# Turns a new database into one from before version 6, or before version 5.
-WITHOUT_VERSION_6 = """DROP TABLE interviews;
+# Turns a new database into one from before version 7, before version 6, or before version 5.
+WITHOUT_VERSION_7 = """ALTER TABLE drafts DROP COLUMN cv_id;
+DROP TABLE cvs;"""
+WITHOUT_VERSION_6 = f"""{WITHOUT_VERSION_7}
+DROP TABLE interviews;
 DROP TABLE time_questions;
 DROP TABLE calendar_events;
 DROP TABLE calendars;"""

@@ -14,6 +14,7 @@
     "calendar": "Takvim",
     "commute": "Yol",
     "skills": "Beceriler",
+    "cv": "CV",
     "usage": "Yapay zekâ",
     "profile": "Profil",
     "settings": "Ayarlar",
@@ -40,7 +41,9 @@
     "actions": "İşlemler",
     "useTheme": "Tema: {{theme}}",
     "useLanguage": "Dil: {{language}}",
-    "searching": "Aranıyor…"
+    "searching": "Aranıyor…",
+    "copy": "“{{command}}” komutunu kopyala",
+    "copied": "Kopyalandı"
   },
   "theme": {
     "label": "Tema",
@@ -80,6 +83,7 @@
     "offline": "InternOS programı yanıt vermiyor. “internship-agent dashboard” ile yeniden başlat.",
     "profile_missing": "Oluşturmak için terminalde “internship-agent setup” çalıştır.",
     "profile_invalid": "private/profile.yaml dosyasında bir hata var. “internship-agent check” yerini gösterir.",
+    "cv_details_invalid": "private/cv.yaml dosyasında bir hata var. “internship-agent check” nerede olduğunu gösterir.",
     "job_not_found": "Bu ilan yok ya da veritabanı değiştirilmiş.",
     "database_unavailable": "Veritabanı şu an okunamıyor. Programı güncellediysen paneli yeniden başlat.",
     "invalid_request": "Adresteki bir filtre geçerli değil. Filtreleri temizleyip tekrar dene.",
@@ -346,6 +350,7 @@
     "description": "Açıklama",
     "noDescription": "Kaynak açıklama vermemiş.",
     "noLink": "Bu ilanın güvenli bir bağlantısı yok.",
+    "cv": "CV’nle karşılaştır",
     "telegramNote": "Yanıtını Telegram'da ver. InternOS yalnızca okur, bir şey gönderemez.",
     "weekFreeTrip": "{{needed, number}} saat gerekli. Yol düşünce {{total, number}} boş saatinden {{free, number}} saat kalıyor.",
     "weekUnknownTrip": "Saat yazmıyor. Yol düşünce {{total, number}} boş saatinden {{free, number}} saat kalıyor.",
@@ -549,6 +554,109 @@
       "other": "{{project}} için yapacağın sonraki değişiklikte {{skill}} kullan."
     }
   },
+  "cv": {
+    "intro": "Bütün ilanlar için tek CV, yalnızca senin yazdıklarından. O ilana uygun sırayı görmek için bir ilan seç.",
+    "introListing": "Aynı bilgiler, bu ilanın istedikleri en başta.",
+    "for": "İlan",
+    "allListings": "Bütün ilanlar",
+    "preview": "Önizleme",
+    "sources": "private/profile.yaml ve private/cv.yaml dosyalarından. Burada senin yazmadığın hiçbir şey yok.",
+    "onlyProfile": "Şimdilik yalnızca profilinden. İş deneyimi, proje ayrıntıları ve sertifikalar private/cv.yaml dosyasına yazılır; cv.example.yaml nasıl olacağını gösterir.",
+    "pages_one": "{{count, number}} sayfa.",
+    "pages_other": "{{count, number}} sayfa. Staj için bir sayfa yeter.",
+    "contactHidden": "İletişim bilgilerin PDF’te var, bu sayfada gösterilmiyor.",
+    "leftOut": "Tek sayfaya sığması için çıkarıldı, çünkü ilanın istediği bir şeyi göstermiyor: {{projects}}.",
+    "unprintable": "PDF’in yazı tipinde bu harfler yok: {{letters}}",
+    "build": "PDF’i hazırlar ve açar. Sen seçmeden gönderilmez.",
+    "buildFor": "PDF’i hazırlar ve açar. Telegram’da onayladığında bu ilanın e-postasına eklenir.",
+    "file": "Gönderilecek dosya",
+    "fileHint": "Bir sonraki başvuruya eklenecek dosya ve bir programın onda okuyabildikleri.",
+    "ownFile": "Kendi dosyan",
+    "version": "Sürüm {{number}}",
+    "versionFor": "Sürüm {{number}}, bu ilan için hazırlandı",
+    "fileMissing": "Dosya yerinde değil, bu yüzden onunla başvuru gönderilemez.",
+    "notTailored": "Bu ilanın henüz kendi sürümü yok, diğerleriyle aynı dosyayı alır.",
+    "outdated": "Profilin ya da private/cv.yaml artık farklı. Yeni bir sürüm değişik olur.",
+    "checksNote": "Şirketlerin programları birbirinden farklı ve hiçbiri puanını söylemez. Bunlar hepsinin ihtiyaç duyduğu şeyler.",
+    "state": {
+      "good": "İyi",
+      "warning": "Geliştirilebilir",
+      "problem": "Sorun"
+    },
+    "check": {
+      "opens": {
+        "good": "Dosya açılıyor",
+        "bad": "PDF olarak açılmıyor: bozuk, şifreli ya da başka tür bir dosya"
+      },
+      "text": {
+        "good": "Metni okunuyor",
+        "bad": "Neredeyse hiç metin yok. Sayfa bir resimse programlar okuyamaz"
+      },
+      "letters": {
+        "good": "Harfler doğru okunuyor",
+        "bad": "Bazı harfler okunamıyor, bu yüzden aranan kelimeler bulunmayabilir"
+      },
+      "contact": {
+        "good": "İletişim bilgilerin bulundu",
+        "bad": "Bulunamadı: {{found}}"
+      },
+      "headings": {
+        "good": "Bilinen başlıklar var",
+        "bad": "Tek başına bir satırda duran bilinen başlık yok: {{found}}"
+      },
+      "length": {
+        "good": "Tek sayfa",
+        "bad": "{{found}} sayfa. Staj için bir sayfa yeter"
+      },
+      "skills": {
+        "good": "Profilindeki becerilerin hepsi var",
+        "bad": "Profilinde var, CV’de yok: {{found}}"
+      },
+      "extra_skills": {
+        "good": "Profilinde olmayan bir teknoloji geçmiyor",
+        "bad": "CV’de var, profilinde yok: {{found}}. Doğruysa private/profile.yaml dosyasına ekle, ilanlar onunla da eşleşsin"
+      }
+    },
+    "part": {
+      "name": "ad",
+      "email": "e-posta",
+      "phone": "telefon numarası",
+      "education": "eğitim",
+      "experience": "deneyim ya da projeler",
+      "skills": "beceriler"
+    },
+    "advice": "İlanın istedikleri",
+    "optional": "artı",
+    "advise": {
+      "shown": "CV’n gösteriyor: {{where}}",
+      "listed": "Yalnızca beceri listende. Bir projede kullandıysan orada da yaz",
+      "other_word": "CV’nde {{yours}}, ilanda {{word}} diye geçiyor. İlandaki yazımı da kullan",
+      "implied": "{{yours}} bunu kapsıyor ama CV’nde adı geçmiyor. Adını da yaz",
+      "not_listed": "CV’n gösteriyor ama profilinde yok: {{where}}. private/profile.yaml dosyasına ekle",
+      "only_named": "CV’nde adı geçiyor ama profilinde yok. private/profile.yaml dosyasına ekle",
+      "missing": "Ne profilinde ne CV’nde var. Ancak gerçekten biliyorsan ekle"
+    },
+    "noAdvice": "İlanda burada tanınan bir teknoloji geçmiyor.",
+    "adviceNote": "Bunlar yalnızca öneri. InternOS CV’ne hiçbir zaman beceri ya da iş eklemez.",
+    "versions": "Sürümler",
+    "versionsHint": "Bir ilan için hazırlanan sürüm o ilana gider. “{{command}}” diğerleri için birini seçer.",
+    "madeFor": "Hazırlandığı ilan:",
+    "general": "Bütün ilanlar için",
+    "ownCopy": "Kendi dosyanın kopyası",
+    "inUse": "Kendi sürümü olmayan her ilana bu gider",
+    "versionMissing": "Dosya artık private/cv klasöründe değil.",
+    "sent": "Bu şirkete gönderildi",
+    "sentTo_one": "{{count, number}} şirkete gönderildi",
+    "sentTo_other": "{{count, number}} şirkete gönderildi",
+    "showAll": "{{count, number}} kaydın tümünü göster",
+    "noVersions": "Henüz sürüm yok",
+    "noVersionsHint": "Bir sürüm hazırlayıp seçene kadar kendi dosyan gönderilir.",
+    "letters": "Ön yazılar",
+    "lettersHint": "Onları Telegram’da okuyup onaylarsın. “{{command}}” birini, dosya isteyen formlar için PDF olarak kaydeder.",
+    "withVersion": "CV sürümü {{number}} ile",
+    "noLetters": "Henüz ön yazı yok",
+    "noLettersHint": "Telegram’da Başvur’a basınca yazılır."
+  },
   "usage": {
     "mode": "Mod",
     "modes": {
@@ -621,7 +729,7 @@
     "cv": "CV",
     "cvYes": "CV dosyası bulundu",
     "cvNo": "CV dosyası bulunamadı",
-    "cvHint": "InternOS yalnızca dosyanın var olduğuna bakar, içini açmaz.",
+    "cvHint": "Bir programın onda neler okuyabildiğini CV sayfası gösterir.",
     "nothing": "Eklenmemiş",
     "countedHours": "{{hours, number}} saat sayılır",
     "imported": "İçe aktardığın takvimlerdeki düzenli dersler dahil."

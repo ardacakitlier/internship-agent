@@ -4,7 +4,9 @@
 
 @custom-variant dark (&:where([data-theme="dark"], [data-theme="dark"] *));
 
-:root {
+/* A sheet of paper stays white in the dark theme. */
+:root,
+.paper {
   color-scheme: light;
   --background: #fafafa;
   --sidebar: #f4f4f5;

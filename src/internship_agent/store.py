@@ -6,12 +6,12 @@ request, and `ai_answers` keeps what the AI said about a listing, so it is not a
 `events` and `searches` remember when something happened. Only the dashboard reads those two.
 `replies` remembers which emails were already recognized as answers, never what they say.
 `interviews` are the times that the student entered, and `calendar_events` is a copy of the
-calendars that they imported.
+calendars that they imported. `cvs` are the versions of the CV; the files are in `private/cv`.
 """
 
 import sqlite3
 from collections import Counter
-from collections.abc import Iterable, Sequence
+from collections.abc import Callable, Iterable, Sequence
 from dataclasses import dataclass
 from datetime import UTC, datetime
 from pathlib import Path
@@ -35,6 +35,8 @@ JobStatus = Literal["new", "rejected", "offered", "skipped", "applied"]
 # 'unconfirmed' is an email of which nobody knows whether it left. Only the student can tell.
 DraftStatus = Literal["draft", "sending", "unconfirmed", "sent", "failed", "manual", "cancelled"]
 Claim = Literal["claimed", "changed", "unclear", "closed"]
+# 'studio' was made by this program. 'own' is a copy of the student's file, taken when it was sent.
+CvKind = Literal["studio", "own"]
 Operation = Literal["assessment", "letter", "revision"]
 # 'started' stays when the program is closed in the middle of a request.
 # 'unsent' failed before leaving this computer, and 'cached' did not need a request.
@@ -55,7 +57,8 @@ EventKind = Literal[
 # Version 4 also records why an email did not leave.
 # Version 5 follows an application after it was sent.
 # Version 6 adds the calendar.
-SCHEMA_VERSION = 6
+# Version 7 adds the versions of the CV, and which one went with an application.
+SCHEMA_VERSION = 7
 
 _JOBS = """CREATE TABLE {name} (
     id INTEGER PRIMARY KEY,
@@ -161,10 +164,22 @@ _CALENDAR_EVENTS = """CREATE TABLE calendar_events (
     is_all_day INTEGER NOT NULL,
     is_busy INTEGER NOT NULL
 )"""
+# `key` tells whether the content is still the same. An id is never used again, because the student
+# names a version by it.
+_CVS = """CREATE TABLE cvs (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    saved_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    kind TEXT NOT NULL,
+    job_id INTEGER REFERENCES jobs(id),
+    key TEXT NOT NULL,
+    file TEXT NOT NULL,
+    pages INTEGER
+)"""
 # What happened last to the interviews of a job. After 'planned' the time is known.
 _LAST_PLAN = """SELECT kind FROM events
     WHERE job_id = jobs.id AND kind IN ('interview', 'planned', 'unplanned')
     ORDER BY id DESC LIMIT 1"""
+_VERSION_7 = (_CVS, "ALTER TABLE drafts ADD COLUMN cv_id INTEGER REFERENCES cvs(id)")
 _VERSION_6 = (
     _INTERVIEWS,
     _TIME_QUESTIONS,
@@ -185,6 +200,8 @@ REPLIES_FAILED_AT = "replies_failed_at"
 CALENDAR_FAILED_AT = "calendar_failed_at"
 # The calendar behind that link. The other calendars are files, and have the names of these.
 LINKED_CALENDAR = "link"
+# In `meta`: the version of the CV that goes with every application, instead of the student's file.
+CV_IN_USE = "cv_in_use"
 # In `meta`, only when the database is older than its events: since when they are recorded.
 HISTORY_SINCE = "history_since"
 
@@ -197,6 +214,9 @@ STILL_LISTED = "jobs.seen_at >= datetime('now', '-30 days')"
 # program was closed in the middle of it, and did not start again to find out.
 UNCONFIRMED = """(drafts.status = 'unconfirmed' OR
     (drafts.status = 'sending' AND drafts.updated_at < datetime('now', '-5 minutes')))"""
+
+# An email that left, or may have.
+WENT_OUT = "drafts.status IN ('sending', 'unconfirmed', 'sent')"
 
 # What a new state of a draft adds to the history.
 _EVENT_OF: dict[DraftStatus, EventKind] = {
@@ -246,6 +266,25 @@ class Draft:
     def may_be_out(self) -> bool:
         """The bot does one thing at a time, so a draft it finds in 'sending' was interrupted."""
         return self.status in {"sending", "unconfirmed"}
+
+
+@dataclass(frozen=True)
+class CvVersion:
+    id: int
+    saved_at: str
+    kind: CvKind
+    job_id: int | None  # the listing that it was made for
+    key: str
+    file: str  # a name in `private/cv`
+    pages: int | None
+
+
+@dataclass(frozen=True)
+class CvUse:
+    """An application that a version of the CV went with, or may have."""
+
+    cv_id: int
+    job_id: int
 
 
 @dataclass(frozen=True)
@@ -331,7 +370,10 @@ class Store:
             if version < 5:
                 for statement in _VERSION_5:
                     self._db.execute(statement)
-            for statement in _VERSION_6:
+            if version < 6:
+                for statement in _VERSION_6:
+                    self._db.execute(statement)
+            for statement in _VERSION_7:
                 self._db.execute(statement)
             if has_data and version < 3:
                 self._db.execute(
@@ -531,12 +573,67 @@ class Store:
                    SELECT id, ?, ?, ? FROM jobs WHERE id = ? AND status = 'offered'
                    ON CONFLICT(job_id) DO UPDATE SET recipient = excluded.recipient,
                        letter = excluded.letter, content_hash = excluded.content_hash,
-                       status = 'draft', message_id = NULL, updated_at = CURRENT_TIMESTAMP
+                       status = 'draft', message_id = NULL, cv_id = NULL,
+                       updated_at = CURRENT_TIMESTAMP
                    WHERE drafts.status NOT IN ('sending', 'unconfirmed', 'sent')""",
                 (recipient, letter.model_dump_json(), content_hash, job_id),
             )
             if cursor.rowcount == 1:
                 self._note(job_id, "drafted")
+        return cursor.rowcount == 1
+
+    def add_cv(
+        self,
+        kind: CvKind,
+        key: str,
+        job_id: int | None,
+        pages: int | None,
+        write: Callable[[int], str],
+    ) -> CvVersion:
+        """`write` gets the new number, saves the file and returns its name.
+
+        If that fails, there is no version either.
+        """
+        with self._db:
+            number = self._db.execute(
+                "INSERT INTO cvs (kind, job_id, key, file, pages) VALUES (?, ?, ?, '', ?)",
+                (kind, job_id, key, pages),
+            ).lastrowid
+            assert number is not None
+            self._db.execute("UPDATE cvs SET file = ? WHERE id = ?", (write(number), number))
+        version = self.cv(number)
+        assert version is not None
+        return version
+
+    def cv(self, number: int) -> CvVersion | None:
+        row = self._db.execute("SELECT * FROM cvs WHERE id = ?", (number,)).fetchone()
+        return CvVersion(**row) if row else None
+
+    def cvs(self) -> list[CvVersion]:
+        """The newest first."""
+        return [CvVersion(**row) for row in self._db.execute("SELECT * FROM cvs ORDER BY id DESC")]
+
+    def cv_uses(self) -> list[CvUse]:
+        """Not those of test mode, which sends nothing. The newest first."""
+        rows = self._db.execute(
+            f"""SELECT cv_id, job_id FROM drafts WHERE cv_id IS NOT NULL AND {WENT_OUT}
+                ORDER BY updated_at DESC, job_id DESC"""
+        )
+        return [CvUse(**row) for row in rows]
+
+    def delete_cv(self, number: int) -> bool:
+        """False when it was sent: then it is the only record of what the company got."""
+        with self._db:
+            cursor = self._db.execute(
+                f"""DELETE FROM cvs WHERE id = ? AND NOT EXISTS
+                    (SELECT 1 FROM drafts WHERE cv_id = cvs.id AND {WENT_OUT})""",
+                (number,),
+            )
+            if cursor.rowcount == 1:
+                self._db.execute("UPDATE drafts SET cv_id = NULL WHERE cv_id = ?", (number,))
+                self._db.execute(
+                    "DELETE FROM meta WHERE key = ? AND value = ?", (CV_IN_USE, str(number))
+                )
         return cursor.rowcount == 1
 
     def link_draft_message(self, job_id: int, message_id: int) -> None:
@@ -556,27 +653,37 @@ class Store:
         return _to_draft(row) if row else None
 
     def claim_draft(
-        self, job_id: int, message_id: int, content_hash: str, mail_id: str | None = None
+        self,
+        job_id: int,
+        message_id: int,
+        content_hash: str,
+        mail_id: str | None = None,
+        cv_id: int | None = None,
     ) -> Claim:
         """Move a draft to 'sending' exactly once. Only 'claimed' allows an email to leave.
 
-        `mail_id` is the Message-ID of the email. An answer names it.
+        `mail_id` is the Message-ID of the email. An answer names it. `cv_id` is the version of
+        the CV in it.
 
         Every condition is in one UPDATE, so nothing can change between checking and claiming:
         - the job is still offered, not skipped or applied to
         - the draft is open, so a double tap cannot send two emails
         - the button belongs to the newest preview, because an older one must not send a text
           that the student has not seen above that button
-        - the email, with its CV, is the one in that preview ('changed' when only this fails)
+        - the email, with its CV, is the one in that preview ('changed' when only this fails,
+          or the next one)
+        - the version of the CV was not deleted a moment ago
         """
         with self._db:
             cursor = self._db.execute(
-                """UPDATE drafts SET status = 'sending', updated_at = CURRENT_TIMESTAMP, mail_id = ?
+                """UPDATE drafts SET status = 'sending', updated_at = CURRENT_TIMESTAMP,
+                       mail_id = ?, cv_id = ?
                    WHERE job_id = ? AND message_id = ? AND status IN ('draft', 'failed')
                      AND content_hash = ?
                      AND EXISTS (SELECT 1 FROM jobs
-                                 WHERE jobs.id = drafts.job_id AND jobs.status = 'offered')""",
-                (mail_id, job_id, message_id, content_hash),
+                                 WHERE jobs.id = drafts.job_id AND jobs.status = 'offered')
+                     AND (? IS NULL OR EXISTS (SELECT 1 FROM cvs WHERE id = ?))""",
+                (mail_id, cv_id, job_id, message_id, content_hash, cv_id, cv_id),
             )
             if cursor.rowcount == 1:
                 self._note(job_id, "sending")

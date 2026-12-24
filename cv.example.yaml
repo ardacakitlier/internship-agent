@@ -1,0 +1,42 @@
+# What only your CV needs. Copy it to private/cv.yaml, which git ignores, and write your own.
+# Your name, contact details, education, skills, languages and projects come from
+# private/profile.yaml. Everything here is optional. The AI never gets this file.
+#
+#   internship-agent cv build --open      the PDF for all listings
+#   internship-agent cv build 12 --open   the same facts in the order that listing 12 asks for
+#   internship-agent cv check 12          what a program can read in it, and what is missing
+
+title: Computer Engineering student, backend # below your name
+summary: I like building small tools that people really use, and testing them well.
+
+education: # more about the university in your profile
+  - Data structures, databases, operating systems
+
+experience: # the newest first
+  - role: Teaching assistant, programming
+    organisation: Example University of Technology
+    when: Oct 2025 – Jan 2026
+    points:
+      - Helped 20 first-year students with their weekly exercises
+    skills: [Python]
+
+# A project from your profile with the same name gets these details. Others are added.
+projects:
+  - name: Tile Quest
+    when: "2025"
+    points:
+      - Saves the game in the browser, so it works without an account
+    skills: [JavaScript]
+  - name: Budget Bot
+    description: a command-line tool that sorts bank statements.
+    url: https://github.com/example/budget-bot
+    when: "2024"
+    skills: [Python, SQL]
+
+certificates:
+  - English B2, 2024
+
+# Polish employers often ask for a consent to use your data. Copy the exact words from the listing.
+# consent: >-
+#   Wyrażam zgodę na przetwarzanie moich danych osobowych w celu prowadzenia rekrutacji na
+#   aplikowane przeze mnie stanowisko.

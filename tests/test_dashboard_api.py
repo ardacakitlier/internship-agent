@@ -11,6 +11,8 @@ from fastapi.testclient import TestClient
 
 from internship_agent.agenda import WARSAW, CalendarEvent
 from internship_agent.budget import AiBudget, Attempt
+from internship_agent.cv import load_details
+from internship_agent.cv_files import CvFiles, plan_cv
 from internship_agent.dashboard.api import create_app
 from internship_agent.dashboard.queries import ReadOnlyStore
 from internship_agent.dashboard.views import web_link
@@ -19,6 +21,7 @@ from internship_agent.profile import load_profile
 from internship_agent.settings import CallLimits
 from internship_agent.store import (
     CALENDAR_FAILED_AT,
+    CV_IN_USE,
     HISTORY_SINCE,
     LINKED_CALENDAR,
     REPLIES_FAILED_AT,
@@ -31,7 +34,7 @@ from internship_agent.transit import table_path, write_table
 NOW = datetime(2026, 12, 23, 11, 0, tzinfo=UTC)
 READS = (
     "overview", "jobs", "jobs/filters", "jobs/1", "applications", "calendar", "commute", "skills",
-    "usage", "profile", "settings", "health",
+    "cv", "cv?listing=1", "usage", "profile", "settings", "health",
 )  # fmt: skip
 LETTER = Letter(subject="SECRET-SUBJECT", body="SECRET-BODY")
 
@@ -429,7 +432,7 @@ def test_an_old_failure_has_a_time_but_no_reason(add, agent: Store, ask) -> None
     assert job["application_detail"] == {
         "state": "failed", "channel": "email", "changed_at": "2026-12-01T10:00:00Z",
         "attempted_at": "2026-12-01T10:00:00Z", "problem": None, "is_retry_safe": True,
-        "open_reply": None,
+        "open_reply": None, "cv_version": None,
     }  # fmt: skip
     assert (job["history"], job["is_history_complete"]) == ([], False)
 
@@ -792,6 +795,8 @@ def test_no_answer_contains_private_data(home: Path, add, agent: Store, profile,
     ask.env = SECRETS
     for read in (*READS, "openapi.json"):
         text = str(ask(read))
+        if read.startswith("cv"):  # The preview shows what the student wrote for companies.
+            text = text.replace("SECRET-ABOUT", "", 1)
         assert "SECRET" not in text.upper().replace("SECRETS", ""), read
         assert "8765" not in text and str(home) not in text, read
     view = ask("settings")
@@ -1387,3 +1392,111 @@ def test_the_skills_page_without_data(home: Path, agent, ask) -> None:
     assert view["not_asked_for"] == ["Python", "SQL"]
     (home / "private" / "profile.yaml").unlink()
     assert ask("skills", expect=404)["error"]["code"] == "profile_missing"
+
+
+# --- The CV ---
+
+DETAILS = """
+title: Backend student
+experience: [{role: Tutor, organisation: School, points: [Taught SQL]}]
+projects: [{name: Bot, description: a chat bot, url: https://github.com/a/bot, skills: [Docker]}]
+"""
+
+
+def versions(home: Path, agent: Store) -> CvFiles:
+    return CvFiles(agent, home / "private" / "cv.pdf", home / "private" / "cv")
+
+
+def build(home: Path, agent: Store, profile, job_id: int | None):
+    stored = agent.job(job_id) if job_id else None
+    details = load_details(home / "private" / "cv.yaml")
+    plan = plan_cv(profile, details, stored.job if stored else None)
+    return versions(home, agent).build(plan, stored, NOW)
+
+
+def test_the_cv_before_anything_was_made(ask) -> None:
+    view = ask("cv")
+    assert view["preview"]["title"] == "CS student"
+    assert view["preview"]["pages"] == 1
+    assert view["file"] == {
+        "version": None, "is_for_listing": False, "exists": False, "is_up_to_date": None,
+        "checks": [],
+    }  # fmt: skip
+    assert (view["has_details"], view["advice"], view["versions"]) == (False, None, [])
+
+
+def test_the_cv_for_a_listing(home: Path, add, agent: Store, profile, ask) -> None:
+    (home / "private" / "cv.yaml").write_text(DETAILS, encoding="utf-8")
+    add(90, "offered", title="Intern", company="Quill", description="You know SQL and Docker.")
+    add(80, title="Other")
+    built = build(home, agent, profile, 1)
+    view = ask("cv", listing=1)
+    here = {"job_id": 1, "title": "Intern", "company": "Quill"}
+    assert view["listing"] == here
+    assert view["preview"]["skills"] == ["SQL", "Python"]
+    assert view["preview"]["projects"][0]["address"] == "github.com/a/bot"
+    assert view["file"]["version"] == built.version.id
+    assert view["file"]["is_for_listing"] and view["file"]["is_up_to_date"]
+    assert [(one["options"], one["kind"], one["where"]) for one in view["advice"]] == [
+        (["SQL"], "shown", ["Tutor"]), (["Docker"], "not_listed", ["Bot"]),
+    ]  # fmt: skip
+    assert [one["job_id"] for one in view["listings"]] == [1, 2]
+    (version,) = view["versions"]
+    assert (version["listing"], version["is_in_use"], version["exists"]) == (here, False, True)
+
+    (home / "private" / "cv.yaml").write_text("title: Changed", encoding="utf-8")
+    assert ask("cv", listing=1)["file"]["is_up_to_date"] is False
+    assert ask("cv")["file"]["version"] is None, "it was made for the other listing only"
+
+
+def test_which_cv_a_company_got(home: Path, add, agent: Store, profile, ask) -> None:
+    add(90, "offered", title="First")
+    add(80, "offered", title="Second")
+    built = build(home, agent, profile, None)
+    agent.set_meta(CV_IN_USE, str(built.version.id))
+    for job_id in (1, 2):
+        agent.save_draft(job_id, "jobs@example.com", LETTER, "hash")
+        agent.link_draft_message(job_id, job_id)
+    assert agent.claim_draft(1, 1, "hash", "mail", built.version.id) == "claimed"
+    agent.mark_applied(1, "sent")
+    view = ask("cv")
+    (version,) = view["versions"]
+    assert version["is_in_use"]
+    assert [one["title"] for one in version["sent_to"]] == ["First"]
+    letters = {
+        one["listing"]["title"]: (one["state"], one["cv_version"]) for one in view["letters"]
+    }
+    assert letters == {"First": ("applied", 1), "Second": ("draft", None)}
+    assert ask("jobs/1")["application_detail"]["cv_version"] == 1
+    assert ask("jobs/2")["application_detail"]["cv_version"] is None
+
+    versions(home, agent).path_of(built.version).unlink()
+    view = ask("cv")
+    assert (view["versions"][0]["exists"], view["file"]["exists"]) == (False, False)
+
+
+def test_the_cv_page_tells_no_contact_detail(home: Path, add, agent, profile, ask) -> None:
+    links = {"links": {"linkedin": "https://linkedin.com/in/SECRET-LINK"}}
+    private = profile.model_copy(update=links)
+    (home / "private" / "profile.yaml").write_text(
+        yaml.safe_dump(private.model_dump(mode="json", exclude={"weekly_busy"})), "utf-8"
+    )
+    add(90, "offered")
+    agent.save_draft(1, "SECRET@example.com", LETTER, "hash")
+    build(home, agent, private, 1)
+    view = ask("cv", listing=1)
+    assert view["preview"]["contact"] == ["email", "phone", "linkedin"]
+    assert {one["name"]: one["state"] for one in view["file"]["checks"]}["contact"] == "good"
+    text = str(view)
+    for secret in ("SECRET", profile.email, profile.phone, str(home)):
+        assert secret not in text
+
+
+def test_problems_of_the_cv_page_are_explained(home: Path, ask) -> None:
+    assert ask("cv", expect=404, listing=7)["error"]["code"] == "job_not_found"
+    (home / "private" / "cv.yaml").write_text("title: [SECRET]", encoding="utf-8")
+    problem = ask("cv", expect=503)["error"]
+    assert problem["code"] == "cv_details_invalid"
+    assert "SECRET" not in str(problem)
+    (home / "private" / "profile.yaml").unlink()
+    assert ask("cv", expect=404)["error"]["code"] == "profile_missing"

@@ -8,6 +8,8 @@ import {
   applications,
   calendar,
   commute,
+  cv,
+  cvForListing,
   skills,
   emptyCalendar,
   emptyOverview,
@@ -39,7 +41,10 @@ describe("navigation", () => {
         expect(link).toHaveAttribute("aria-current", "page");
       });
       expect(app.address()).toBe(path);
-      expect(document.title).toBe(`${app.title()} – InternOS`);
+      // The title follows in an effect, a moment after the page.
+      await waitFor(() => {
+        expect(document.title).toBe(`${app.title()} – InternOS`);
+      });
     }
   });
 
@@ -305,6 +310,18 @@ describe("discover", () => {
 });
 
 describe("internship panel", () => {
+  it("stays open when the search before it was only just typed", async () => {
+    const app = openApp("/discover");
+    const row = await screen.findByRole("link", { name: "Python Intern" });
+    await app.user.type(screen.getByRole("searchbox"), "py");
+    await app.user.click(row);
+    await waitFor(() => {
+      expect(app.address()).toContain("q=py");
+    });
+    expect(app.address()).toContain("job=1");
+    expect(screen.getByRole("dialog", { name: /Python Intern/ })).toBeInTheDocument();
+  });
+
   it("opens from the list, keeps the filters, and closes with Escape", async () => {
     const app = openApp("/discover?q=python");
     await app.user.click(await screen.findByRole("link", { name: "Python Intern" }));
@@ -413,7 +430,7 @@ describe("internship panel", () => {
     const panel = within(await screen.findByRole("dialog", { name: /Mystery Trainee/ }));
     expect(panel.getByText("The agent has not assessed this listing yet.")).toBeInTheDocument();
     expect(panel.getByText("This listing has no safe web link.")).toBeInTheDocument();
-    expect(panel.queryByRole("link")).not.toBeInTheDocument();
+    expect(panel.getByRole("link")).toHaveAccessibleName("Compare with your CV"); // the only one
     expect(panel.getByText("The source gave no description.")).toBeInTheDocument();
     expect(panel.getAllByText("Not stated").length).toBeGreaterThan(2);
   });
@@ -977,12 +994,13 @@ describe("texts", () => {
     jobs: jobPage([]),
     applications: { ...applications, items: [], total: 0, pages: 0, states: {} },
     calendar: emptyCalendar,
+    cv: { ...cv, has_details: false, versions: [], letters: [], listings: [] },
     usage: { ...usage, mode: "free", history: [], fallback: null, has_prices: false },
     profile: [404, "profile_missing"] as [number, string],
   };
   const broken = Object.fromEntries(
-    ["overview", "jobs", "applications", "calendar", "usage", "profile", "settings"].map((name) => [
-      name,
+    PAGES.map(({ name }) => [
+      name === "discover" ? "jobs" : name,
       [503, "database_unavailable"] as [number, string],
     ]),
   );
@@ -1001,7 +1019,7 @@ describe("texts", () => {
       expect(within(page).queryByRole("status")).not.toBeInTheDocument();
     });
     const texts = page.innerHTML.replace(/<[^>]*>/g, "\n");
-    expect(texts).not.toMatch(/\b[a-z]+\.[a-z][a-zA-Z_]+\b(?<!\.yaml|\.env|\.ics)/); // a missing key
+    expect(texts).not.toMatch(/\b[a-z]+\.[a-z][a-zA-Z_]+\b(?!\.yaml)(?<!\.yaml|\.env|\.ics|\.com)/); // a missing key
     const untranslated = texts.split("\n").filter((text) => ENGLISH.test(text));
     expect(untranslated).toEqual([]);
   });
@@ -1020,4 +1038,114 @@ it("only ever reads from its own API", async () => {
   }
   expect(new Set(app.requests.map(({ method }) => method))).toEqual(new Set(["GET"]));
   expect(errors).not.toHaveBeenCalled();
+});
+
+describe("CV", () => {
+  const region = async (name: string) => within(await screen.findByRole("region", { name }));
+
+  it("shows the CV as plain text, without contact details", async () => {
+    openApp("/cv");
+    const paper = within(await (await main()).findByRole("article"));
+    expect(paper.getByRole("heading", { name: "Mira Halden" })).toBeInTheDocument();
+    expect(paper.getAllByRole("heading", { level: 4 }).map((one) => one.textContent)).toEqual([
+      "Education",
+      "Experience",
+      "Projects",
+      "Skills",
+      "Languages",
+      "Certificates",
+    ]);
+    expect(paper.getByText("<img src=x onerror=alert(1)>")).toBeInTheDocument();
+    expect(paper.getByText("github.com/mira/trailmark")).toBeInTheDocument();
+    expect(paper.queryByRole("link")).not.toBeInTheDocument();
+    expect((await region("Preview")).getByText(/^1 page\. Your contact details/)).toBeVisible();
+  });
+
+  it("says which file is sent, and what a program finds in it", async () => {
+    openApp("/cv");
+    const file = await region("The file that is sent");
+    expect(file.getByText("Version 2")).toBeInTheDocument();
+    expect(file.getAllByRole("listitem").map((one) => one.textContent)).toEqual([
+      "Good: The file opens",
+      "Problem: Not found: phone number",
+      "Can be better: In your profile, but not in the CV: Git",
+    ]);
+    expect(file.queryByText(/A new version would differ/)).not.toBeInTheDocument();
+  });
+
+  it("compares the CV with the chosen listing", async () => {
+    const app = openApp("/cv");
+    const choice = await screen.findByRole("combobox", { name: "CV for: All listings" });
+    app.answers.cv = cvForListing;
+    await app.user.click(choice);
+    await app.user.click(await screen.findByRole("option", { name: "Python Intern, Quillstack" }));
+    const advice = await region("What the listing asks for");
+    expect(app.address()).toBe("/cv?for=1");
+    expect(app.lastQuery("cv")?.get("listing")).toBe("1");
+    expect(advice.getAllByRole("listitem").map((one) => one.textContent)).toEqual([
+      "SQLYour CV shows it: Tutor",
+      "PostgreSQLYour CV writes Postgres, the listing PostgreSQL. Use the listing’s word too",
+      "Java or Kotlin (a plus)Neither in your profile nor in your CV. Add it only if you really know it",
+    ]);
+    const file = await region("The file that is sent");
+    expect(file.getByText(/no version of its own yet/)).toBeInTheDocument();
+    expect(file.getByText(/A new version would differ/)).toBeInTheDocument();
+    expect(app.requests.every(({ method }) => method === "GET")).toBe(true);
+  });
+
+  it("copies the command that makes the PDF", async () => {
+    const app = openApp("/cv?for=1", { cv: cvForListing });
+    const command = "internship-agent cv build 1 --open";
+    await app.user.click(await screen.findByRole("button", { name: `Copy “${command}”` }));
+    expect(await screen.findByText("Copied")).toBeInTheDocument();
+    expect(await navigator.clipboard.readText()).toBe(command);
+  });
+
+  it("shows where a version went, and that a file is gone", async () => {
+    openApp("/cv");
+    const versions = await region("Versions");
+    const [second, first] = versions.getAllByRole("heading", { level: 3 });
+    expect(second?.closest("li")).toHaveTextContent("Sent to 1 companyPython Intern Quillstack");
+    expect(second?.closest("li")).toHaveTextContent("Goes with every listing");
+    expect(first?.closest("li")).toHaveTextContent("The file is no longer in private/cv.");
+    expect(versions.getByText(/“internship-agent cv use 2”/)).toBeInTheDocument();
+    const letters = await region("Cover letters");
+    expect(letters.getByRole("listitem")).toHaveTextContent("Appliedwith CV version 2");
+  });
+
+  it("explains itself at the start, and what a mistake means", async () => {
+    const file = { version: null, is_for_listing: false, exists: false, is_up_to_date: null };
+    const start = openApp("/cv", {
+      cv: { ...cv, has_details: false, file: { ...file, checks: [] }, versions: [], letters: [] },
+    });
+    for (const text of [/^Only from your profile so far/, "Your own file", "No versions yet"]) {
+      expect(await screen.findByText(text)).toBeInTheDocument();
+    }
+    expect(screen.getByText(/^The file is missing/)).toBeInTheDocument();
+    start.unmount();
+    const broken = openApp("/cv", { cv: [503, "cv_details_invalid"] });
+    expect(await screen.findByText(/^private\/cv\.yaml has a mistake/)).toBeInTheDocument();
+    broken.unmount();
+    const gone = openApp("/cv?for=99", { cv: [404, "job_not_found"] });
+    await gone.user.click(await screen.findByRole("link", { name: "All listings" }));
+    expect(gone.address()).toBe("/cv");
+  });
+
+  it("ignores an address that is no number", async () => {
+    const app = openApp("/cv?for=1%20OR%201");
+    await screen.findByRole("article");
+    expect(app.lastQuery("cv")?.has("listing")).toBe(false);
+  });
+
+  it("is one click away from a listing, which names the version it got", async () => {
+    const detail = jobDetail.application_detail;
+    if (!detail) throw new Error("the sample changed");
+    const app = openApp("/discover?job=1", {
+      "jobs/1": { ...jobDetail, application_detail: { ...detail, cv_version: 2 } },
+    });
+    const panel = within(await screen.findByRole("dialog"));
+    expect((await panel.findByText("Version 2")).parentElement).toHaveTextContent("CV Version 2");
+    await app.user.click(panel.getByRole("link", { name: "Compare with your CV" }));
+    expect(app.address()).toBe("/cv?for=1");
+  });
 });

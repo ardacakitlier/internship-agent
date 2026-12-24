@@ -11,7 +11,13 @@ import pytest
 from internship_agent.models import Letter
 from internship_agent.store import HISTORY_SINCE, SCHEMA_VERSION, Store, StoreError
 from internship_agent.text import normalize
-from tests_support import WITHOUT_VERSION_5, WITHOUT_VERSION_6, content, lost
+from tests_support import (
+    WITHOUT_VERSION_5,
+    WITHOUT_VERSION_6,
+    WITHOUT_VERSION_7,
+    content,
+    lost,
+)
 
 # Copied from the first release (commit 5135174). Do not update it.
 VERSION_0 = """
@@ -238,6 +244,30 @@ def test_a_version_5_database_gets_a_calendar_and_keeps_the_rest(tmp_path: Path,
     assert store.plan_interview(1, now + timedelta(days=1), now + timedelta(days=2), "", now)
     store.close()
     assert (tmp_path / "agent.db.v5.bak").exists()
+
+
+def test_a_version_6_database_does_not_know_which_cv_was_sent(tmp_path: Path, make_job) -> None:
+    path = tmp_path / "agent.db"
+    store = Store(path)
+    store.add_job(make_job())
+    store.set_status(1, "offered")
+    store.save_draft(1, "jobs@example.com", Letter(subject="Hello", body="Text"), "hash")
+    store.mark_applied(1, "sent")
+    store.set_stage(1, "interview", 1)
+    now = datetime(2027, 1, 1, tzinfo=UTC)
+    assert store.plan_interview(1, now + timedelta(days=1), now + timedelta(days=2), "", now)
+    store.close()
+    db = sqlite3.connect(path)
+    db.executescript(f"{WITHOUT_VERSION_7} PRAGMA user_version = 6")
+    before = content(db)
+    db.close()
+
+    store = Store(path)
+    assert lost(before, content(store._db)) == []
+    assert len(store.interviews(now)) == 1
+    assert (store.cvs(), store.cv_uses()) == ([], []), "nothing is made up for old applications"
+    store.close()
+    assert (tmp_path / "agent.db.v6.bak").exists()
 
 
 def test_a_complete_history_stays_complete_after_an_update(tmp_path: Path) -> None:

@@ -21,6 +21,7 @@ from starlette.types import Scope
 from .. import __version__
 from ..agenda import with_timetable
 from ..budget import AiBudget
+from ..cv import CvDetails, load_details
 from ..ics import write_calendar
 from ..models import Workplace
 from ..profile import Profile, load_profile
@@ -29,7 +30,8 @@ from ..store import JobStatus, StoreError
 from . import schemas, views
 from .calendar import Calendar
 from .commute import commute_view
-from .queries import ApplicationSort, JobSort, Order, Page, ReadOnlyStore
+from .cv import cv_view
+from .queries import ApplicationSort, JobRow, JobSort, Order, Page, ReadOnlyStore
 from .security import error, protect
 from .skills import skills_view
 
@@ -85,6 +87,19 @@ class _Data:
         """With the classes of imported calendars, as the agent uses it to judge listings."""
         return with_timetable(self.written_profile(), self.store.calendar_events(), self.now())
 
+    def cv_details(self) -> CvDetails:
+        try:
+            return load_details(self.settings.cv_details)
+        except (ValueError, OSError, yaml.YAMLError) as problem:
+            message = "private/cv.yaml has a mistake. `internship-agent check` shows where."
+            raise DashboardError(503, "cv_details_invalid", message) from problem
+
+    def job(self, job_id: int) -> JobRow:
+        row = self.store.job_row(job_id)
+        if row is None:
+            raise DashboardError(404, "job_not_found", "There is no listing with this number.")
+        return row
+
     def interviews(self, job_id: int | None = None) -> list[schemas.PlannedInterview]:
         try:
             profile = self.written_profile()
@@ -123,6 +138,7 @@ def _router(settings: Settings, is_demo: bool, now: Callable[[], datetime]) -> A
     ]
     PageNumber = Annotated[int, Query(ge=1, le=100_000)]
     PageSize = Annotated[int, Query(ge=1, le=100)]
+    JobNumber = Annotated[int, InPath(ge=1, le=2**53)]
     not_found: dict[int | str, dict[str, Any]] = {404: {"model": schemas.ErrorAnswer}}
 
     @router.get("/health", tags=["system"])
@@ -198,11 +214,9 @@ def _router(settings: Settings, is_demo: bool, now: Callable[[], datetime]) -> A
         )
 
     @router.get("/jobs/{job_id}", tags=["jobs"], responses=not_found)
-    def job(data: Data, job_id: Annotated[int, InPath(ge=1, le=2**53)]) -> schemas.JobDetail:
+    def job(data: Data, job_id: JobNumber) -> schemas.JobDetail:
         """Everything known about one listing. The letter and its recipient stay in Telegram."""
-        row = data.store.job_row(job_id)
-        if row is None:
-            raise DashboardError(404, "job_not_found", "There is no listing with this number.")
+        row = data.job(job_id)
         return views.Jobs(data.profile_or_none()).detail(row, data.store, data.interviews(job_id))
 
     @router.get("/applications", tags=["applications"])
@@ -271,6 +285,20 @@ def _router(settings: Settings, is_demo: bool, now: Callable[[], datetime]) -> A
     def skills(data: Data) -> schemas.SkillsView:
         """What open listings ask for, compared with the profile. Read from names, without AI."""
         return skills_view(data.store.possible_jobs(), data.profile())
+
+    @router.get("/cv", tags=["cv"], responses=not_found)
+    def cv(
+        data: Data,
+        listing: Annotated[
+            int | None, Query(ge=1, le=2**53, description="For this one. Empty for all listings")
+        ] = None,
+    ) -> schemas.CvView:
+        """The CV as it would be made now, what a program finds in the file, and its versions.
+
+        Contact details, the files and the letters are never part of the answer.
+        """
+        row = data.job(listing) if listing is not None else None
+        return cv_view(data.store, settings, data.written_profile(), data.cv_details(), row)
 
     @router.get("/usage", tags=["usage"])
     def usage(data: Data, days: Annotated[int, Query(ge=7, le=90)] = 30) -> schemas.Usage:
