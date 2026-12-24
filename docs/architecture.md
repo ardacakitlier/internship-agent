@@ -101,7 +101,8 @@ What else is guarded, and where:
 |---|---|
 | A listing that tries to give the model instructions | The model only fills in facts. Decisions, limits and recipients come from code |
 | A calendar from somebody else | Its size and the number of its events are limited, and events that make no sense are left out |
-| A backup that is damaged or not ours | Checked as a whole first: names of files, content, database. Nothing can land outside `private/`, and nothing is replaced |
+| A backup that is damaged or not ours | Checked as a whole first: names of files, content, database, and whether every version of the CV has its file. Nothing can land outside `private/`, and nothing is replaced |
+| An old button on Telegram | It names one listing by number, and Send only holds for the email, the CV and the way of sending (test or real) in its own preview. After a restore, new numbers start at a random place |
 | A key in a log | Addresses with keys are not logged, and errors are described without them. An unexpected problem is logged with its type and place, never its text |
 | Files that other accounts could read | On Linux and macOS, `setup`, `backup` and `restore` close `.env`, `private/` and the backup to them |
 | Something personal in the Docker image | `.dockerignore` lets in only the source files that are named there, and CI checks it with decoy files |

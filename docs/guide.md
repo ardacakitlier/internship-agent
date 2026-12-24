@@ -130,7 +130,10 @@ the agent's own records prove, such as "Worked 10 hours ago", and otherwise "Fil
 - An email whose fate is unknown is never sent again by itself. That happens when the program is
   closed in the middle of sending, or when Gmail takes the text and the answer never arrives. The bot
   asks you to look in Sent, and only your answer decides what happens next.
-- Test mode is the default. Emails are saved as files until `SEND_EMAILS=true`.
+- Test mode is the default. Emails are saved as files until `SEND_EMAILS=true`. The preview says
+  whether Send really sends the email or only saves it, and it is approved for that alone. After you
+  switch, an old button shows a new preview and nothing else.
+- An empty or damaged CV is refused, both before the preview and when you press Send.
 
 ## After you applied
 
@@ -168,6 +171,9 @@ it understood with the weekday, says what else takes place at that time, and off
 the interview to Google Calendar. Another reply moves the interview. While `start` runs, it reminds you
 a day and two hours before. When the place is the office from the listing, it also says when to leave
 home.
+
+Write the time on the 24-hour clock, as it is in Warsaw, and the place after it. `2:30 PM`, `15:00-17`
+and `14:30 UTC` are not understood. Then nothing is saved, and the bot asks again with an example.
 
 `/calendar` lists the next seven days on Telegram. The dashboard shows any week, and has all interviews
 to come as an `.ics` file.
@@ -233,7 +239,8 @@ internship-agent cv                   # all versions, and which company got whic
 - **Every version is kept.** A new one is a new file and is not sent by itself, unless you made it for
   that listing. The preview on Telegram names the version, and the approval holds for exactly that
   file. What a company got can neither be overwritten nor removed with the program. If you send your own
-  file, a copy of it is kept as well.
+  file, a copy of it is kept as well. If the file of a version gets lost or damaged, `cv build` makes a
+  new version and leaves the old one as it is.
 
 ## Is it working?
 

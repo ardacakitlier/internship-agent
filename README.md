@@ -36,7 +36,7 @@ Or with Python 3.12 and [Node.js](https://nodejs.org/) 22.22.2, or newer ones. T
 by itself:
 
 ```
-python install.py --demo
+python install.py --demo        # Windows: py install.py --demo
 ```
 
 The first start takes a few minutes, because it downloads packages and builds the pages. The demo
@@ -98,7 +98,7 @@ Recharts. The [architecture](docs/architecture.md) has the details and the reaso
   is asked twice ([`budget.py`](src/internship_agent/budget.py)).
 - **The dashboard can only look.** It opens SQLite read-only and answers only GET. A test fills in every
   secret and searches all answers for them.
-- **Tested without the internet.** More than 1,200 Python tests, 160 tests of the pages and 62 in a real
+- **Tested without the internet.** More than 1,300 Python tests, 160 tests of the pages and 62 in a real
   browser, accessibility included. Claude, Telegram and Gmail are replaced by pretend ones. CI runs
   them on Windows and Linux, and starts the Docker image.
 
@@ -106,7 +106,8 @@ Recharts. The [architecture](docs/architecture.md) has the details and the reaso
 
 - An email leaves only after a button press on a preview of that same email. If your CV or your
   details change in between, you get a new preview.
-- Test mode is the default. Emails are saved as files until `SEND_EMAILS=true`.
+- Test mode is the default. Emails are saved as files until `SEND_EMAILS=true`. Every preview says
+  which of the two Send does, and a preview from test mode never sends a real email.
 - The AI is off by default. If you use it, it never gets your surname, contact details, timetable, or
   where your home and university are.
 - The recipient is taken from the listing by a regular expression, never from the model, because a
