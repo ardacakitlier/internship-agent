@@ -28,6 +28,7 @@ from ..profile import Profile, load_profile
 from ..settings import Settings
 from ..store import JobStatus, StoreError
 from . import schemas, views
+from .analytics import analytics_view
 from .calendar import Calendar
 from .commute import commute_view
 from .cv import cv_view
@@ -299,6 +300,11 @@ def _router(settings: Settings, is_demo: bool, now: Callable[[], datetime]) -> A
         """
         row = data.job(listing) if listing is not None else None
         return cv_view(data.store, settings, data.written_profile(), data.cv_details(), row)
+
+    @router.get("/analytics", tags=["analytics"])
+    def analytics(data: Data) -> schemas.Analytics:
+        """How applications went, by company, position and time, and what the AI cost for them."""
+        return analytics_view(data.store, data.budget, settings, data.now())
 
     @router.get("/usage", tags=["usage"])
     def usage(data: Data, days: Annotated[int, Query(ge=7, le=90)] = 30) -> schemas.Usage:

@@ -228,6 +228,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/analytics": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Analytics
+         * @description How applications went, by company, position and time, and what the AI cost for them.
+         */
+        get: operations["analytics_api_v1_analytics_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/usage": {
         parameters: {
             query?: never;
@@ -312,6 +332,21 @@ export interface components {
             /** Offered */
             offered?: number | null;
         };
+        /** AiNumbers */
+        AiNumbers: {
+            /** Has Prices */
+            has_prices: boolean;
+            /** Requests */
+            requests: number;
+            cost: components["schemas"]["Cost"];
+            /**
+             * Usd Per Application
+             * @description Everything the AI cost, also for listings that led to nothing, divided by the submitted applications. Null without a price or an application
+             */
+            usd_per_application: number | null;
+            /** Operations */
+            operations: components["schemas"]["OperationNumbers"][];
+        };
         /** AiSettings */
         AiSettings: {
             /**
@@ -339,6 +374,68 @@ export interface components {
             letters_today: components["schemas"]["Quota"];
             /** @description Null in free mode */
             fallback: components["schemas"]["Fallback"] | null;
+        };
+        /**
+         * Analytics
+         * @description Counted from what the agent recorded, from the first listing until now.
+         */
+        Analytics: {
+            /**
+             * First Day
+             * @description Since when each step is recorded. Null when nothing is yet
+             */
+            first_day: string | null;
+            /** Course */
+            course: components["schemas"]["Reached"][];
+            answers: components["schemas"]["Answers"];
+            /** Companies */
+            companies: components["schemas"]["GroupNumbers"][];
+            /** Without Company */
+            without_company: number;
+            /** Positions */
+            positions: components["schemas"]["PositionNumbers"][];
+            /** Sources */
+            sources: components["schemas"]["GroupNumbers"][];
+            /**
+             * Weeks
+             * @description From Monday, the last twelve. One that began before the recording is left out
+             */
+            weeks: components["schemas"]["PeriodNumbers"][];
+            /**
+             * Months
+             * @description The last twelve, with the same rule
+             */
+            months: components["schemas"]["PeriodNumbers"][];
+            ai: components["schemas"]["AiNumbers"];
+        };
+        /** Answers */
+        Answers: {
+            /**
+             * Median Days
+             * @description From the application to the answer. Null when no answer has a known time
+             */
+            median_days: number | null;
+            /** Fastest Days */
+            fastest_days: number | null;
+            /** Slowest Days */
+            slowest_days: number | null;
+            /**
+             * To Read
+             * @description Applications with an answer the student has not judged yet
+             */
+            to_read: number;
+            /**
+             * Waiting
+             * @description Without an answer, for at most `patience_days`
+             */
+            waiting: number;
+            /** Patience Days */
+            patience_days: number;
+            /**
+             * Overdue
+             * @description Without an answer for longer than that
+             */
+            overdue: components["schemas"]["Unanswered"][];
         };
         /** ApplicationDetail */
         ApplicationDetail: {
@@ -1102,6 +1199,24 @@ export interface components {
             /** Bottom */
             bottom: number;
         };
+        /**
+         * GroupNumbers
+         * @description Listings with something in common. Each number after the first is a part of it.
+         */
+        GroupNumbers: {
+            /** Name */
+            name: string;
+            /** Listings */
+            listings: number;
+            /** Suggested */
+            suggested: number;
+            /** Applied */
+            applied: number;
+            /** Answered */
+            answered: number;
+            /** Interviews */
+            interviews: number;
+        };
         /** Health */
         Health: {
             /**
@@ -1522,6 +1637,22 @@ export interface components {
             /** Company */
             company: string;
         };
+        /** OperationNumbers */
+        OperationNumbers: {
+            /**
+             * Operation
+             * @enum {string}
+             */
+            operation: "assessment" | "letter" | "revision";
+            /** Requests */
+            requests: number;
+            cost: components["schemas"]["Cost"];
+            /**
+             * Usd Each
+             * @description Of the requests with a known price
+             */
+            usd_each: number | null;
+        };
         /** Overview */
         Overview: {
             /** First Name */
@@ -1554,6 +1685,34 @@ export interface components {
             /** Run At */
             run_at: string;
             ai: components["schemas"]["AiSummary"];
+        };
+        /**
+         * PeriodNumbers
+         * @description A week or a month. Everything counts in the one in which it happened.
+         */
+        PeriodNumbers: {
+            /**
+             * First Day
+             * Format: date
+             */
+            first_day: string;
+            /**
+             * Last Day
+             * Format: date
+             * @description Today for the newest one, which is not over yet
+             */
+            last_day: string;
+            /** Found */
+            found: number;
+            /** Suggested */
+            suggested: number;
+            /** Applied */
+            applied: number;
+            /** Answered */
+            answered: number;
+            /** Ai Requests */
+            ai_requests: number;
+            ai_cost: components["schemas"]["Cost"];
         };
         /**
          * PlannedInterview
@@ -1600,6 +1759,24 @@ export interface components {
             /** Clashes */
             clashes: components["schemas"]["Clash"][];
         };
+        /** PositionNumbers */
+        PositionNumbers: {
+            /**
+             * Name
+             * @enum {string}
+             */
+            name: "backend" | "frontend" | "fullstack" | "mobile" | "data" | "ai" | "infrastructure" | "testing" | "security" | "embedded" | "software" | "support" | "other";
+            /** Listings */
+            listings: number;
+            /** Suggested */
+            suggested: number;
+            /** Applied */
+            applied: number;
+            /** Answered */
+            answered: number;
+            /** Interviews */
+            interviews: number;
+        };
         /** ProfileView */
         ProfileView: {
             /** Name */
@@ -1628,6 +1805,31 @@ export interface components {
             limit: number;
             /** Remaining */
             remaining: number;
+        };
+        /**
+         * Reached
+         * @description How many listings got this far, also those that went on or ended after it.
+         */
+        Reached: {
+            /**
+             * Step
+             * @enum {string}
+             */
+            step: "found" | "suggested" | "letter" | "applied" | "answered" | "interview" | "job_offer";
+            /** Count */
+            count: number;
+            /**
+             * Base
+             * @description What `count` is a part of. Null for all listings
+             */
+            base: ("found" | "suggested" | "letter" | "applied" | "answered" | "interview" | "job_offer") | null;
+            /** Base Count */
+            base_count: number | null;
+            /**
+             * Percent
+             * @description Null when `base_count` is below 10: one more would change it by 10 points
+             */
+            percent: number | null;
         };
         /**
          * ScoreParts
@@ -1724,6 +1926,20 @@ export interface components {
              * @description Every listing that `wanted` and `learn` name
              */
             listings: components["schemas"]["NamedListing"][];
+        };
+        /**
+         * Unanswered
+         * @description An application that nobody has answered for long.
+         */
+        Unanswered: {
+            /** Job Id */
+            job_id: number;
+            /** Title */
+            title: string;
+            /** Company */
+            company: string;
+            /** Days */
+            days: number;
         };
         /** Usage */
         Usage: {
@@ -2387,6 +2603,53 @@ export interface operations {
             };
             /** @description Not Found */
             404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorAnswer"];
+                };
+            };
+            /** @description A parameter is not valid */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorAnswer"];
+                };
+            };
+            /** @description Local data cannot be read */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorAnswer"];
+                };
+            };
+        };
+    };
+    analytics_api_v1_analytics_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Analytics"];
+                };
+            };
+            /** @description Asked by another website */
+            403: {
                 headers: {
                     [name: string]: unknown;
                 };

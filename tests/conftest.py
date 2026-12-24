@@ -2,12 +2,16 @@ from collections.abc import Callable
 from pathlib import Path
 
 import pytest
+import yaml
+from fastapi.testclient import TestClient
 
 from internship_agent.cv_files import CvFiles
-from internship_agent.models import Assessment, Job
+from internship_agent.dashboard.api import create_app
+from internship_agent.models import Assessment, Decision, Job
 from internship_agent.profile import Profile
 from internship_agent.settings import Settings, load_settings
 from internship_agent.store import Store
+from tests_support import ASSESSMENT_FIELDS, NOW
 
 _AI_SETTINGS = (
     "AI_MODE", "USE_CLAUDE", "AI_ASSESSMENTS_PER_DAY", "AI_ASSESSMENTS_PER_MONTH",
@@ -109,3 +113,63 @@ def cv(tmp_path: Path) -> Path:
 def cvs(store: Store, cv: Path, tmp_path: Path) -> CvFiles:
     """The versions of that CV, and those that the program makes."""
     return CvFiles(store, cv, tmp_path / "cv")
+
+
+# --- The dashboard ---
+
+
+@pytest.fixture
+def home(tmp_path: Path, profile) -> Path:
+    private = tmp_path / "private"
+    private.mkdir()
+    (private / "profile.yaml").write_text(
+        yaml.safe_dump(profile.model_dump(mode="json") | {"weekly_busy": {"mon": ["08:00-14:00"]}}),
+        encoding="utf-8",
+    )
+    return tmp_path
+
+
+@pytest.fixture
+def agent(home: Path):
+    """What the Telegram bot writes with."""
+    store = Store(home / "private" / "agent.db")
+    yield store
+    store.close()
+
+
+@pytest.fixture
+def ask(home: Path, make_settings, tmp_path_factory):
+    """ask('jobs', sort='score') returns the JSON; settings can be given with ask.env."""
+
+    def get(path: str, expect: int = 200, **params):
+        settings = make_settings(**get.env)
+        app = create_app(settings, static=tmp_path_factory.mktemp("no-build"), now=lambda: NOW)
+        with TestClient(app, base_url="http://127.0.0.1") as client:
+            response = client.get(f"/api/v1/{path}", params=params or None)
+        assert response.status_code == expect, response.text
+        return response.json()
+
+    get.env = {}
+    return get
+
+
+@pytest.fixture
+def add(agent: Store, make_job, make_assessment):
+    """Stores one listing with a decision, and returns its id."""
+    count = 0
+
+    def build(score: int | None = 80, status: str = "new", keep: bool = True, **changes) -> int:
+        nonlocal count
+        count += 1
+        facts = {k: changes.pop(k) for k in list(changes) if k in ASSESSMENT_FIELDS}
+        rules = {k: changes.pop(k) for k in list(changes) if k in Decision.model_fields}
+        values = {"title": f"Intern {count}", "url": f"https://example.com/{count}"} | changes
+        assert agent.add_job(make_job(**values))
+        if score is not None:
+            decision = Decision(keep=keep, score=score, **rules)
+            agent.save_evaluation(count, make_assessment(**facts), decision)
+        if status != "new":
+            agent.set_status(count, status)
+        return count
+
+    return build

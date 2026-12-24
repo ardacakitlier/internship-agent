@@ -37,8 +37,12 @@ def as_time(stored: str) -> datetime:
     return datetime.fromisoformat(stored).replace(tzinfo=UTC)
 
 
-def _as_stored(moment: datetime) -> str:
+def as_stored(moment: datetime) -> str:
     return moment.astimezone(UTC).strftime("%Y-%m-%d %H:%M:%S")
+
+
+def local_day(stored: str, timezone: ZoneInfo) -> date:
+    return as_time(stored).astimezone(timezone).date()
 
 
 def web_link(url: str) -> str | None:
@@ -278,7 +282,7 @@ def overview(
     states = store.count_by_state()
     searches = store.recent_searches(_ACTIVITY_LENGTH)
     last = searches[0] if searches else None
-    week_ago = _as_stored(now - timedelta(days=7))
+    week_ago = as_stored(now - timedelta(days=7))
     # The list on Discover comes from the same query, so its length is this number.
     best, _ = store.find_jobs(Page(1, _LIST_LENGTH), only_open_matches=True)
     _, strong = store.find_jobs(Page(1, 1), min_score=jobs.strong, only_open_matches=True)
@@ -317,28 +321,28 @@ def overview(
     )
 
 
+def first_whole_day(store: ReadOnlyStore, timezone: ZoneInfo) -> date | None:
+    """Since when it is recorded what happens to listings. None when nothing is yet."""
+    if since := store.history_since():
+        # An older version ran before, so a part of that day is missing.
+        return local_day(since, timezone) + timedelta(days=1)
+    first_found = store.first_found()
+    return local_day(first_found, timezone) if first_found else None
+
+
 def _discovered(store: ReadOnlyStore, timezone: ZoneInfo, now: datetime) -> schemas.Discovered:
     """Counts only what was recorded. A day without a record is left out, not shown as zero."""
-    week_ago, since = _as_stored(now - timedelta(days=7)), store.history_since()
+    week_ago, since = as_stored(now - timedelta(days=7)), store.history_since()
     is_whole_week = since is None or since <= week_ago
-
-    def local_day(stored: str) -> date:
-        return as_time(stored).astimezone(timezone).date()
-
     today = now.astimezone(timezone).date()
-    first_found = store.first_found()
-    first = today + timedelta(days=1)
-    if since:
-        first = local_day(since) + timedelta(days=1)  # The first day itself is not complete.
-    elif first_found:
-        first = local_day(first_found)
+    first = first_whole_day(store, timezone) or today + timedelta(days=1)
     first = max(first, today - timedelta(days=_CHART_DAYS - 1))
     # One day more than needed, because midnight in UTC is another moment.
-    found = store.found_since(_as_stored(now - timedelta(days=_CHART_DAYS + 1)))
-    per_day = Counter(local_day(at) for at in found)
+    found = store.first_times("found", as_stored(now - timedelta(days=_CHART_DAYS + 1)))
+    per_day = Counter(local_day(at, timezone) for at in found)
     return schemas.Discovered(
         total=sum(store.count_by_status().values()),
-        last_7_days=len(store.found_since(week_ago)) if is_whole_week else None,
+        last_7_days=len(store.first_times("found", week_ago)) if is_whole_week else None,
         per_day=[
             schemas.DailyCount(day=day, count=per_day[day])
             for day in (first + timedelta(days=n) for n in range((today - first).days + 1))
@@ -395,7 +399,7 @@ def _ai_summary(settings: Settings, budget: AiBudget) -> schemas.AiSummary:
     )
 
 
-def _cost(usage: AiUsage) -> schemas.Cost:
+def cost_of(usage: AiUsage) -> schemas.Cost:
     calls = usage.assessments + usage.letters
     is_known = calls == 0 or usage.without_cost < calls
     return schemas.Cost(
@@ -416,7 +420,7 @@ def _totals(usage: AiUsage, assessments: int, letters: int) -> schemas.UsageTota
         cache_hits=usage.cache_hits,
         input_tokens=_input_tokens(usage),
         output_tokens=usage.tokens.output,
-        cost=_cost(usage),
+        cost=cost_of(usage),
     )
 
 
@@ -439,7 +443,7 @@ def usage(settings: Settings, budget: AiBudget, days: int) -> schemas.Usage:
                 cache_hits=used.cache_hits,
                 input_tokens=_input_tokens(used),
                 output_tokens=used.tokens.output,
-                cost=_cost(used),
+                cost=cost_of(used),
             )
             for day, used in budget.daily_usage(days)
         ],

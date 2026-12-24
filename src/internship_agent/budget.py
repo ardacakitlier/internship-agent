@@ -79,17 +79,21 @@ class AiBudget:
 
     def daily_usage(self, days: int) -> list[tuple[date, AiUsage]]:
         """One entry per day where the student lives, the last one being today."""
-        timezone = self._settings.budget_timezone
-        today = self._clock().astimezone(timezone).date()
+        today = self._clock().astimezone(self._settings.budget_timezone).date()
+        window = [today - timedelta(days=ago) for ago in reversed(range(days))]
+        return [(day, self.usage_between(day, day)) for day in window]
+
+    def usage_so_far(self, operation: Operation | None = None) -> AiUsage:
+        """Since the first request that was recorded, of one kind or of all."""
+        return self._store.ai_usage(operation=operation)
+
+    def usage_between(self, first: date, last: date) -> AiUsage:
+        """From midnight to midnight where the student lives. Both days count."""
 
         def midnight(day: date) -> str:
-            return _stamp(datetime.combine(day, time(), timezone))
+            return _stamp(datetime.combine(day, time(), self._settings.budget_timezone))
 
-        window = [today - timedelta(days=ago) for ago in reversed(range(days))]
-        return [
-            (day, self._store.ai_usage(midnight(day), midnight(day + timedelta(days=1))))
-            for day in window
-        ]
+        return self._store.ai_usage(midnight(first), midnight(last + timedelta(days=1)))
 
     def fallback(self) -> Fallback | None:
         """None in free mode, where the rules are not a fallback."""

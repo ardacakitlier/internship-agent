@@ -6,8 +6,9 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Literal, get_args
 
-from ..models import EventDetail, MailProblem, ReplyKind, Workplace
+from ..models import EventDetail, MailProblem, ReplyKind, Stage, Workplace
 from ..store import (
+    APPLIED_AT,
     CALENDAR_FAILED_AT,
     HISTORY_SINCE,
     LINKED_CALENDAR,
@@ -68,6 +69,16 @@ _OPEN_MATCH = f"""jobs.status IN ('new', 'offered')
 _POSSIBLE = f"""jobs.status != 'skipped' AND jobs.decision IS NOT NULL
     AND COALESCE(json_extract(jobs.decision, '$.has_conflict'), 0) = 0 AND {STILL_LISTED}"""
 
+# What the student noted about each application, without what "still waiting" took back.
+_NOTED = """SELECT job_id, MIN(at) AS at, MAX(kind = 'interview') AS had_interview FROM events
+    WHERE kind IN ('interview', 'job_offer', 'rejection') AND id > COALESCE(
+        (SELECT MAX(id) FROM events AS later WHERE later.job_id = events.job_id
+            AND later.kind = 'waiting'), 0)
+    GROUP BY job_id"""
+# The email that the note was about. Without one, only the time of the note is known.
+_ANSWERED_AT = """COALESCE((SELECT MAX(received_at) FROM replies WHERE replies.job_id = jobs.id
+    AND replies.kind NOT IN ('received', 'undelivered') AND received_at <= noted.at), noted.at)"""
+
 _MOST_OPEN = 500  # on one page, which nobody would read to the end
 # As `place_of` in workplace.py.
 _WORKPLACE = """COALESCE(json_extract(jobs.decision, '$.workplace'),
@@ -98,6 +109,23 @@ class JobRow:
     has_draft: bool
     has_recipient: bool
     cv_id: int | None  # the version of the CV in the email, once it was sent
+
+
+@dataclass(frozen=True)
+class CourseRow:
+    """How far one listing got. The last five say something only about an application."""
+
+    id: int
+    title: str
+    company: str
+    source: str
+    is_suggested: bool
+    has_letter: bool
+    applied_at: str | None
+    stage: Stage | None
+    had_interview: bool
+    answered_at: str | None
+    has_open_reply: bool
 
 
 @dataclass(frozen=True)
@@ -275,7 +303,7 @@ class ReadOnlyStore(Store):
 
     def count_applied_since(self, since: str) -> int:
         row = self._db.execute(
-            f"SELECT COUNT(*) {_FROM} WHERE jobs.status = 'applied' AND drafts.updated_at >= ?",
+            f"SELECT COUNT(*) {_FROM} WHERE jobs.status = 'applied' AND {APPLIED_AT} >= ?",
             (since,),
         ).fetchone()
         return int(row[0])
@@ -287,12 +315,46 @@ class ReadOnlyStore(Store):
         )
         return [(row["location"], row["n"]) for row in rows]
 
-    def found_since(self, since: str) -> list[str]:
-        """When each opening was first seen, from a moment on."""
+    def courses(self) -> list[CourseRow]:
+        """Every listing that was ever found, in this order."""
         rows = self._db.execute(
-            "SELECT at FROM events WHERE kind = 'found' AND at >= ? ORDER BY at", (since,)
+            f"""WITH noted AS ({_NOTED})
+                SELECT jobs.id, json_extract(jobs.job, '$.title') AS title,
+                       json_extract(jobs.job, '$.company') AS company,
+                       json_extract(jobs.job, '$.source') AS source,
+                       {_STATE} IS NOT NULL AS is_suggested,
+                       drafts.job_id IS NOT NULL AS has_letter,
+                       CASE jobs.status WHEN 'applied' THEN {APPLIED_AT} END AS applied_at,
+                       jobs.stage, COALESCE(noted.had_interview, 0) AS had_interview,
+                       {_ANSWERED_AT} AS answered_at,
+                       {_OPEN_REPLY} IS NOT NULL AS has_open_reply
+                {_FROM} LEFT JOIN noted ON noted.job_id = jobs.id ORDER BY jobs.id"""
         )
-        return [row["at"] for row in rows]
+        return [
+            CourseRow(
+                id=row["id"],
+                title=row["title"],
+                company=row["company"],
+                source=row["source"],
+                is_suggested=bool(row["is_suggested"]),
+                has_letter=bool(row["has_letter"]),
+                applied_at=row["applied_at"],
+                stage=row["stage"],
+                had_interview=bool(row["had_interview"]),
+                answered_at=row["answered_at"],
+                has_open_reply=bool(row["has_open_reply"]),
+            )
+            for row in rows
+        ]
+
+    def first_times(self, kind: Literal["found", "offered"], since: str = "") -> list[str]:
+        """When this happened first to each opening, from a moment on."""
+        rows = self._db.execute(
+            """SELECT MIN(at) AS first FROM events WHERE kind = ?
+               GROUP BY job_id HAVING first >= ? ORDER BY first""",
+            (kind, since),
+        )
+        return [row["first"] for row in rows]
 
     def first_found(self) -> str | None:
         row = self._db.execute("SELECT MIN(at) FROM events WHERE kind = 'found'").fetchone()

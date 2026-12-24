@@ -20,6 +20,7 @@ from email.message import EmailMessage, Message
 from email.utils import parseaddr, parsedate_to_datetime
 from typing import Protocol
 
+from .identity import company_key
 from .inbox import InboxError
 from .models import ReplyKind, Stage
 from .store import SentApplication
@@ -39,9 +40,6 @@ _SHARED_DOMAINS = _JOB_SITES | {
     "bamboohr.com", "breezy.hr", "icims.com", "successfactors.com",
 }  # fmt: skip
 _COUNTRY_SUFFIX = {"com", "co", "org", "net", "edu", "gov"}  # as in example.com.pl
-_COMPANY_FORM = re.compile(
-    r"(?: (?:sp z o ?o|spolka|sa|s a|sk|sp k|gmbh|ag|ltd|limited|inc|llc|plc|corp|polska|poland))+$"
-)
 # An application made on a website is recorded later than it happened.
 _TOLERANCE = timedelta(days=1)
 
@@ -291,7 +289,7 @@ def _words(text: str) -> str:
 
 
 def _is_named(company: str, header: Header, domain: str) -> bool:
-    name = _COMPANY_FORM.sub("", _words(company))
+    name = company_key(company)
     if len(name) < 3:
         return False
     label = domain.split(".")[0].replace("-", "")

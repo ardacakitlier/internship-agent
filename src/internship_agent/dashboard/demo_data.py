@@ -410,6 +410,12 @@ LISTINGS: tuple[Listing, ...] = (
             27, 86, 20, "sent", answers=(("interview", 6), ("job_offer", 16))),
     Listing("Open Source Tooling Intern", "Quillstack", "remote", "tools", "lever", 31, 90, 16,
             "manual", answers=(("rejection", 12),)),
+    Listing("Backend Intern, Bookings", "Fernweh Mobility", "Żoliborz", "backend", "adzuna", 34,
+            82, 20, "sent"),
     Listing("Data Migration Intern", "Oakthread", "Ochota", "data", "adzuna", 36, 75, 20,
             "skipped"),
+    Listing("Python Developer Intern", "Vistulane", "Ochota", "backend", "smartrecruiters", 39, 84,
+            20, "manual"),
+    Listing("Data Analyst Intern", "Blue Samovar Analytics", "Śródmieście", "analytics",
+            "linkedin.com alert", 41, 72, 20, "sent", answers=(("rejection", 19),)),
 )  # fmt: skip

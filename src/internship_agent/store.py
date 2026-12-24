@@ -218,6 +218,12 @@ UNCONFIRMED = """(drafts.status = 'unconfirmed' OR
 # An email that left, or may have.
 WENT_OUT = "drafts.status IN ('sending', 'unconfirmed', 'sent')"
 
+# When an application was made: an email when it left, even if that was confirmed days later.
+APPLIED_AT = """COALESCE(
+    CASE drafts.status WHEN 'sent' THEN
+        (SELECT MAX(at) FROM events WHERE job_id = jobs.id AND kind = 'sending') END,
+    drafts.updated_at)"""
+
 # What a new state of a draft adds to the history.
 _EVENT_OF: dict[DraftStatus, EventKind] = {
     "sending": "sending",
@@ -250,7 +256,7 @@ class SentApplication:
     title: str
     recipient: str | None
     mail_id: str | None
-    applied_at: datetime  # when the email left, even if that was confirmed days later
+    applied_at: datetime
     open_since: datetime  # since when an answer is looked for
 
 
@@ -767,9 +773,7 @@ class Store:
     def sent_applications(self) -> list[SentApplication]:
         """Those that a company may still answer."""
         rows = self._db.execute(
-            """SELECT jobs.id, drafts.recipient, drafts.mail_id,
-                      COALESCE((SELECT MAX(at) FROM events WHERE job_id = jobs.id
-                          AND kind = 'sending'), drafts.updated_at) AS applied_at,
+            f"""SELECT jobs.id, drafts.recipient, drafts.mail_id, {APPLIED_AT} AS applied_at,
                       MAX(drafts.updated_at, COALESCE((SELECT MAX(at) FROM events
                           WHERE job_id = jobs.id AND kind IN ('interview', 'waiting')), ''))
                           AS open_since,
@@ -1096,7 +1100,9 @@ class Store:
                 (status, requests, *counts, cost_usd, call_id),
             )
 
-    def ai_usage(self, since: str, until: str | None = None) -> AiUsage:
+    def ai_usage(
+        self, since: str = "", until: str | None = None, operation: Operation | None = None
+    ) -> AiUsage:
         row = self._db.execute(
             f"""SELECT
                 COALESCE(SUM({_COUNTED} AND operation = 'assessment'), 0) AS assessments,
@@ -1110,8 +1116,9 @@ class Store:
                 COALESCE(SUM(cache_write_tokens), 0) AS cache_write_tokens,
                 COALESCE(SUM(cost_usd), 0.0) AS cost_usd,
                 COALESCE(SUM({_COUNTED} AND cost_usd IS NULL), 0) AS without_cost
-                FROM ai_calls WHERE started_at >= ? AND (? IS NULL OR started_at < ?)""",
-            (since, until, until),
+                FROM ai_calls WHERE started_at >= ? AND (? IS NULL OR started_at < ?)
+                    AND (? IS NULL OR operation = ?)""",
+            (since, until, until, operation, operation),
         ).fetchone()
         return AiUsage(
             assessments=row["assessments"],

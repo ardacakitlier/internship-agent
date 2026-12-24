@@ -17,7 +17,8 @@ from ..models import Cefr, EventDetail, MailProblem, ReplyKind, Workplace
 from ..profile import Weekday
 from ..settings import AiMode
 from ..skills import SkillKind
-from ..store import CvKind, EventKind, JobStatus
+from ..store import CvKind, EventKind, JobStatus, Operation
+from .positions import Position
 
 ApplicationState = Literal[
     "offered", "draft", "sending", "unconfirmed", "failed", "cancelled", "skipped",
@@ -651,6 +652,109 @@ class Usage(BaseModel):
     month: UsageTotals
     fallback: Fallback | None
     history: list[DailyUsage]
+
+
+CourseStep = Literal[
+    "found", "suggested", "letter", "applied", "answered", "interview", "job_offer"
+]  # fmt: skip
+
+
+class Reached(BaseModel):
+    """How many listings got this far, also those that went on or ended after it."""
+
+    step: CourseStep
+    count: int
+    base: CourseStep | None = Field(description="What `count` is a part of. Null for all listings")
+    base_count: int | None
+    percent: int | None = Field(
+        description="Null when `base_count` is below 10: one more would change it by 10 points"
+    )
+
+
+class Unanswered(BaseModel):
+    """An application that nobody has answered for long."""
+
+    job_id: int
+    title: str
+    company: str
+    days: int
+
+
+class Answers(BaseModel):
+    median_days: float | None = Field(
+        description="From the application to the answer. Null when no answer has a known time"
+    )
+    fastest_days: int | None
+    slowest_days: int | None
+    to_read: int = Field(description="Applications with an answer the student has not judged yet")
+    waiting: int = Field(description="Without an answer, for at most `patience_days`")
+    patience_days: int
+    overdue: list[Unanswered] = Field(description="Without an answer for longer than that")
+
+
+class GroupNumbers(BaseModel):
+    """Listings with something in common. Each number after the first is a part of it."""
+
+    name: str
+    listings: int
+    suggested: int
+    applied: int
+    answered: int
+    interviews: int
+
+
+class PositionNumbers(GroupNumbers):
+    name: Position
+
+
+class PeriodNumbers(BaseModel):
+    """A week or a month. Everything counts in the one in which it happened."""
+
+    first_day: date
+    last_day: date = Field(description="Today for the newest one, which is not over yet")
+    found: int
+    suggested: int
+    applied: int
+    answered: int
+    ai_requests: int
+    ai_cost: Cost
+
+
+class OperationNumbers(BaseModel):
+    operation: Operation
+    requests: int
+    cost: Cost
+    usd_each: float | None = Field(description="Of the requests with a known price")
+
+
+class AiNumbers(BaseModel):
+    has_prices: bool
+    requests: int
+    cost: Cost
+    usd_per_application: float | None = Field(
+        description="Everything the AI cost, also for listings that led to nothing, divided by "
+        "the submitted applications. Null without a price or an application"
+    )
+    operations: list[OperationNumbers]
+
+
+class Analytics(BaseModel):
+    """Counted from what the agent recorded, from the first listing until now."""
+
+    first_day: date | None = Field(
+        description="Since when each step is recorded. Null when nothing is yet"
+    )
+    course: list[Reached]
+    answers: Answers
+    companies: list[GroupNumbers]
+    without_company: int
+    positions: list[PositionNumbers]
+    sources: list[GroupNumbers]
+    weeks: list[PeriodNumbers] = Field(
+        description="From Monday, the last twelve. One that began before the recording is left out"
+    )
+    months: list[PeriodNumbers] = Field(description="The last twelve, with the same rule")
+    ai: AiNumbers
 
 
 class EducationView(BaseModel):
