@@ -1437,7 +1437,7 @@
           },
           "companies": {
             "items": {
-              "$ref": "#/components/schemas/GroupNumbers"
+              "$ref": "#/components/schemas/CompanyNumbers"
             },
             "type": "array",
             "title": "Companies"
@@ -2537,6 +2537,50 @@
           "outdated"
         ],
         "title": "CommuteView"
+      },
+      "CompanyNumbers": {
+        "properties": {
+          "name": {
+            "type": "string",
+            "title": "Name"
+          },
+          "listings": {
+            "type": "integer",
+            "title": "Listings"
+          },
+          "suggested": {
+            "type": "integer",
+            "title": "Suggested"
+          },
+          "applied": {
+            "type": "integer",
+            "title": "Applied"
+          },
+          "answered": {
+            "type": "integer",
+            "title": "Answered"
+          },
+          "interviews": {
+            "type": "integer",
+            "title": "Interviews"
+          },
+          "search": {
+            "type": "string",
+            "title": "Search",
+            "description": "Finds every spelling of the name among the listings"
+          }
+        },
+        "type": "object",
+        "required": [
+          "name",
+          "listings",
+          "suggested",
+          "applied",
+          "answered",
+          "interviews",
+          "search"
+        ],
+        "title": "CompanyNumbers"
       },
       "Cost": {
         "properties": {
@@ -4699,9 +4743,10 @@
             ],
             "title": "Operation"
           },
-          "requests": {
+          "count": {
             "type": "integer",
-            "title": "Requests"
+            "title": "Count",
+            "description": "Listings or letters. One can take more than one request"
           },
           "cost": {
             "$ref": "#/components/schemas/Cost"
@@ -4716,13 +4761,13 @@
               }
             ],
             "title": "Usd Each",
-            "description": "Of the requests with a known price"
+            "description": "Of those with a known price"
           }
         },
         "type": "object",
         "required": [
           "operation",
-          "requests",
+          "count",
           "cost",
           "usd_each"
         ],

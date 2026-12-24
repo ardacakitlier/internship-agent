@@ -14,7 +14,7 @@ interface Series {
 }
 
 /** A day, or the first day of a longer time. */
-export type Day = { day: string } & Record<string, number | string>;
+export type Day = { day: string } & Record<string, number | string | null>;
 
 interface ChartProps {
   data: Day[];
@@ -26,6 +26,8 @@ interface ChartProps {
   /** Above the numbers of one bar. */
   long?: (day: Day) => string;
   value?: (value: number) => string;
+  /** The number above a bar, where the bar alone would not tell all of it. */
+  exact?: (day: Day) => string;
   /** The newest bar is lighter, because its time is not over yet. */
   isLastOpen?: boolean;
 }
@@ -70,6 +72,7 @@ export function TimeBars({ data, series, height = 200, isLastOpen, ...texts }: C
     short = format.day,
     long = ({ day }: Day) => format.longDay(day),
     value = format.number,
+    exact,
   } = texts;
   const openDay = isLastOpen ? data.at(-1)?.day : undefined;
   return (
@@ -113,6 +116,7 @@ export function TimeBars({ data, series, height = 200, isLastOpen, ...texts }: C
         <Tooltip
           cursor={{ fill: "var(--hover)" }}
           isAnimationActive={false}
+          filterNull={false} // An unknown number is said, not skipped.
           content={({ active, payload }) => {
             const day = payload[0]?.payload as Day | undefined;
             if (!active || !day) return null;
@@ -124,7 +128,7 @@ export function TimeBars({ data, series, height = 200, isLastOpen, ...texts }: C
                     <Swatch color={color} />
                     {label}
                     <span className="ml-auto pl-4 font-mono font-medium">
-                      {value(Number(day[key]))}
+                      {exact ? exact(day) : value(Number(day[key]))}
                     </span>
                   </p>
                 ))}

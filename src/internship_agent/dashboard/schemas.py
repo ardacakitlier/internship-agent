@@ -703,6 +703,10 @@ class GroupNumbers(BaseModel):
     interviews: int
 
 
+class CompanyNumbers(GroupNumbers):
+    search: str = Field(description="Finds every spelling of the name among the listings")
+
+
 class PositionNumbers(GroupNumbers):
     name: Position
 
@@ -722,9 +726,9 @@ class PeriodNumbers(BaseModel):
 
 class OperationNumbers(BaseModel):
     operation: Operation
-    requests: int
+    count: int = Field(description="Listings or letters. One can take more than one request")
     cost: Cost
-    usd_each: float | None = Field(description="Of the requests with a known price")
+    usd_each: float | None = Field(description="Of those with a known price")
 
 
 class AiNumbers(BaseModel):
@@ -746,7 +750,7 @@ class Analytics(BaseModel):
     )
     course: list[Reached]
     answers: Answers
-    companies: list[GroupNumbers]
+    companies: list[CompanyNumbers]
     without_company: int
     positions: list[PositionNumbers]
     sources: list[GroupNumbers]

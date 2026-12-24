@@ -650,7 +650,7 @@ describe("analytics", () => {
     const app = openApp("/analytics");
     const groups = await region(/^Where applications go/);
     expect(groups.getByRole("row", { name: "Amberline 3 1 2 1 1" })).toBeInTheDocument();
-    expect(groups.getByRole("link", { name: "B&B" })).toHaveAttribute("href", "/discover?q=B%26B");
+    expect(groups.getByRole("link", { name: "B&B" })).toHaveAttribute("href", "/discover?q=b%26b");
     expect(groups.getByText("1 listing does not name its company.")).toBeInTheDocument();
     expect(groups.getAllByRole("row")).toHaveLength(9);
     await app.user.click(groups.getByRole("button", { name: "Show all 9" }));
@@ -673,6 +673,17 @@ describe("analytics", () => {
     expect(ai.getByText(/2 requests without a known price are not included/)).toBeInTheDocument();
   });
 
+  it("never shows an unknown cost as zero", async () => {
+    const [first, last] = analytics.weeks;
+    const weeks = [{ ...first, ai_cost: { usd: null, calls_without_price: 8 } }, last];
+    const app = openApp("/analytics", { analytics: { ...analytics, weeks } });
+    const trends = await region(/^Over time/);
+    expect(trends.getByText(/a bar can be missing or too low/)).toBeInTheDocument();
+    await app.user.click(trends.getByRole("button", { name: "Over time: Show as table" }));
+    expect(trends.getByRole("row", { name: "Dec 14 4 3 2 1 8 No prices" })).toBeInTheDocument();
+    expect(trends.getByRole("row", { name: "Dec 21 1 1 0 0 0 ≈ $0.00" })).toBeInTheDocument();
+  });
+
   it("invents nothing without prices or AI", async () => {
     const none = { usd: null, calls_without_price: 20 };
     const { ai, weeks } = analytics;
@@ -693,7 +704,7 @@ describe("analytics", () => {
     expect(withoutPrices.getByText("No prices")).toBeInTheDocument();
     expect(withoutPrices.getByText(/Add AI_PRICES/)).toBeInTheDocument();
     expect(screen.queryByText("Estimated AI cost")).not.toBeInTheDocument();
-    expect(screen.queryByText(/\$/)).not.toBeInTheDocument();
+    expect((await main()).queryByText(/\$/)).not.toBeInTheDocument();
     view.unmount();
 
     openApp("/analytics", {
@@ -702,7 +713,7 @@ describe("analytics", () => {
         ai: {
           ...ai,
           requests: 0,
-          operations: ai.operations.map((one) => ({ ...one, requests: 0 })),
+          operations: ai.operations.map((one) => ({ ...one, count: 0 })),
         },
       },
     });

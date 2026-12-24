@@ -837,14 +837,17 @@ class Store:
                 )
 
     def settle_replies(self, job_id: int, message_id: int) -> None:
-        """The student pressed a button of this message, and has not seen a newer question."""
+        """The email of this message changes nothing."""
         with self._db:
-            self._settle_replies(job_id, message_id)
+            self._settle_replies(job_id, message_id, is_answer=False)
 
-    def _settle_replies(self, job_id: int, message_id: int) -> None:
+    def _settle_replies(self, job_id: int, message_id: int, is_answer: bool) -> None:
+        """The student pressed a button of this message, and has not seen a newer question. What
+        was said about an older one stays."""
         self._db.execute(
-            "UPDATE replies SET status = 'settled' WHERE job_id = ? AND message_id <= ?",
-            (job_id, message_id),
+            """UPDATE replies SET status = ?
+               WHERE job_id = ? AND (message_id = ? OR message_id < ? AND status = 'open')""",
+            ("settled" if is_answer else "dismissed", job_id, message_id, message_id),
         )
 
     def set_stage(self, job_id: int, stage: Stage | None, message_id: int) -> bool:
@@ -855,7 +858,7 @@ class Store:
             ).fetchone()
             if row is None:
                 return False
-            self._settle_replies(job_id, message_id)
+            self._settle_replies(job_id, message_id, is_answer=stage is not None)
             if row["stage"] != stage:
                 self._db.execute("UPDATE jobs SET stage = ? WHERE id = ?", (stage, job_id))
                 self._note(job_id, stage or "waiting")

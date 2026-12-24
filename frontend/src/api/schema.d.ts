@@ -389,7 +389,7 @@ export interface components {
             course: components["schemas"]["Reached"][];
             answers: components["schemas"]["Answers"];
             /** Companies */
-            companies: components["schemas"]["GroupNumbers"][];
+            companies: components["schemas"]["CompanyNumbers"][];
             /** Without Company */
             without_company: number;
             /** Positions */
@@ -831,6 +831,26 @@ export interface components {
              * @description Trips that belong to an earlier state of the profile
              */
             outdated: number;
+        };
+        /** CompanyNumbers */
+        CompanyNumbers: {
+            /** Name */
+            name: string;
+            /** Listings */
+            listings: number;
+            /** Suggested */
+            suggested: number;
+            /** Applied */
+            applied: number;
+            /** Answered */
+            answered: number;
+            /** Interviews */
+            interviews: number;
+            /**
+             * Search
+             * @description Finds every spelling of the name among the listings
+             */
+            search: string;
         };
         /** Cost */
         Cost: {
@@ -1644,12 +1664,15 @@ export interface components {
              * @enum {string}
              */
             operation: "assessment" | "letter" | "revision";
-            /** Requests */
-            requests: number;
+            /**
+             * Count
+             * @description Listings or letters. One can take more than one request
+             */
+            count: number;
             cost: components["schemas"]["Cost"];
             /**
              * Usd Each
-             * @description Of the requests with a known price
+             * @description Of those with a known price
              */
             usd_each: number | null;
         };

@@ -202,7 +202,7 @@ function Trends({ data }: { data: Data }) {
     applied: one.applied,
     answered: one.answered,
     ai_requests: one.ai_requests,
-    cost: one.ai_cost.usd ?? 0,
+    cost: one.ai_cost.usd,
   }));
   const hasAi = data.ai.requests > 0;
   const charts = CHARTS.filter(
@@ -210,6 +210,10 @@ function Trends({ data }: { data: Data }) {
       (one !== "ai_requests" || hasAi) && (one !== "cost" || (hasAi && data.ai.cost.usd !== null)),
   );
   const byDay = new Map(periods.map((one): [string, Period] => [one.first_day, one]));
+  const exactCost = ({ day }: Day) => {
+    const cost = byDay.get(day)?.ai_cost;
+    return cost ? costText(cost) : "";
+  };
   const short = isWeeks ? format.day : format.month;
   const long = ({ day, last_day: last }: Day) => {
     const period = isWeeks ? format.dayRange(day, String(last)) : format.longMonth(day);
@@ -228,10 +232,7 @@ function Trends({ data }: { data: Data }) {
       short={isWeeks ? format.day : format.longMonth}
       columns={charts.map((one) => ({
         label: t(`analytics.chart.${one}`),
-        value: (day) => {
-          const cost = byDay.get(day.day)?.ai_cost;
-          return one === "cost" && cost ? costText(cost) : format.number(Number(day[one]));
-        },
+        value: (day) => (one === "cost" ? exactCost(day) : format.number(Number(day[one]))),
       }))}
       controls={
         <Segmented
@@ -259,9 +260,12 @@ function Trends({ data }: { data: Data }) {
                 series={[{ key: one, label: t(`analytics.chart.${one}`), color: "var(--chart-1)" }]}
                 short={short}
                 long={long}
-                value={one === "cost" ? format.usd : format.number}
+                {...(one === "cost" && { value: format.usd, exact: exactCost })}
                 isLastOpen
               />
+              {one === "cost" && periods.some((each) => each.ai_cost.calls_without_price > 0) && (
+                <p className="mt-2 text-xs text-muted">{t("analytics.costGaps")}</p>
+              )}
             </div>
           ))}
         </div>
@@ -273,7 +277,7 @@ function Trends({ data }: { data: Data }) {
 interface Group {
   key: string;
   name: ReactNode;
-  numbers: Data["companies"][number];
+  numbers: Data["sources"][number];
 }
 
 function useGroups(data: Data, by: (typeof GROUPS)[number]): Group[] {
@@ -285,19 +289,23 @@ function useGroups(data: Data, by: (typeof GROUPS)[number]): Group[] {
       numbers: one,
     }));
   }
-  return data[by].map((one) => ({
-    key: one.name,
-    name:
-      by === "sources" ? (
-        <SourceName source={one.name} />
-      ) : (
-        <Link
-          to={`/discover?q=${encodeURIComponent(one.name)}`}
-          className="underline-offset-4 hover:underline"
-        >
-          {one.name}
-        </Link>
-      ),
+  if (by === "sources") {
+    return data.sources.map((one) => ({
+      key: one.name,
+      name: <SourceName source={one.name} />,
+      numbers: one,
+    }));
+  }
+  return data.companies.map((one) => ({
+    key: one.search,
+    name: (
+      <Link
+        to={`/discover?q=${encodeURIComponent(one.search)}`}
+        className="underline-offset-4 hover:underline"
+      >
+        {one.name}
+      </Link>
+    ),
     numbers: one,
   }));
 }
@@ -355,7 +363,7 @@ function GroupCards({ groups }: { groups: Group[] }) {
       {groups.map(({ key, name, numbers }) => (
         <li key={key} className="px-4 py-3">
           <p className="text-sm font-medium wrap-anywhere">{name}</p>
-          <dl className="mt-1.5 grid grid-cols-5 gap-2">
+          <dl className="mt-1.5 flex flex-wrap justify-between gap-x-3 gap-y-1">
             {COLUMNS.map((column) => (
               <div key={column}>
                 <dt className="text-xs text-muted">{t(`analytics.column.${column}`)}</dt>
@@ -420,7 +428,7 @@ function AiCost({ data }: { data: Data["ai"] }) {
   const { t } = useTranslation();
   const format = useFormat();
   const costText = useCostText();
-  const used = data.operations.filter(({ requests }) => requests > 0);
+  const used = data.operations.filter(({ count }) => count > 0);
   const limits = (
     <Link
       to="/usage"
@@ -447,7 +455,7 @@ function AiCost({ data }: { data: Data["ai"] }) {
               {t("analytics.work")}
             </th>
             <th scope="col" className={head}>
-              {t("analytics.requests")}
+              {t("analytics.count")}
             </th>
             <th scope="col" className={head}>
               {t("analytics.each")}
@@ -458,12 +466,12 @@ function AiCost({ data }: { data: Data["ai"] }) {
           </tr>
         </thead>
         <tbody className="divide-y">
-          {used.map(({ operation, requests, cost, usd_each: each }) => (
+          {used.map(({ operation, count, cost, usd_each: each }) => (
             <tr key={operation}>
               <th scope="row" className="px-2 py-2.5 text-left font-normal first:pl-4 last:pr-4">
                 {t(`analytics.operation.${operation}`)}
               </th>
-              <td className={cell}>{format.number(requests)}</td>
+              <td className={cell}>{format.number(count)}</td>
               <td className={cell}>{each === null ? "–" : format.usd(each)}</td>
               <td className={cell}>{cost.usd === null ? "–" : format.usd(cost.usd)}</td>
             </tr>

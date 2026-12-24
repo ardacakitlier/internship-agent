@@ -1,10 +1,11 @@
 """What the dashboard asks the database. SQLite itself refuses every write here."""
 
 import sqlite3
+from collections import defaultdict
 from collections.abc import Sequence
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Literal, get_args
+from typing import Literal, NamedTuple, get_args
 
 from ..models import EventDetail, MailProblem, ReplyKind, Stage, Workplace
 from ..store import (
@@ -69,16 +70,6 @@ _OPEN_MATCH = f"""jobs.status IN ('new', 'offered')
 _POSSIBLE = f"""jobs.status != 'skipped' AND jobs.decision IS NOT NULL
     AND COALESCE(json_extract(jobs.decision, '$.has_conflict'), 0) = 0 AND {STILL_LISTED}"""
 
-# What the student noted about each application, without what "still waiting" took back.
-_NOTED = """SELECT job_id, MIN(at) AS at, MAX(kind = 'interview') AS had_interview FROM events
-    WHERE kind IN ('interview', 'job_offer', 'rejection') AND id > COALESCE(
-        (SELECT MAX(id) FROM events AS later WHERE later.job_id = events.job_id
-            AND later.kind = 'waiting'), 0)
-    GROUP BY job_id"""
-# The email that the note was about. Without one, only the time of the note is known.
-_ANSWERED_AT = """COALESCE((SELECT MAX(received_at) FROM replies WHERE replies.job_id = jobs.id
-    AND replies.kind NOT IN ('received', 'undelivered') AND received_at <= noted.at), noted.at)"""
-
 _MOST_OPEN = 500  # on one page, which nobody would read to the end
 # As `place_of` in workplace.py.
 _WORKPLACE = """COALESCE(json_extract(jobs.decision, '$.workplace'),
@@ -109,6 +100,11 @@ class JobRow:
     has_draft: bool
     has_recipient: bool
     cv_id: int | None  # the version of the CV in the email, once it was sent
+
+
+class Moment(NamedTuple):
+    kind: str
+    at: str
 
 
 @dataclass(frozen=True)
@@ -317,18 +313,23 @@ class ReadOnlyStore(Store):
 
     def courses(self) -> list[CourseRow]:
         """Every listing that was ever found, in this order."""
+        notes = self._moments(
+            """SELECT job_id, kind, at FROM events
+               WHERE kind IN ('interview', 'job_offer', 'rejection', 'waiting') ORDER BY id"""
+        )
+        emails = self._moments(
+            """SELECT job_id, kind, received_at AS at FROM replies
+               WHERE status = 'settled' AND kind NOT IN ('received', 'undelivered') ORDER BY at"""
+        )
         rows = self._db.execute(
-            f"""WITH noted AS ({_NOTED})
-                SELECT jobs.id, json_extract(jobs.job, '$.title') AS title,
+            f"""SELECT jobs.id, json_extract(jobs.job, '$.title') AS title,
                        json_extract(jobs.job, '$.company') AS company,
                        json_extract(jobs.job, '$.source') AS source,
                        {_STATE} IS NOT NULL AS is_suggested,
                        drafts.job_id IS NOT NULL AS has_letter,
                        CASE jobs.status WHEN 'applied' THEN {APPLIED_AT} END AS applied_at,
-                       jobs.stage, COALESCE(noted.had_interview, 0) AS had_interview,
-                       {_ANSWERED_AT} AS answered_at,
-                       {_OPEN_REPLY} IS NOT NULL AS has_open_reply
-                {_FROM} LEFT JOIN noted ON noted.job_id = jobs.id ORDER BY jobs.id"""
+                       jobs.stage, {_OPEN_REPLY} IS NOT NULL AS has_open_reply
+                {_FROM} ORDER BY jobs.id"""
         )
         return [
             CourseRow(
@@ -340,12 +341,21 @@ class ReadOnlyStore(Store):
                 has_letter=bool(row["has_letter"]),
                 applied_at=row["applied_at"],
                 stage=row["stage"],
-                had_interview=bool(row["had_interview"]),
-                answered_at=row["answered_at"],
+                had_interview=any(
+                    note.kind == "interview" for note in _that_hold(notes[row["id"]])
+                ),
+                answered_at=_answered_at(notes[row["id"]], emails[row["id"]]),
                 has_open_reply=bool(row["has_open_reply"]),
             )
             for row in rows
         ]
+
+    def _moments(self, query: str) -> dict[int, list[Moment]]:
+        """What happened to each application, in the order of the query."""
+        moments: dict[int, list[Moment]] = defaultdict(list)
+        for row in self._db.execute(query):
+            moments[row["job_id"]].append(Moment(row["kind"], row["at"]))
+        return moments
 
     def first_times(self, kind: Literal["found", "offered"], since: str = "") -> list[str]:
         """When this happened first to each opening, from a moment on."""
@@ -401,6 +411,28 @@ class ReadOnlyStore(Store):
     def history_since(self) -> str | None:
         """None when the database recorded everything from its first day."""
         return self.get_meta(HISTORY_SINCE)
+
+
+def _that_hold(notes: Sequence[Moment]) -> Sequence[Moment]:
+    """What the student noted, without what "still waiting" took back."""
+    last = max((n for n, note in enumerate(notes) if note.kind == "waiting"), default=-1)
+    return notes[last + 1 :]
+
+
+def _answered_at(notes: Sequence[Moment], emails: Sequence[Moment]) -> str | None:
+    """When the company wrote what the first note says.
+
+    That is the first email that seemed to say it, or else the newest one that the student had read.
+    Without such an email, only the time of the note is known.
+    """
+    held = _that_hold(notes)
+    if not held:
+        return None
+    first = held[0]
+    waited = max((note.at for note in notes if note.kind == "waiting"), default="")
+    possible = [email for email in emails if waited < email.at <= first.at]
+    agreeing = [email.at for email in possible if email.kind == first.kind]
+    return (agreeing or [email.at for email in possible[-1:]] or [first.at])[0]
 
 
 def _text_filter(text: str) -> tuple[list[str], list[object]]:

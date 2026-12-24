@@ -718,6 +718,7 @@
       "ai_requests": "Yapay zekâ istekleri",
       "cost": "Tahmini yapay zekâ maliyeti"
     },
+    "costGaps": "Bazı isteklerin fiyatı bilinmiyor. Bu yüzden bir çubuk eksik ya da kısa olabilir.",
     "groups": "Başvurular nereye gidiyor",
     "groupBy": "Gruplama",
     "by": {
@@ -765,7 +766,7 @@
     "aiEmpty": "Kayıtlı yapay zekâ isteği yok. Ücretsiz modda işi kurallar yapar.",
     "aiLimits": "Bugün ve sınırlar",
     "work": "İş",
-    "requests": "İstek",
+    "count": "Adet",
     "each": "Tanesi",
     "total": "Toplam",
     "operation": {

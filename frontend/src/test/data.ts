@@ -654,8 +654,20 @@ export const analytics: Analytics = {
     ],
   },
   companies: [
-    { ...group, name: "Amberline", listings: 3, applied: 2, answered: 1, interviews: 1 },
-    ...["B&B", "C", "D", "E", "F", "G", "H", "I"].map((name) => ({ ...group, name })),
+    {
+      ...group,
+      name: "Amberline",
+      search: "amberline",
+      listings: 3,
+      applied: 2,
+      answered: 1,
+      interviews: 1,
+    },
+    ...["B&B", "C", "D", "E", "F", "G", "H", "I"].map((name) => ({
+      ...group,
+      name,
+      search: name.toLowerCase(),
+    })),
   ],
   without_company: 1,
   positions: [{ ...group, name: "backend", listings: 5 }],
@@ -691,17 +703,17 @@ export const analytics: Analytics = {
     operations: [
       {
         operation: "assessment",
-        requests: 12,
+        count: 12,
         cost: { usd: 0.2, calls_without_price: 2 },
         usd_each: 0.02,
       },
       {
         operation: "letter",
-        requests: 8,
+        count: 8,
         cost: { usd: 1, calls_without_price: 0 },
         usd_each: 0.125,
       },
-      { operation: "revision", requests: 0, cost: nothing, usd_each: null },
+      { operation: "revision", count: 0, cost: nothing, usd_each: null },
     ],
   },
 };

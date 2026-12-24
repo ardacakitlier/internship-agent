@@ -718,6 +718,7 @@
       "ai_requests": "AI requests",
       "cost": "Estimated AI cost"
     },
+    "costGaps": "The price of some requests is not known, so a bar can be missing or too low.",
     "groups": "Where applications go",
     "groupBy": "Group by",
     "by": {
@@ -765,7 +766,7 @@
     "aiEmpty": "No AI request is recorded. In free mode, rules do the work.",
     "aiLimits": "Today and limits",
     "work": "Work",
-    "requests": "Requests",
+    "count": "Count",
     "each": "Each",
     "total": "Together",
     "operation": {

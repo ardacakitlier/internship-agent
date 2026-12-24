@@ -556,7 +556,7 @@ def test_the_student_says_what_an_answer_means(world, button, stage, words) -> N
     assert world.store.job(job_id).stage == stage
     assert any(words in text for text, _ in world.chat.messages)
     states = world.store._db.execute("SELECT status FROM replies").fetchall()
-    assert [row["status"] for row in states] == ["settled"]
+    assert [row["status"] for row in states] == ["settled" if stage else "dismissed"]
 
 
 def test_a_stage_can_be_corrected(world) -> None:

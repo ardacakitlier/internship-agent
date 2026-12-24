@@ -54,10 +54,11 @@ def apply(add, agent: Store):
 
 @pytest.fixture
 def note(agent: Store, happen):
-    """The student presses a button: note(job, "interview", moment)."""
+    """The student presses a button: note(job, "interview", moment). Below which message, if not
+    below the newest one, is said by its number."""
 
-    def press(job: int, stage: str | None, moment: datetime = NOW) -> None:
-        assert agent.set_stage(job, stage, 1)
+    def press(job: int, stage: str | None, moment: datetime = NOW, message: int = 100) -> None:
+        assert agent.set_stage(job, stage, message)
         happen(job, stage or "waiting", moment)
 
     return press
@@ -181,6 +182,45 @@ def test_an_answer_took_as_long_as_the_company_did(apply, note, agent: Store, as
     assert (answers["fastest_days"], answers["slowest_days"]) == (4, 4)
 
 
+def test_an_email_that_was_no_answer_is_not_used_later(apply, note, agent: Store, ask) -> None:
+    """The company calls after a week. What it wrote before was dismissed in three ways."""
+    for dismiss in ("nothing new", "still waiting", "taken back"):
+        job = apply(ago(20))
+        agent.add_reply(dismiss, "unclear", ago(15), job, 7)
+        if dismiss == "nothing new":
+            agent.settle_replies(job, 7)
+        else:
+            if dismiss == "taken back":
+                note(job, "interview", ago(14.5))
+                agent.add_reply("told, not asked", "unclear", ago(14.2), job)
+            note(job, None, ago(14))
+        note(job, "rejection", ago(10))
+    answers = ask("analytics")["answers"]
+    assert (answers["fastest_days"], answers["slowest_days"]) == (10, 10)
+
+
+def test_of_several_emails_the_one_that_was_meant_counts(apply, note, agent: Store, ask) -> None:
+    invited = apply(ago(20))
+    agent.add_reply("invitation", "interview", ago(17), invited, 7)
+    agent.add_reply("newsletter", "unclear", ago(12), invited, 8)
+    note(invited, "interview", ago(11))
+    unclear = apply(ago(20))
+    agent.add_reply("form", "unclear", ago(15), unclear, 9)
+    agent.add_reply("no answer yet to this", "unclear", ago(12), unclear, 10)
+    note(unclear, "rejection", ago(11), message=9)
+    answers = ask("analytics")["answers"]
+    assert (answers["fastest_days"], answers["slowest_days"]) == (3, 5)
+
+
+def test_a_later_email_leaves_the_judgement_of_the_first(apply, note, agent: Store, ask) -> None:
+    job = apply(ago(20))
+    agent.add_reply("invitation", "unclear", ago(17), job, 7)
+    note(job, "interview", ago(16), message=7)
+    agent.add_reply("directions", "unclear", ago(12), job, 8)
+    agent.settle_replies(job, 8)
+    assert ask("analytics")["answers"]["slowest_days"] == 3
+
+
 def test_without_an_email_the_note_counts(apply, note, agent: Store, ask) -> None:
     job = apply(ago(10))
     agent.add_reply("receipt", "received", ago(9), job)
@@ -217,10 +257,10 @@ def test_a_company_is_one_company_however_it_is_written(add, apply, note, ask) -
     add(company="")
     view = ask("analytics")
     assert view["companies"] == [
-        {"name": "Acme", "listings": 3, "suggested": 2, "applied": 2, "answered": 2,
-         "interviews": 1},
-        {"name": "Lumen", "listings": 1, "suggested": 0, "applied": 0, "answered": 0,
-         "interviews": 0},
+        {"name": "Acme", "search": "acme", "listings": 3, "suggested": 2, "applied": 2,
+         "answered": 2, "interviews": 1},
+        {"name": "Lumen", "search": "lumen", "listings": 1, "suggested": 0, "applied": 0,
+         "answered": 0, "interviews": 0},
     ]  # fmt: skip
     assert view["without_company"] == 1
 
@@ -229,6 +269,16 @@ def test_a_company_in_another_script_keeps_its_own_group(add, ask) -> None:
     add(company="Компанія")
     add(company="Фірма")
     assert {one["name"] for one in ask("analytics")["companies"]} == {"Компанія", "Фірма"}
+
+
+def test_searching_for_a_company_finds_every_spelling(add, ask) -> None:
+    names = "Żabka Sp. z o.o.", "Żabka Sp. z o.o.", "ZABKA", "Nord & Co, Inc.", "NORD-CO", "Фірма"
+    for company in names:
+        add(company=company)
+    companies = ask("analytics")["companies"]
+    assert [one["listings"] for one in companies] == [3, 2, 1]
+    for one in companies:
+        assert ask("jobs", q=one["search"])["total"] == one["listings"], one["name"]
 
 
 def test_positions_and_sources_are_grouped_too(add, apply, ask) -> None:
@@ -340,14 +390,15 @@ def test_the_cost_of_the_ai_is_split_by_its_work(apply, happen, agent, make_sett
     ask.env = {"AI_MODE": "economy", "AI_PRICES": "claude-haiku-5-5:1/5"}
     settings = make_settings(**ask.env)
 
-    def use(moment: datetime, operation: str, model: str) -> None:
+    def use(moment: datetime, operation: str, model: str, requests: int = 1) -> None:
         budget = AiBudget(agent, settings, lambda: moment)
-        budget.finish(budget.reserve(operation, model), "ok", [Attempt(model, Tokens(1000, 200))])
+        attempts = [Attempt(model, Tokens(1000, 200))] * requests
+        budget.finish(budget.reserve(operation, model), "ok", attempts)
 
     happen(apply(), "found", ago(8))
     apply()
     use(ago(8), "assessment", "claude-haiku-5-5")
-    use(NOW, "assessment", "claude-haiku-5-5")
+    use(NOW, "assessment", "claude-haiku-5-5", requests=2)  # The first answer was no use.
     use(NOW, "letter", "a-model-without-a-price")
     use(NOW, "revision", "claude-haiku-5-5")
     agent.add_cache_hit("assessment", "claude-haiku-5-5", NOW.isoformat())
@@ -355,20 +406,20 @@ def test_the_cost_of_the_ai_is_split_by_its_work(apply, happen, agent, make_sett
     cost = pytest.approx(0.002)
     assert view["ai"] == {
         "has_prices": True,
-        "requests": 4,
-        "cost": {"usd": pytest.approx(0.006), "calls_without_price": 1},
-        "usd_per_application": pytest.approx(0.003),
+        "requests": 5,
+        "cost": {"usd": pytest.approx(0.008), "calls_without_price": 1},
+        "usd_per_application": pytest.approx(0.004),
         "operations": [
-            {"operation": "assessment", "requests": 2, "usd_each": cost,
-             "cost": {"usd": pytest.approx(0.004), "calls_without_price": 0}},
-            {"operation": "letter", "requests": 1, "usd_each": None,
+            {"operation": "assessment", "count": 2, "usd_each": pytest.approx(0.003),
+             "cost": {"usd": pytest.approx(0.006), "calls_without_price": 0}},
+            {"operation": "letter", "count": 1, "usd_each": None,
              "cost": {"usd": None, "calls_without_price": 1}},
-            {"operation": "revision", "requests": 1, "usd_each": cost,
+            {"operation": "revision", "count": 1, "usd_each": cost,
              "cost": {"usd": cost, "calls_without_price": 0}},
         ],
     }  # fmt: skip
-    assert [week["ai_requests"] for week in view["weeks"]] == [1, 3]
-    assert view["weeks"][1]["ai_cost"] == {"usd": pytest.approx(0.004), "calls_without_price": 1}
+    assert [week["ai_requests"] for week in view["weeks"]] == [1, 4]
+    assert view["weeks"][1]["ai_cost"] == {"usd": pytest.approx(0.006), "calls_without_price": 1}
 
 
 def test_without_a_price_there_is_no_cost_per_application(

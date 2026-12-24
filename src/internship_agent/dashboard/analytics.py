@@ -144,16 +144,17 @@ def _answers(
     )
 
 
-def _companies(rows: Iterable[CourseRow]) -> list[schemas.GroupNumbers]:
+def _companies(rows: Iterable[CourseRow]) -> list[schemas.CompanyNumbers]:
     """Spelled as in most of the listings."""
     named = [row for row in rows if row.company.strip()]
     groups = _grouped(named, lambda row: company_key(row.company) or normalize(row.company))
     return [
-        schemas.GroupNumbers(
+        schemas.CompanyNumbers(
             name=Counter(row.company.strip() for row in group).most_common(1)[0][0],
+            search=key,
             **_numbers(group),
         )
-        for _, group in groups
+        for key, group in groups
     ]
 
 
@@ -213,7 +214,7 @@ def _period(
     return schemas.PeriodNumbers(
         first_day=first,
         last_day=last,
-        ai_requests=used.assessments + used.letters,
+        ai_requests=used.requests,
         ai_cost=cost_of(used),
         **counts,
     )
@@ -224,7 +225,7 @@ def _ai(budget: AiBudget, settings: Settings, applications: int) -> schemas.AiNu
     cost = cost_of(used)
     return schemas.AiNumbers(
         has_prices=bool(settings.prices),
-        requests=used.assessments + used.letters,
+        requests=used.requests,
         cost=cost,
         usd_per_application=cost.usd / applications if cost.usd and applications else None,
         operations=[_operation(budget, operation) for operation in get_args(Operation)],
@@ -233,11 +234,11 @@ def _ai(budget: AiBudget, settings: Settings, applications: int) -> schemas.AiNu
 
 def _operation(budget: AiBudget, operation: Operation) -> schemas.OperationNumbers:
     used = budget.usage_so_far(operation)
-    requests, cost = used.assessments + used.letters, cost_of(used)
-    with_price = requests - used.without_cost
+    count, cost = used.assessments + used.letters, cost_of(used)
+    with_price = count - used.without_cost
     return schemas.OperationNumbers(
         operation=operation,
-        requests=requests,
+        count=count,
         cost=cost,
         usd_each=used.cost_usd / with_price if with_price else None,
     )
