@@ -1,0 +1,170 @@
+# Running InternOS
+
+- [With Python](#with-python)
+- [With Docker](#with-docker)
+- [Accounts](#accounts)
+- [Every day](#every-day)
+- [Backup and restore](#backup-and-restore)
+- [Updating](#updating)
+- [When something goes wrong](#when-something-goes-wrong)
+
+## With Python
+
+You need Python 3.12 or newer. The web pages also need [Node.js](https://nodejs.org/) 22.22.2 or
+newer, which is used only to build them.
+
+```
+python install.py               # Windows: py install.py
+.venv\Scripts\activate          # macOS and Linux: source .venv/bin/activate
+internship-agent setup          # asks about you, your week and your keys
+internship-agent preview        # real listings in the terminal, nothing is sent
+internship-agent check          # tests every connection
+internship-agent start          # runs every day, talks on Telegram
+internship-agent dashboard      # in a second terminal: your data in the browser
+```
+
+`install.py` writes only into this folder: the environment `.venv`, `frontend/node_modules` and the
+built pages. It installs the versions in [`constraints.txt`](../constraints.txt), so that it does the
+same on every computer. Your data is in `private/`, and your keys are in `.env`. Put your CV at
+`private/cv.pdf`, or let the program [make one](guide.md#your-cv).
+
+On Windows, use a short folder such as `C:\code\internship-agent`. If PowerShell refuses to run
+scripts, use the Command Prompt.
+
+There is also a demo of the search itself, in the terminal. It needs only Python:
+
+```
+internship-agent demo
+```
+
+```
+Backend Internship (Python)
+Made-up Maps
+Match: 80/100
+Commute: 18 min
+🔎 Judged by keywords, not read by the AI
+➕ Python, SQL, backend, data
+➕ Needs 12 h a week. The commute leaves 14 of your 22 free hours
+[ ✅ Apply ]   [ ⏭ Skip ]
+
+--- Kararsız, saklandı / Undecided, kept for later ---
+Staż w dziale IT (Zmyślona Firma): Needs PL B2, you have A2; Needs 30 h a week, your classes leave 22 h
+```
+
+## With Docker
+
+`docker compose up --build` shows the demo and nothing else. Your own agent and dashboard start only
+when you name them:
+
+```
+docker compose run --rm agent setup
+docker compose run --rm agent preview
+docker compose up --build --detach agent dashboard
+docker compose logs --follow agent
+docker compose stop agent dashboard
+```
+
+Every other command works in the same way, for example `docker compose run --rm agent check`. The
+dashboard is at <http://127.0.0.1:8765>. Stop the demo first, because both use that address.
+
+- **Your data stays on your disk**, in `data/`: the keys in `data/.env`, everything else in
+  `data/private/`. Git ignores that folder. If you used the program without Docker before, copy `.env` and
+  `private/` into it. [`.env.example`](../.env.example) explains every setting.
+- **Use one of the two ways at a time.** A program on the computer and one in a container must not
+  open the same database together, because the lock between them is not reliable.
+- **The containers can do little.** They run without root and without special rights, can write only to
+  `data/` and a temporary folder, and open their port for this computer only.
+- **Restarts.** The agent comes back after a restart of the computer, until you stop it. The clock in the
+  container shows Warsaw time.
+
+| Variable | Default | Meaning |
+|---|---|---|
+| `INTERNOS_PORT` | `8765` | the port on this computer |
+| `INTERNOS_DATA` | `./data` | the folder with your data |
+| `INTERNOS_UID`, `INTERNOS_GID` | `1000` | on Linux, who owns the files: `id -u` and `id -g` |
+
+CI builds the image and runs these steps on Linux after every change. They were not tried with Docker
+Desktop on Windows or macOS.
+
+## Accounts
+
+| Service | Needed for | Cost |
+|---|---|---|
+| [Telegram bot](https://core.telegram.org/bots#how-do-i-create-a-bot) | `start` | free |
+| [Adzuna API](https://developer.adzuna.com/) | more listings | free key |
+| [Gmail app password](https://myaccount.google.com/apppasswords) | sending, job alerts, noticing answers | free, needs 2-Step Verification |
+| Claude API | better reading and letters | paid, [prices](https://claude.com/pricing#api) |
+
+The Claude API is optional. Without it, everything works in free mode. See
+[AI modes and limits](ai-modes.md). `setup` asks for the keys and writes them to `.env`, where
+[`.env.example`](../.env.example) explains all settings.
+
+Emails are saved to `private/outbox/` as files until you set `SEND_EMAILS=true`.
+
+## Every day
+
+`start` has to keep running. It searches at `RUN_AT`, which is 08:00 if you do not change it. If the
+computer was off at that time, it searches when you start it again.
+
+- If a connection fails, it tries again.
+- After a problem that it does not know, it goes on and tells you so on Telegram, at most once a day. The
+  window in which it runs then shows the kind of problem and the place in the program, but never the
+  text of an email or a listing.
+- If it was stopped while an email was on its way, it does not send again. It asks you to look in Sent.
+
+## Backup and restore
+
+```
+internship-agent backup             # into private/backups/
+internship-agent backup D:\         # or into another folder, best on another disk
+internship-agent restore D:\internos-2026-12-24-180000.zip
+```
+
+With Docker, `backup` writes into `data/private/backups/`. For `restore`, put the file into `data/`:
+
+```
+docker compose run --rm agent backup
+docker compose run --rm agent restore internos-2026-12-24-180000.zip
+```
+
+**What is in it.** Everything in `private/`: your profile, the database, every version of your CV and the
+emails of test mode. You can make a backup while `start` runs. It is not encrypted, so keep it like the
+CV that is in it.
+
+**What is not in it.** Your keys in `.env`, because whoever finds the file could use them. The
+timetable, which is downloaded again. And a CV that `cv_path` in your profile names outside
+`private/`: `backup` says so.
+
+**Restoring never replaces anything.** It checks the whole file first and fills only an empty place. If
+`private/` has data, it refuses. Rename that folder to `private-old` first, a name that Git ignores
+too. A backup from an older version is
+brought up to date. If restoring is interrupted, there is no profile yet, and the agent does not
+start: rename the folder and restore again.
+
+**Afterwards, the program knows nothing that happened later than the backup.** Before you apply again,
+look in Sent. Open letters have to be approved again, and new listings get numbers that were never
+used, so that an old button on Telegram cannot decide about another one. If the keys are gone too, run
+`internship-agent setup`. It keeps the profile unless you want to fill it in again.
+
+## Updating
+
+```
+git pull
+python install.py               # with Docker: docker compose up --build --detach agent dashboard
+```
+
+The database is brought up to date when a command first opens it. The old file is kept next to it, for
+example as `agent.db.v5.bak`, with the number of the version it came from. What changed for the AI
+settings stands in [AI modes and limits](ai-modes.md#updating-from-an-older-version).
+
+## When something goes wrong
+
+| Message | What to do |
+|---|---|
+| `Port 8765 … is in use` | The dashboard or the demo is already open. Or add `--port 8766` |
+| `The pages are not built yet` | Install Node.js, or a newer one, and run `python install.py` again |
+| `The database cannot be used` | Stop the program and look at the reason. If the file is damaged, rename `private/` to `private-old` and restore the newest backup |
+| `was written by a newer version` | Update the program |
+| `save this file as UTF-8` | Your editor saved `.env` or the profile in an older encoding. Save it again as UTF-8 |
+| `RUN_AT=…: use a time from 00:00 to 23:59` | For example `RUN_AT=08:30` |
+| `not found. First: internship-agent setup` | There is no profile in this folder. Run the command in the folder of the program |

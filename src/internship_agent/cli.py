@@ -1,12 +1,14 @@
-"""Command line: setup, check, preview, start, usage, calendar, cv, dashboard, demo."""
+"""Command line: setup, check, preview, start, usage, calendar, cv, dashboard, backup, demo."""
 
 import argparse
 import imaplib
 import logging
+import signal
 import smtplib
+import sqlite3
 import sys
 from collections.abc import Callable
-from contextlib import closing
+from contextlib import closing, suppress
 from dataclasses import replace
 from datetime import UTC, datetime
 from pathlib import Path
@@ -18,6 +20,7 @@ from pydantic import ValidationError
 
 from .agenda import regular_blocks
 from .app import App, http_client, serve
+from .backup import BackupError, restore_backup, write_backup
 from .budget import AiBudget, open_ledger
 from .cv_commands import CvCommands, CvProblem, read_details
 from .demo import ConsoleChat, print_not_offered, run_demo
@@ -44,7 +47,7 @@ def _profile(settings: Settings) -> Profile:
         raise SetupProblem(f"{path} yok / not found. Önce / First: internship-agent setup")
     try:
         return load_profile(path)
-    except (ValidationError, yaml.YAMLError) as error:
+    except (ValidationError, yaml.YAMLError, UnicodeDecodeError) as error:
         raise SetupProblem(f"{path}:\n{without_values(error)}") from None
 
 
@@ -280,13 +283,43 @@ def cv(settings: Settings, action: str, number: int | None, open_it: bool) -> No
         CvCommands(settings, profile, store).run(action, number, open_it)
 
 
-def dashboard(is_demo: bool, port: int, browser: bool) -> None:
-    from .dashboard.server import PortInUse, run_dashboard  # slow to load, and only needed here
+def backup(settings: Settings, target: Path | None) -> None:
+    made = write_backup(settings, target, datetime.now(UTC))
+    print(f"✅ {made.path}: {made.files} dosya / files")
+    print("Anahtarların (.env) içinde değil. / Your keys (.env) are not in it.")
+    if target is None:
+        print("Başka bir diske de kopyala. / Copy it to another disk as well.")
+    with suppress(SetupProblem):  # A mistake in the profile is no reason to have no backup.
+        cv = (settings.home / _profile(settings).cv_path).resolve()
+        if not cv.is_relative_to(settings.private.resolve()):
+            print(f"⚠️ İçinde değil / Not in it: {cv}")
+
+
+def restore(settings: Settings, path: Path) -> None:
+    made = restore_backup(settings, path, datetime.now(UTC))
+    print(
+        f"✅ {settings.private}: {made.files} dosya / files, {made.made_at.astimezone():%Y-%m-%d}"
+    )
+    print(
+        "O günden sonra yaptıkların burada yok. Yeniden başvurmadan önce Gmail'de Gönderilenler'e "
+        "bak.\nWhat happened after that day is not here. Look into Sent before you apply again."
+    )
+    if not (settings.home / ".env").exists():
+        print("Anahtarların için / For your keys: internship-agent setup")
+
+
+def dashboard(is_demo: bool, port: int, browser: bool, in_container: bool) -> None:
+    from .dashboard.server import CannotListen, run_dashboard  # slow to load, only needed here
 
     try:
-        run_dashboard(load_settings, is_demo, port, browser)
-    except PortInUse as problem:
+        run_dashboard(load_settings, is_demo, port, browser, in_container)
+    except CannotListen as problem:
         raise SetupProblem(str(problem)) from problem
+
+
+def _stop(*_: object) -> None:
+    """Shutting down the computer or a container ends the program as Ctrl+C does."""
+    raise KeyboardInterrupt
 
 
 # Commands without options of their own.
@@ -309,6 +342,7 @@ def main() -> None:
     # At INFO, httpx logs full addresses, and those contain the Telegram and Adzuna keys.
     for noisy in ("httpx", "httpx2", "httpcore"):
         logging.getLogger(noisy).setLevel(logging.WARNING)
+    signal.signal(signal.SIGTERM, _stop)
 
     parser = argparse.ArgumentParser(prog="internship-agent", description=__doc__)
     commands = parser.add_subparsers(dest="command", required=True)
@@ -318,6 +352,11 @@ def main() -> None:
     page.add_argument("--demo", action="store_true", help="with made-up data, and no accounts")
     page.add_argument("--port", type=int, choices=range(1024, 65536), default=8765, metavar="PORT")
     page.add_argument("--no-browser", action="store_true", help="only print the address")
+    page.add_argument("--container", action="store_true", help="for Docker, see compose.yaml")
+    copy = commands.add_parser("backup", help="copy your data into one file, without your keys")
+    copy.add_argument("to", nargs="?", type=Path, help="a folder or a new .zip file")
+    back = commands.add_parser("restore", help="bring a backup back, into an empty private folder")
+    back.add_argument("file", type=Path)
     diary = commands.add_parser("calendar", help="bring in a timetable, or take interviews out")
     diary.add_argument("action", choices=("import", "export", "list", "remove"))
     diary.add_argument("name", nargs="?", help="an .ics file; for `remove` the name in the list")
@@ -338,15 +377,23 @@ def main() -> None:
     args = parser.parse_args()
     try:
         if args.command == "dashboard":
-            dashboard(args.demo, args.port, not args.no_browser)
+            dashboard(args.demo, args.port, not args.no_browser, args.container)
+        elif args.command == "backup":
+            backup(load_settings(), args.to)
+        elif args.command == "restore":
+            restore(load_settings(), args.file)
         elif args.command == "calendar":
             calendar(load_settings(), args.action, args.name)
         elif args.command == "cv":
             cv(load_settings(), args.action, args.number, args.open)
         else:
             _COMMANDS[args.command][0](load_settings())
-    except (SetupProblem, SettingsError, StoreError, CvProblem) as problem:
+    except (SetupProblem, SettingsError, StoreError, CvProblem, BackupError) as problem:
         sys.exit(str(problem))
+    except sqlite3.Error as error:
+        sys.exit(f"Veritabanı kullanılamıyor / The database cannot be used: {error}")
+    except OSError as error:  # a full disk, or a file that belongs to somebody else
+        sys.exit(f"{error.filename or type(error).__name__}: {error.strerror or 'failed'}")
     except httpx.HTTPError as error:
         sys.exit(f"Network problem: {type(error).__name__}")
     except KeyboardInterrupt:

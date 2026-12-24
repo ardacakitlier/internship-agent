@@ -145,8 +145,10 @@ def load_profile(path: Path) -> Profile:
     return Profile.model_validate(yaml.safe_load(path.read_text(encoding="utf-8")))
 
 
-def without_values(error: ValidationError | yaml.YAMLError) -> str:
+def without_values(error: ValidationError | yaml.YAMLError | UnicodeDecodeError) -> str:
     """Where the profile is wrong, but not what it says: it holds the coordinates of home."""
+    if isinstance(error, UnicodeDecodeError):
+        return "UTF-8 olarak kaydet / save this file as UTF-8"
     if isinstance(error, ValidationError):
         return "\n".join(
             f"{'.'.join(str(part) for part in problem['loc'])}: {problem['msg']}"

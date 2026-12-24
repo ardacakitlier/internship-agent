@@ -204,6 +204,11 @@ LINKED_CALENDAR = "link"
 CV_IN_USE = "cv_in_use"
 # In `meta`, only when the database is older than its events: since when they are recorded.
 HISTORY_SINCE = "history_since"
+# In `meta`, only after a backup was restored: new listings get higher numbers than this.
+_NUMBERS_AFTER = "numbers_after"
+# Ten numbers a second from here on. No search finds listings that fast, so they are also new when
+# the same backup is restored twice.
+_NUMBERS_COUNT_FROM = datetime(2026, 1, 1, tzinfo=UTC)
 
 # Failed and interrupted requests count too: it is unknown whether they were billed.
 _COUNTED = "status IN ('started', 'ok', 'failed')"
@@ -416,6 +421,30 @@ class Store:
     def close(self) -> None:
         self._db.close()
 
+    def continue_from_backup(self, now: datetime) -> None:
+        """Buttons in Telegram and entries in other calendars can be newer than the backup.
+
+        They name listings, interviews and versions of the CV by number, so those that come now get
+        numbers that were never used. An open letter may have been sent after the backup. Without
+        its hash, the bot shows it again before it can be sent.
+        """
+        number = int((now - _NUMBERS_COUNT_FROM).total_seconds()) * 10
+        with self._db:
+            self._db.execute(
+                "INSERT OR REPLACE INTO meta VALUES (?, ?)", (_NUMBERS_AFTER, str(number))
+            )
+            for table in ("interviews", "cvs"):
+                last = self._db.execute(
+                    "SELECT COALESCE(MAX(seq), 0) FROM sqlite_sequence WHERE name = ?", (table,)
+                ).fetchone()[0]
+                self._db.execute("DELETE FROM sqlite_sequence WHERE name = ?", (table,))
+                self._db.execute(
+                    "INSERT INTO sqlite_sequence VALUES (?, ?)", (table, max(last, number))
+                )
+            self._db.execute(
+                "UPDATE drafts SET content_hash = NULL WHERE status IN ('draft', 'failed')"
+            )
+
     def add_job(self, job: Job) -> bool:
         """Store a job; False when the same opening was seen before, from any source."""
         return self.add_jobs([job]) == 1
@@ -446,8 +475,11 @@ class Store:
         is_new = job_id is None
         if job_id is None:
             job_id = self._db.execute(
-                "INSERT INTO jobs (title_key, job) VALUES (?, ?)",
-                (title_key(job), job.model_dump_json()),
+                """INSERT INTO jobs (id, title_key, job) SELECT 1 + MAX(
+                       (SELECT COALESCE(MAX(id), 0) FROM jobs),
+                       (SELECT COALESCE(MAX(CAST(value AS INTEGER)), 0) FROM meta WHERE key = ?)
+                   ), ?, ?""",
+                (_NUMBERS_AFTER, title_key(job), job.model_dump_json()),
             ).lastrowid
             assert job_id is not None
             self._note(job_id, "found")

@@ -1,0 +1,21 @@
+# Everything stays out of the image except what is named here, so nothing personal can get in.
+*
+!constraints.txt
+!pyproject.toml
+!README.md
+!frontend/.npmrc
+!frontend/index.html
+!frontend/package.json
+!frontend/package-lock.json
+!frontend/public
+!frontend/src
+!frontend/tsconfig.json
+!frontend/vite.config.ts
+!src/internship_agent
+
+**/.env*
+**/*.db*
+**/*.eml
+**/*.pdf
+**/__pycache__
+src/internship_agent/dashboard/static

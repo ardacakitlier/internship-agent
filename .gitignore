@@ -1,6 +1,7 @@
 # Personal data and secrets: never commit these
-private/
+private*/
 .env
+internos-*.zip
 *.eml
 *.db
 

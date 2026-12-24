@@ -13,7 +13,7 @@ from internship_agent.cv_files import CvFiles, plan_cv
 from internship_agent.errors import BudgetExhausted
 from internship_agent.mailer import DeliveryUnknown, FileMailer, MailError
 from internship_agent.models import Decision, Letter
-from internship_agent.telegram import Event
+from internship_agent.telegram import Event, TelegramError
 
 
 class Chat:
@@ -230,12 +230,44 @@ def test_the_start_asks_about_an_interrupted_email(world) -> None:
     world.press(f"apply:{job_id}")
     world.store.set_draft_status(job_id, "sending")  # the program was closed at this moment
     for _ in range(2):
+        world.bot = world.make_bot(world.mailer)
         world.bot.ask_about_unconfirmed()
         assert world.chat.actions() == [f"insent:{job_id}", f"notsent:{job_id}"]
     world.press(f"insent:{job_id}")
     count = len(world.chat.messages)
     world.bot.ask_about_unconfirmed()
     assert len(world.chat.messages) == count, "answered"
+
+
+def test_one_question_that_fails_does_not_repeat_or_hold_up_the_others(world, monkeypatch) -> None:
+    titles = ["Data Intern", "Web Intern", "Cloud Intern"]
+    jobs = [world.offer(title=title, url=f"https://example.com/{title}") for title in titles]
+    for job_id in jobs:
+        world.press(f"apply:{job_id}")
+        world.store.set_draft_status(job_id, "sending")
+    send, tried = world.chat.send, []
+
+    def refuse_the_second(html, keyboard=None) -> int:
+        tried.append(next(title for title in titles if title in html))
+        if tried[-1] == titles[1]:
+            raise TelegramError("Bad Request")
+        return send(html, keyboard)
+
+    monkeypatch.setattr(world.chat, "send", refuse_the_second)
+    for _ in range(2):
+        with pytest.raises(TelegramError):
+            world.bot.ask_about_unconfirmed()
+    assert tried == [*titles, titles[1]], "only the one that is missing is tried again"
+
+
+def test_an_email_that_is_interrupted_again_is_asked_about_again(world, unclear) -> None:
+    job_id, _ = unclear
+    world.press(f"notsent:{job_id}")
+    world.store.set_draft_status(job_id, "sending")
+    count = len(world.chat.messages)
+    world.bot.ask_about_unconfirmed()
+    world.bot.ask_about_unconfirmed()
+    assert len(world.chat.messages) == count + 1
 
 
 def test_a_test_email_that_cannot_be_saved_is_a_failure(world, tmp_path: Path) -> None:

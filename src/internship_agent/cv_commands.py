@@ -31,7 +31,7 @@ def read_details(path: Path) -> CvDetails:
     """Names a mistake without the values, which are personal."""
     try:
         return load_details(path)
-    except (ValidationError, yaml.YAMLError) as error:
+    except (ValidationError, yaml.YAMLError, UnicodeDecodeError) as error:
         raise CvProblem(f"{path}:\n{without_values(error)}") from None
 
 

@@ -137,6 +137,20 @@ def _timezone(name: str) -> ZoneInfo:
         raise SettingsError(f"AI_BUDGET_TIMEZONE={name}: this time zone is not known") from error
 
 
+def _time_of_day(name: str, value: str) -> str:
+    match = re.fullmatch(r"([0-9]{1,2}):([0-9]{1,2})", value)
+    if match is None or int(match[1]) > 23 or int(match[2]) > 59:
+        raise SettingsError(f"{name}={value}: use a time from 00:00 to 23:59")
+    return f"{int(match[1]):02}:{int(match[2]):02}"
+
+
+def _read_env(path: Path) -> dict[str, str | None]:
+    try:
+        return dotenv_values(path)
+    except UnicodeDecodeError as error:
+        raise SettingsError(f"{path}: save this file as UTF-8") from error
+
+
 def _calendar_url(value: str) -> str:
     if value and not value.startswith(("https://", "webcal://")):
         # Without the value: it is a secret.
@@ -166,13 +180,11 @@ def demo_settings(home: Path, **values: str) -> Settings:
 
 def load_settings(home: Path | None = None) -> Settings:
     home = home or Path(os.environ.get("INTERNSHIP_AGENT_HOME", "."))
-    env_file = home / ".env"
-    if env_file.exists():
+    values = _read_env(home / ".env")
+    if key := values.get("ANTHROPIC_API_KEY"):
         # The Claude SDK reads its own key from the environment.
-        key = dotenv_values(env_file).get("ANTHROPIC_API_KEY")
-        if key:
-            os.environ.setdefault("ANTHROPIC_API_KEY", key)
-    return _settings(home, {**dotenv_values(env_file), **os.environ})
+        os.environ.setdefault("ANTHROPIC_API_KEY", key)
+    return _settings(home, {**values, **os.environ})
 
 
 def _settings(home: Path, values: Mapping[str, str | None]) -> Settings:
@@ -211,5 +223,5 @@ def _settings(home: Path, values: Mapping[str, str | None]) -> Settings:
         read_alerts=_is_on(get("READ_JOB_ALERTS")),
         read_replies=_is_on(get("READ_REPLIES")),
         calendar_url=_calendar_url(get("CALENDAR_ICS_URL")),
-        run_at=get("RUN_AT", "08:00"),
+        run_at=_time_of_day("RUN_AT", get("RUN_AT", "08:00")),
     )

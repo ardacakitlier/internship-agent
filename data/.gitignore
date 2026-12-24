@@ -1,0 +1,3 @@
+# Your own data when you use Docker. Nothing in this folder goes to git.
+*
+!.gitignore

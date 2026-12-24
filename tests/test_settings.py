@@ -53,6 +53,17 @@ def test_limits_can_be_changed(make_settings) -> None:
     assert (settings.assess_max_tokens, settings.letter_max_tokens) == (2500, 8000)
 
 
+@pytest.mark.parametrize(("given", "used"), [("", "08:00"), ("7:05", "07:05"), ("23:59", "23:59")])
+def test_time_of_the_daily_search(make_settings, given: str, used: str) -> None:
+    assert make_settings(RUN_AT=given).run_at == used
+
+
+@pytest.mark.parametrize("value", ["8", "08.30", "24:00", "12:60", "morning", "08:00:00"])
+def test_a_strange_time_is_explained(make_settings, value: str) -> None:
+    with pytest.raises(SettingsError, match=f"RUN_AT={value}"):
+        make_settings(RUN_AT=value)
+
+
 def test_prices_are_never_guessed(make_settings) -> None:
     assert make_settings().prices == {}
     settings = make_settings(AI_PRICES="model-a:1/5, model-b: 2 / 10 / 0.2 / 2.5")

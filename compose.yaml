@@ -1,0 +1,54 @@
+# The demo, with made-up data and no accounts. Then open http://127.0.0.1:8765
+#   docker compose up --build
+#
+# Your own agent and dashboard. They only start when they are named, see docs/running.md
+#   docker compose run --rm agent setup
+#   docker compose up --build --detach agent dashboard
+
+name: internos
+
+x-limits: &limits
+  build: .
+  image: internos
+  init: true
+  # The program can write to /data and /tmp, and has no rights on this computer.
+  read_only: true
+  tmpfs: /tmp
+  cap_drop: [ALL]
+  security_opt: ["no-new-privileges:true"]
+  logging:
+    options: { max-size: 1m, max-file: "3" }
+
+x-own-data: &own-data
+  profiles: [own]
+  volumes: ["${INTERNOS_DATA:-./data}:/data"]
+  # On Linux, the files belong to the user with this number: see `id -u` and `id -g`.
+  user: "${INTERNOS_UID:-1000}:${INTERNOS_GID:-1000}"
+  restart: unless-stopped
+
+x-pages: &pages
+  # Only for this computer. Without the address, the whole network could open the pages.
+  ports: ["127.0.0.1:${INTERNOS_PORT:-8765}:${INTERNOS_PORT:-8765}"]
+  healthcheck:
+    test:
+      - CMD
+      - python
+      - -c
+      - "import urllib.request as r; r.urlopen('http://127.0.0.1:${INTERNOS_PORT:-8765}/api/v1/health', timeout=3)"
+    interval: 30s
+    timeout: 5s
+    start_period: 20s
+    start_interval: 1s
+
+services:
+  demo:
+    <<: [*limits, *pages]
+    command: [dashboard, --demo, --container, --no-browser, --port, "${INTERNOS_PORT:-8765}"]
+
+  agent:
+    <<: [*limits, *own-data]
+    command: [start]
+
+  dashboard:
+    <<: [*limits, *own-data, *pages]
+    command: [dashboard, --container, --no-browser, --port, "${INTERNOS_PORT:-8765}"]
