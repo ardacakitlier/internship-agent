@@ -996,7 +996,7 @@ describe("skills", () => {
     const score = { skills: 58, commute: 0, minimum: 60, keywords };
     const byRules = openApp("/discover?job=1", { "jobs/1": { ...jobDetail, match, score } });
     expect(await parts()).toHaveTextContent(
-      "To begin with30Skills23 / 55Interests (backend)5 / 15Long tripNot lowered" +
+      "Every listing starts with30Skills23 / 55Interests (backend)5 / 15Long tripNot lowered" +
         "Technical match58Your minimum for a recommendation60",
     );
     byRules.unmount();

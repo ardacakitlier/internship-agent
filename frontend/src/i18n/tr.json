@@ -109,7 +109,7 @@
     "rejection": "Ret"
   },
   "statusHint": {
-    "new": "Bulundu ama önerilmedi: puanı alt sınırının altında, sırada bekliyor ya da kurallar karar veremiyor.",
+    "new": "Bulundu ama önerilmedi: ya karşılanmayan bir şart var, ya puanı alt sınırının altında ya da sırada bekliyor.",
     "rejected": "İlandaki bir şey profiline uymuyor.",
     "offered": "Telegram'dan sana gönderildi. Yanıtını bekliyor.",
     "skipped": "Geç düğmesine bastın.",
@@ -307,7 +307,7 @@
     "status": "Durum",
     "place": "Yer",
     "work": "Çalışma",
-    "minScore": "Uyum",
+    "minScore": "Eşleşme",
     "minScoreValue": "En az {{score, number}}",
     "openMatches": "Başvuruya açık",
     "openMatchesHint": "Önerilen ve hâlâ yayında olan ilanlar. Başvurmadın, geçmedin ve yolda bir mail yok.",
@@ -326,7 +326,7 @@
     "empty": "Henüz staj yok",
     "emptyHint": "Program ilk aramasında bu listeyi doldurur. “internship-agent start” çalıştır.",
     "noMatch": "Bu filtrelere uyan staj yok",
-    "noMatchHint": "Bir filtreyi kaldır ya da uyum puanını düşür."
+    "noMatchHint": "Bir filtreyi kaldır ya da eşleşme puanını düşür."
   },
   "job": {
     "details": "Staj ayrıntıları",
@@ -378,7 +378,7 @@
     "scoreByAi": "Beceri ve ilgi alanlarını, ilanın tamamını okuyan yapay zekâ değerlendirdi. Gerisini ajanın kendi kuralları hesapladı.",
     "scoreNone": "yok",
     "scoreOutdated": "Beceri ve ilgi alanları, profilinin veya kuralların önceki haliyle kelimelerden sayıldı.",
-    "scoreStart": "Başlangıç",
+    "scoreStart": "Her ilanın başlangıç puanı",
     "scoreForSkills": "Beceriler",
     "scoreForInterests": "İlgi alanları",
     "scorePart": "{{points, number}} / {{most, number}}",
@@ -467,7 +467,7 @@
     "oneWay": "Tek yön",
     "onTheWay": "Yolda geçen süre",
     "noTrip": "Yol yok",
-    "score": "Uyum puanı",
+    "score": "Eşleşme puanı",
     "noPoints": "Düşmedi",
     "pointsOff_one": "{{count, number}} puan düştü",
     "pointsOff_other": "{{count, number}} puan düştü",
@@ -864,7 +864,7 @@
     "yes": "Evet",
     "no": "Hayır",
     "search": "Arama tercihleri",
-    "minScore": "En düşük uyum puanı",
+    "minScore": "En düşük teknik eşleşme puanı",
     "maxOffers": "Günlük öneri",
     "cv": "CV",
     "cvYes": "CV dosyası bulundu",
