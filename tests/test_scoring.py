@@ -1,11 +1,11 @@
-from datetime import UTC, datetime
+from datetime import UTC, datetime, time
 
 import pytest
 
 from internship_agent.agenda import Interview, leave_home
 from internship_agent.models import Decision
-from internship_agent.profile import Place
-from internship_agent.scoring import decide, minutes_to
+from internship_agent.profile import WEEKDAYS, BusyBlock, Place
+from internship_agent.scoring import Trip, decide, minutes_to, week_fit
 from internship_agent.store import StoredJob
 from internship_agent.transit import CITY_CENTRE
 
@@ -222,3 +222,61 @@ def test_the_way_to_an_interview(make_job, make_assessment) -> None:
     assert minutes("Prosta 20", StoredJob(1, make_job(), "applied", facts, vague)) is None
     leave = leave_home(Interview(1, 1, "Intern", "Acme", start, start, ""), 25)
     assert f"{leave:%H:%M}" == "09:25", "in Warsaw, with ten minutes to spare"
+
+
+# --- To the minute ---
+
+
+def with_classes(profile, block: str, **days: str):
+    """From 09:00 to 17:00, with the same class on every day that has no other one."""
+    blocks = {day: [BusyBlock.parse(days.get(day, block))] for day in WEEKDAYS}
+    hours = {"work_start": time(9), "work_end": time(17), "weekly_busy": blocks}
+    return profile.model_copy(update=hours)
+
+
+@pytest.mark.parametrize(
+    ("last", "free", "fits"),
+    [("13:45-17:00 x", 23.75, "no"), ("14:00-17:00 x", 24, "yes"), ("14:15-17:00 x", 24.25, "yes")],
+)
+def test_a_quarter_of_an_hour_decides(
+    make_job, make_assessment, profile, last: str, free: float, fits: str
+) -> None:
+    """Four days with 4.75 hours, and one that makes the difference."""
+    student = with_classes(profile, "13:45-17:00 x", fri=last)
+    week = week_fit(student, 24, Trip())
+    assert (week.fits, week.free, week.total) == (fits, free, free)
+    decision = run(make_job(is_remote=True), make_assessment(weekly_hours=24), student)
+    assert decision.keep == (fits == "yes")
+    said = " ".join(decision.pros + decision.cons)
+    assert f"{free:g} h" in said, "the text and the decision give the same number"
+
+
+def test_a_quarter_of_an_hour_that_is_missing_every_week(profile) -> None:
+    student = with_classes(profile, "13:45-17:00 classes")
+    week = week_fit(student, 24, Trip())
+    assert (week.fits, week.free) == ("no", 23.75)
+    assert week_fit(student, 23, Trip()).fits == "yes"
+
+
+def test_one_minute_is_not_rounded_away(make_job, make_assessment, profile) -> None:
+    """Fractions of an hour would add up to a little more or less than 24."""
+    exact = with_classes(profile, "13:48-17:00 x")  # 4 h 48 min on five days
+    assert week_fit(exact, 24, Trip()).fits == "yes"
+    less = with_classes(profile, "13:48-17:00 x", fri="13:47-17:00 x")
+    decision = run(make_job(is_remote=True), make_assessment(weekly_hours=24), less)
+    assert not decision.keep
+    assert decision.cons == ["Needs 24 h a week, your classes leave 23.98 h"]
+    turkish = less.model_copy(update={"message_language": "tr"})
+    (said,) = run(make_job(is_remote=True), make_assessment(weekly_hours=24), turkish).cons
+    assert "23,98 saat" in said
+
+
+def test_an_unknown_office_is_still_a_maybe(make_job, make_assessment, profile) -> None:
+    student = with_classes(profile, "08:00-09:00 x")
+    facts = make_assessment(weekly_hours=38)
+    guessed = run(make_job(), facts, student, minutes=30)
+    assert guessed.keep
+    assert "40 h if it is close, 37.5 h" in guessed.cons[0]
+    known = run(make_job(lat=OFFICE[0], lon=OFFICE[1]), facts, student, minutes=30)
+    assert known.cons == ["Needs 38 h a week. The commute leaves only 37.5 of your 40 free hours"]
+    assert run(make_job(), make_assessment(weekly_hours=41), student, minutes=30).keep is False

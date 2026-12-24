@@ -470,6 +470,11 @@ class Texts:
     def __call__(self, key: str, **values: object) -> str:
         return _TEXTS[key][self._index].format(**values)
 
+    def hours(self, hours: float) -> str:
+        """'23.75', and '24' without a fraction. A minute is never rounded away."""
+        number = f"{round(hours, 2):g}"
+        return number.replace(".", ",") if self._index == 0 else number
+
     def day(self, day: date, with_year: bool = False) -> str:
         """'Thursday, 14 January', also on a computer that speaks another language."""
         weekday = self("weekdays").split()[day.weekday()]

@@ -18,6 +18,7 @@ from internship_agent.dashboard.queries import ReadOnlyStore
 from internship_agent.dashboard.views import web_link
 from internship_agent.models import Letter
 from internship_agent.profile import load_profile
+from internship_agent.scoring import decide
 from internship_agent.settings import CallLimits
 from internship_agent.store import (
     CALENDAR_FAILED_AT,
@@ -1448,3 +1449,32 @@ def test_problems_of_the_cv_page_are_explained(home: Path, ask) -> None:
     assert "SECRET" not in str(problem)
     (home / "private" / "profile.yaml").unlink()
     assert ask("cv", expect=404)["error"]["code"] == "profile_missing"
+
+
+def test_the_pages_and_the_decision_use_the_same_hours(
+    home: Path, add, ask, make_job, make_assessment
+) -> None:
+    """Classes until 09:00, work from 09:00, and half an hour from there to the office."""
+    path = home / "private" / "profile.yaml"
+    values = yaml.safe_load(path.read_text(encoding="utf-8"))
+    days = {day: ["08:00-09:00 class", "13:45-17:00 lab"] for day in ("mon", "tue")}
+    values |= {"work_start": "09:00", "work_end": "17:00", "weekly_busy": days}
+    path.write_text(yaml.safe_dump(values), encoding="utf-8")
+    needed = {"weekly_hours": 33}
+    job = add(80, **needed, commute_minutes=30, commute_is_exact=True)
+    remote = add(80, **needed, workplace="remote")
+    fit = ask(f"jobs/{job}")["fit"]
+    assert (fit["weekly_hours_before_commute"], fit["free_weekly_hours"]) == (33.5, 24)
+    assert (fit["hours"], ask(f"jobs/{remote}")["fit"]["hours"]) == ("no", "yes")
+    assert ask("profile")["availability"]["weekly_hours"] == 33.5
+
+    class HalfAnHour:
+        def minutes_to(self, target, from_campus: bool = False) -> int:
+            return 30
+
+    listing = make_job(lat=52.18, lon=21.0)
+    decision = decide(
+        listing, make_assessment(**needed), load_profile(path), HalfAnHour(), lambda _: None
+    )
+    assert not decision.keep
+    assert "leaves only 24 of your 33.5 free hours" in decision.cons[0]

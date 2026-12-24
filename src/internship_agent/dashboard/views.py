@@ -205,11 +205,10 @@ class Jobs:
         # As in decide(): there are no classes in the summer, so the week does not matter.
         is_summer = assessment is not None and assessment.runs_during_term is False
         week = week_fit(profile, needed or 0, trip)
-        total = available_weekly_hours(profile)
         is_near = minutes is not None and minutes <= profile.max_commute_minutes
         return schemas.Fit(
-            free_weekly_hours=min(week.free, total),  # never rounded above the profile page
-            weekly_hours_before_commute=total,
+            free_weekly_hours=week.free,
+            weekly_hours_before_commute=week.total,
             hours="yes" if is_summer else None if needed is None else week.fits,
             max_commute_minutes=profile.max_commute_minutes,
             commute=("yes" if is_near else "no") if is_exact and minutes is not None else None,
