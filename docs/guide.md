@@ -1,0 +1,286 @@
+# Guide
+
+What each part of InternOS does, and what it does not do. How to install and run it stands in
+[Running InternOS](running.md), and how it is built in [Architecture](architecture.md).
+
+- [Finding internships](#finding-internships)
+- [The dashboard](#the-dashboard)
+- [Sending an application](#sending-an-application)
+- [After you applied](#after-you-applied)
+- [Your calendar](#your-calendar)
+- [Your CV](#your-cv)
+- [Is it working?](#is-it-working)
+- [Limits](#limits)
+
+## Finding internships
+
+**Sources.** Public job APIs of 20 companies with Warsaw offices (Greenhouse, Ashby, Lever,
+SmartRecruiters), the Adzuna API, and the alert emails that LinkedIn, Pracuj.pl, OLX, Indeed and
+Just Join IT send you. It does not scrape those sites or log in to them.
+
+**Same opening or not.** An opening is known by the id its hiring system gives it, so two teams can
+use one title and both are shown. A copy on another site is matched by company and title, and only
+if the team, place, period and date do not disagree. When it is unclear, you see both.
+
+**The model reads, Python decides.** Claude turns a listing into facts: weekly hours, required
+languages, office address, how well the skills match. Ordinary, tested code compares those facts
+with your profile, so the same facts always give the same decision, and every rejection comes with
+its reason. Without Claude, a simpler keyword reader does the same job for free. Keywords can offer
+you a listing, but they never drop one for good: what they do not recommend is kept as undecided.
+
+**Commute.** The program reads Warsaw's public transport timetable (about 168,000 stop-to-stop hops
+on a weekday morning) and runs the
+[Connection Scan Algorithm](https://arxiv.org/abs/1703.05997) from your home. That gives the travel
+time to every stop in the city in about a second. Your home address is never sent to a maps
+service.
+
+![The commute page: remote, hybrid and office work compared, a map of travel times, and the trips](screenshots/commute.png)
+
+- **From home and from university.** With the optional `campus` in your profile, the program also
+  works out the trip from there, because that is where you start after classes.
+- **Remote, hybrid or in the office.** Some companies' pages state it. Otherwise, rules look for
+  clear words in English and Polish, such as "hybrid work, 2 days a week in the office". "Hybrid
+  cloud" does not count.
+- **What it costs.** Every minute over 30 takes half a point off the score, at most 15 points. Two
+  office days a week cost two fifths of that. Hybrid work that does not say how many days counts
+  like five. A trip over your own limit rules a listing out, however rare it is.
+- **The map** is drawn on your computer from the same travel times, so no map service learns where
+  you look. In the demo, times are only estimated from the distance. With your own data, metro and
+  tram lines show. Its darkest squares show which part of the city you live in, so think of that
+  before you share a picture of it.
+
+**Skills.** A fixed catalogue of about 120 technologies finds their names in every listing. It is free,
+gives the same answer every time, and needs no AI.
+
+![The skills page: technologies by the number of listings that ask for them, and what is worth learning next](screenshots/skills.png)
+
+- **It reads lists, not only words.** "Java or Kotlin" is one wish that either one fulfils, and what
+  stands under "Nice to have" is counted apart. "Go to our page" does not ask for Go. Whoever knows
+  FastAPI knows Python, but not the other way round.
+- **Only listings that a skill could open up count.** Where the language, the hours or the trip rule a
+  listing out, one more technology would not help.
+- **What is worth learning** is worked out step by step. Each time, the skill that the most listings
+  still require comes first, and listings where nothing else is missing count twice. The steps before
+  it count as learned, so of "Power BI or Tableau" it suggests one.
+- **A score explains itself.** Every listing shows the points for skills and interests, what a long
+  trip took off, and your own minimum. If the score comes from keywords, it names the words that
+  counted.
+- **It only sees names.** A technology that a listing mentions in passing counts as well, and one that
+  is not in the catalogue is found only if your profile names it.
+
+**Hours.** Each day counts with its longest free stretch between 8:00 and 18:00, from four hours up
+to eight. For one listing, the trip between classes and the office is taken off as well, so it can
+show fewer hours than your profile. Then it names both: "The commute leaves 24 of your 25 free
+hours".
+
+## The dashboard
+
+`internship-agent dashboard` shows your own data at `http://127.0.0.1:8765`. It works next to
+`internship-agent start`, or without it. `--port` changes the port, and `--no-browser` only prints
+the address.
+
+| Page | What it shows |
+|---|---|
+| Overview | what waits for your answer, what was found, the best matches, opportunities by state, the last search and the schedule |
+| Discover | every listing, with search, filters, sorting and pages |
+| Applications | every listing that was suggested to you, from the draft to the interview, job offer or rejection, each with its history |
+| Calendar | one week with classes, imported events, interviews, what collides and what stays free |
+| Commute | a map of Warsaw in travel times, the trip to every open listing, and remote, hybrid and office work side by side |
+| Skills | which technologies open listings ask for, which of them you have, and what is worth learning next |
+| CV | your CV as a listing asks for it, what a program can read in the file, and which version each company got |
+| Analytics | how many applications were answered, how long that took, weeks and months, companies, positions and sources, and what the AI cost |
+| AI usage | what is left today and this month, tokens, cached answers, estimated cost, daily charts |
+| Profile | your week with its free and counted hours, skills, languages and commute limit |
+| Settings | theme and language, a read-only view of the configuration, and when each service last worked |
+
+| | |
+|---|---|
+| ![The list of internships with match, place, commute, hours and status](screenshots/discover.png) | ![The overview in light mode](screenshots/overview-light.png) |
+
+English and Turkish, dark and light. Ctrl+K searches and jumps, and everything works with the
+keyboard.
+
+A listing is **open to apply** when it is recommended, was shown by a source in the last 30 days, and
+is neither answered nor being sent. "Strong matches" counts those that reach the score, and opens
+exactly that list. Everything else stays in Discover and Applications.
+
+**Needs your attention** counts what only you can settle: emails whose delivery is unconfirmed,
+answers of companies to read, interviews without a time, emails that failed, letters to approve and
+suggestions to decide on.
+Every number opens its list. The answer itself is given in Telegram.
+
+**It only looks.** The dashboard has no button that searches, sends, or asks the AI. Applying stays
+in Telegram, with the preview and the approval described below. Opening or refreshing a page costs
+nothing.
+
+**It does not guess.** What a listing does not say is shown as "Not stated". A travel time that is
+only an estimate says so. A history that began before this version recorded it is marked as
+incomplete, and an assessment made for an older profile says that too. The settings page shows what
+the agent's own records prove, such as "Worked 10 hours ago", and otherwise "Filled in, not checked".
+
+<img src="screenshots/mobile.png" width="260" alt="The overview on a phone-sized screen">
+
+## Sending an application
+
+- An email leaves only after a button press on a preview of that same email. Pressing twice sends
+  it once, and pressing an old preview sends nothing.
+- Skipping an internship closes its open preview too.
+- If your CV or your details change after the preview, that preview cannot be sent. You get a new
+  one to approve.
+- An email whose fate is unknown is never sent again by itself. That happens when the program is
+  closed in the middle of sending, or when Gmail takes the text and the answer never arrives. The bot
+  asks you to look in Sent, and only your answer decides what happens next.
+- Test mode is the default. Emails are saved as files until `SEND_EMAILS=true`.
+
+## After you applied
+
+`/applications` on Telegram lists what you applied to. One press records an interview, a job offer or
+a rejection, and another press corrects it. The dashboard shows the stage and the whole history.
+
+![Submitted applications: applied with an answer to read, interview, job offer and rejection](screenshots/applications.png)
+
+With `READ_REPLIES=true` in `.env`, `start` also looks for answers in your Gmail inbox, every half
+hour and only while an application is open. It then names the application on Telegram, says what the
+email looks like, and asks you to read it in Gmail and press what is true.
+
+- **It finds an answer** by the id of the email it answers, by the sender's address or company, or by
+  the company's name in the sender or subject. Only then is the text of an email downloaded, at most
+  its first 500 kB.
+- **It guesses the meaning** with rules in [`replies.py`](../src/internship_agent/replies.py) that know
+  English and Polish. They leave out quoted text and sentences about what may happen, such as "if
+  your profile matches, we will invite you".
+- **It never decides.** A guess changes no stage, because a missed interview costs more than one
+  press. When a mail fits two applications, it asks which one is meant. Later emails about an
+  interview that you have recorded are announced, but ask nothing.
+- **It keeps nothing of the email.** The inbox is opened read-only. The text goes to no AI and no
+  other service, and not to Telegram either. The database keeps the time, the guess and a
+  fingerprint of the email's id. Errors are described in fixed words, never in the server's.
+- **It rather tells you twice than never.** An answer counts as reported only when Telegram has
+  accepted the message, and a scan that Gmail refused is repeated from the same day.
+
+## Your calendar
+
+![One week with classes, imported events, two interviews, a clash, and the free hours](screenshots/calendar.png)
+
+When you record an interview on Telegram, the bot asks when it is. Reply in your own words, such as
+`14.01 15:30-16:30 Google Meet` or `tomorrow 10:00 Prosta 20`, in English or Turkish. It repeats what
+it understood with the weekday, says what else takes place at that time, and offers a link that adds
+the interview to Google Calendar. Another reply moves the interview. While `start` runs, it reminds you
+a day and two hours before. When the place is the office from the listing, it also says when to leave
+home.
+
+`/calendar` lists the next seven days on Telegram. The dashboard shows any week, and has all interviews
+to come as an `.ics` file.
+
+**Your timetable** can come from an `.ics` file, which USOS and most calendars can save:
+
+```
+internship-agent calendar import timetable.ics   # again later: replaces the first copy
+internship-agent calendar list
+internship-agent calendar remove timetable
+internship-agent calendar export interviews.ics  # your interviews, for another calendar
+```
+
+Or set `CALENDAR_ICS_URL` in `.env` to the secret iCal address of a calendar, for example of Google
+Calendar. `start` then reads it every three hours. If that fails, it says so once and keeps the last
+copy.
+
+- **A class is what repeats.** An event on the same weekday at the same time, at least three times
+  around today, counts as a class of your usual week, like those in your profile. From then on it takes
+  hours away from listings too, and the dashboard shows it in your profile. Everything else blocks
+  only its own day.
+- **Free time** is what stays of your working hours from Monday to Friday, in pieces of half an hour or
+  more. All-day events and events marked as free block nothing, and cancelled ones are left out.
+- **A calendar can contain anything,** also invitations from strangers. Events that make no sense are
+  left out. A file with nothing but such events, more than 5,000 events or a redirect to an address
+  without encryption is refused, and the last copy stays.
+- **All times are in Warsaw.** Files with other time zones are converted, and the days when the clock
+  changes are tested.
+- **It stays on your computer.** Imported events are copied into `private/agent.db`. The AI never
+  gets them, and they are not in the exported file. Without the link, no calendar service is contacted.
+  "Add to Google Calendar" sends only that interview, and only when you press it.
+- **It writes to no calendar by itself.** There is no Google sign-in, on purpose: reading an iCal address
+  needs no permission to change anything.
+
+## Your CV
+
+InternOS sends the file at `private/cv.pdf`, and that can stay all you need. Or let the program make
+your CV: copy [`cv.example.yaml`](../cv.example.yaml) to `private/cv.yaml`, add your jobs and
+the details of your projects, and run:
+
+```
+internship-agent cv build --open      # the PDF for all listings
+internship-agent cv use 1             # send version 1 from now on; "cv own" goes back to your file
+internship-agent cv build 12 --open   # for listing 12, and only for it
+internship-agent cv check 12          # what a program can read in it, and what the listing asks for
+internship-agent cv letter 12         # the letter for listing 12 as a PDF, for a form
+internship-agent cv                   # all versions, and which company got which
+```
+
+![The CV page: the CV in the order that a listing asks for, what the listing asks for, and the file that is sent](screenshots/cv.png)
+
+- **It invents nothing.** The PDF contains only what stands in your two files. For a listing, rules
+  change the order: skills and projects that it asks for come first. If that takes more than one
+  page, projects that show nothing of it are left out, and you are told which. No AI is asked, and it
+  never gets `cv.yaml`.
+- **It gives advice, and leaves the rest to you.** For each thing a listing asks for, it says whether
+  your CV shows it in a job or project, only lists it, uses another word for it, or does not have it.
+  A letter that names a technology missing from your profile gets a warning above its preview.
+- **It checks what programs need.** Employers read CVs with programs (ATS). None of them publishes its
+  score, so InternOS does not make one up. It opens the file that will be sent and looks at what can go
+  wrong in any of them: text that cannot be read, missing contact details, unusual headings, too many
+  pages, skills that are not named.
+- **Every version is kept.** A new one is a new file and is not sent by itself, unless you made it for
+  that listing. The preview on Telegram names the version, and the approval holds for exactly that
+  file. What a company got can neither be overwritten nor removed with the program. If you send your own
+  file, a copy of it is kept as well.
+
+## Is it working?
+
+The Analytics page looks back: from the listings that were found to the job offer, week by week, and
+by company, position and source.
+
+![Analytics: submitted applications, how many were answered, led to an interview or a job offer, how long answers take, and the steps from a listing to an application](screenshots/analytics.png)
+
+- **An answer counts once you have noted it.** What the rules guess about an email changes no number.
+  Such answers wait on their own line until you say on Telegram what they mean.
+- **No percentage below ten.** One interview after two applications is not a success rate of 50%. Until
+  there are ten, the page shows only the counts.
+- **What was not recorded is not filled in.** Weeks and months that an older version recorded only in
+  part are left out, and the current one is marked as unfinished. An answer that you noted without an
+  email counts from the day of your note.
+- **Companies and positions are grouped by rules.** "Acme sp. z o.o." and "ACME" are one company.
+  Positions are read from the title in [`positions.py`](../src/internship_agent/dashboard/positions.py),
+  and an unclear title goes to "Other". The AI is not asked.
+- **The cost is an estimate** from the prices in your `.env`, like everywhere in InternOS. The cost per
+  application includes the listings that led to nothing, and the page says when a price is missing.
+
+## Limits
+
+- The dashboard is for one person on one computer. It has no accounts.
+- An answer is noticed only in the inbox of the Gmail address that sends your applications. An email
+  in Spam, a call, or a message on a company's site is not. Record those with `/applications`.
+- The rules can misread an answer or miss one, and an answer in a language other than English and
+  Polish is only reported, not understood. They were tested on made-up emails, not on real ones.
+- The program guesses no time of an interview from an email. You enter it, because the email's text is
+  not kept, and a wrong time would cost more than one message.
+- Reminders need `start` to run. A linked calendar can be hours old, because Google itself refreshes
+  the iCal address only now and then.
+- The reasons for and against a listing are shown as they were written during the search, in the
+  language of your Telegram messages. Listings stay in their own language.
+- The pages are built once after the installation, and again after an update.
+- Many companies accept applications only through a form on their site. For those, the bot writes
+  the letter and gives the link, and you fill in the form.
+- Many listings do not give the office address. The bot then shows the time to the city centre,
+  says so, and does not reject the listing because of that estimate.
+- Travel times are typical for leaving between 7:30 and 8:10 on a normal weekday. The way from
+  university in the afternoon can take a little longer or shorter.
+- Listings that were judged by an earlier version show no trip from university, no hybrid work and no
+  points for the trip, until they are judged again.
+- The CV has one layout and English headings. A letter as a PDF has the language of the letter. Which
+  version went out is recorded from now on, and not for applications from before.
+- The checks of a CV find what makes it unreadable. They do not say how well it is written.
+- Without Claude, matching is by keywords, so expect some odd scores. `preview` lists the undecided
+  listings with the reasons, and `/status` counts them.
+- A listing that no source has shown for 30 days is treated as closed. It is not read or recommended
+  anymore, but stays in the lists. When any source shows it again, it is open again.

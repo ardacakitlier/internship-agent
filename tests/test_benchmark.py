@@ -1,4 +1,4 @@
-"""The benchmark in the README still runs, and still finds what the README says."""
+"""The benchmark still runs, and still finds what docs/ai-modes.md says."""
 
 import importlib.util
 import sys

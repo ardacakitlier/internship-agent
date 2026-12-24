@@ -64,3 +64,72 @@ jobs:
         run: |
           pip wheel .. --no-deps -w /tmp/wheel
           python -m zipfile -l /tmp/wheel/*.whl | grep internship_agent/dashboard/static/index.html
+
+  install:
+    runs-on: ${{ matrix.os }}
+    strategy:
+      matrix:
+        include:
+          - { os: ubuntu-latest, python: "3.12", programs: .venv/bin }
+          - { os: windows-latest, python: "3.14", programs: .venv/Scripts }
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: ${{ matrix.python }}
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+      - run: python install.py
+      - run: test -f src/internship_agent/dashboard/static/index.html
+      - run: ${{ matrix.programs }}/internship-agent demo
+
+  docker:
+    runs-on: ubuntu-latest
+    env:
+      PAGE: http://127.0.0.1:8765
+    steps:
+      - uses: actions/checkout@v7
+      - name: Personal files do not even reach the build
+        run: |
+          mkdir -p private src/private data/private
+          for file in .env private/profile.yaml src/.env src/private/agent.db data/private/cv.pdf; do
+            echo personal-decoy > "$file"
+          done
+          printf 'FROM python:3.14-slim\nCOPY . /context\n' | docker build --tag context --file - .
+          docker run --rm context test -f /context/src/internship_agent/cli.py
+          docker run --rm context grep -r personal-decoy /context && exit 1
+          rm -r .env private src/.env src/private data/private
+      - run: docker compose build
+      - name: One command shows the demo, on this computer only
+        run: |
+          docker compose up --detach --wait
+          curl -fsS $PAGE/api/v1/health | grep '"is_demo":true'
+          curl -fsS $PAGE/ | grep 'id="root"'
+          test "$(curl -s -o /dev/null -w '%{http_code}' -H 'Host: example.com' $PAGE/)" = 400
+          docker compose port demo 8765 | grep '^127.0.0.1:'
+          test "$(docker compose ps --services)" = demo
+          docker compose exec -T demo touch /tmp/allowed
+          docker compose exec -T demo touch /usr/local/not-allowed && exit 1
+          docker compose stop --timeout 10
+          test "$(docker inspect --format '{{.State.ExitCode}}' internos-demo-1)" = 0
+          docker compose down
+      - name: Own data, a backup and the way back
+        run: |
+          export INTERNOS_UID=$(id -u) INTERNOS_GID=$(id -g)
+          agent="docker compose run --rm -T agent"
+          docker compose run --rm -T --entrypoint date agent +%Z | grep -E '^CES?T$'
+          mkdir data/private && cp profile.example.yaml data/private/profile.yaml
+          $agent usage
+          docker compose up --detach --wait dashboard
+          curl -fsS $PAGE/api/v1/health | grep '"is_demo":false'
+          $agent backup
+          docker compose down dashboard
+          mv data/private data/before
+          $agent restore "before/backups/$(ls data/before/backups)"
+          cmp profile.example.yaml data/private/profile.yaml
+          test -f data/private/agent.db
+          git status --porcelain | wc -l | grep '^0$'

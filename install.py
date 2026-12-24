@@ -51,9 +51,10 @@ def main():
     except subprocess.CalledProcessError as error:
         sys.exit("\nThis step failed: " + " ".join(error.cmd))
     program = PROGRAMS / "internship-agent"
-    print("\nReady. Next:")
-    print(f"  {program} dashboard --demo    look around, with made-up data")
-    print(f"  {program} setup               set up your own")
+    name = program.relative_to(HERE)
+    print("\nReady. Next, in this folder:")
+    print(f"  {name} dashboard --demo    look around, with made-up data")
+    print(f"  {name} setup               set up your own")
     if args.demo and has_pages:
         with suppress(KeyboardInterrupt):
             run(program, "dashboard", "--demo")

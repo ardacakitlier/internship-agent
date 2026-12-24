@@ -77,11 +77,14 @@ def restore_backup(settings: Settings, path: Path) -> Backup:
         raise BackupError(f"{path} yok / not found")
     if private.is_dir() and any(entry.name not in _LEFT_OUT for entry in private.iterdir()):
         raise BackupError(
-            f"{private} boş değil. Klasörün adını değiştirip yeniden dene. Hiçbir şey değişmedi.\n"
-            f"{private} is not empty. Rename the folder and try again. Nothing was changed."
+            f"{private} boş değil. Klasörün adını private-old yapıp yeniden dene. "
+            "Hiçbir şey değişmedi.\n"
+            f"{private} is not empty. Rename the folder to private-old and try again. "
+            "Nothing was changed."
         )
     settings.home.mkdir(parents=True, exist_ok=True)
-    # Next to its place, because only then moving it there cannot stop halfway through a file.
+    # Next to its place, because only then moving it there cannot stop halfway through a file. Git
+    # ignores the name, as it does `private-old`.
     with tempfile.TemporaryDirectory(
         dir=settings.home, prefix="private.restoring-", ignore_cleanup_errors=True
     ) as name:

@@ -4,6 +4,7 @@ import json
 import os
 import sqlite3
 import stat
+import subprocess
 import sys
 import zipfile
 from contextlib import closing
@@ -135,6 +136,23 @@ def test_a_damaged_database_is_not_backed_up(old_home: Settings) -> None:
     with pytest.raises(BackupError, match="is damaged"):
         write_backup(old_home, None, NOW)
     assert list((old_home.private / "backups").iterdir()) == [], "no half backup"
+
+
+def test_git_ignores_what_a_restore_leaves_behind() -> None:
+    root = Path(__file__).parents[1]
+    names = [
+        "private-old/a",
+        "private.restoring-x/a",
+        "private/a",
+        "internos-2026.zip",
+        "data/.env",
+    ]
+    done = subprocess.run(
+        ["git", "check-ignore", "--no-index", *names], cwd=root, capture_output=True, text=True
+    )
+    if done.returncode == 128:
+        pytest.skip("not a git repository")
+    assert done.stdout.split() == names
 
 
 def test_nothing_to_back_up(new_home: Settings) -> None:
