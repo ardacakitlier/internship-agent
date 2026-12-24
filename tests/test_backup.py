@@ -64,7 +64,7 @@ def test_everything_comes_back(tmp_path: Path, new_home: Settings) -> None:
         path.write_bytes(b"left out")
 
     made = write_backup(old, None, NOW)
-    back = restore_backup(new_home, made.path)
+    back = restore_backup(new_home, made.path, NOW)
 
     assert made.path.parent == old.private / "backups"
     assert (back.made_at, back.files) == (NOW, made.files)
@@ -97,7 +97,7 @@ def test_a_backup_while_the_program_writes(old_home: Settings, new_home: Setting
         other.execute("UPDATE jobs SET status = 'applied'")
         made = write_backup(old_home, None, NOW)
         other.commit()
-    restore_backup(new_home, made.path)
+    restore_backup(new_home, made.path, NOW)
     assert [job["status"] for job in rows(new_home.database)["jobs"]] == ["offered"]
 
 
@@ -117,7 +117,7 @@ def test_a_restore_replaces_nothing(old_home: Settings) -> None:
     made = write_backup(old_home, None, NOW)
     before = old_home.database.read_bytes()
     with pytest.raises(BackupError, match="is not empty"):
-        restore_backup(old_home, made.path)
+        restore_backup(old_home, made.path, NOW)
     assert old_home.database.read_bytes() == before
 
 
@@ -125,7 +125,7 @@ def test_only_a_timetable_and_backups_are_no_obstacle(old_home, new_home: Settin
     for name in ("transit", "backups"):
         (new_home.private / name).mkdir(parents=True)
     made = write_backup(old_home, new_home.private / "backups", NOW)
-    restore_backup(new_home, made.path)
+    restore_backup(new_home, made.path, NOW)
     assert new_home.database.exists() and made.path.exists()
 
 
@@ -172,7 +172,7 @@ def test_nothing_to_back_up(new_home: Settings) -> None:
 def test_a_file_from_elsewhere_is_refused(tmp_path: Path, new_home: Settings, name: str) -> None:
     path = zip_with(tmp_path / "b.zip", {"private/profile.yaml": b"name: Ada", name: b"x"})
     with pytest.raises(BackupError, match="another place"):
-        restore_backup(new_home, path)
+        restore_backup(new_home, path, NOW)
     assert list(new_home.home.iterdir()) == []
     assert not list(tmp_path.rglob("outside.txt"))
 
@@ -194,14 +194,14 @@ def test_an_unusable_file_changes_nothing(tmp_path: Path, old_home, new_home: Se
     zip_with(tmp_path / "undated.zip", {"private/profile.yaml": b""}, made_at=None)
     for name in ("foreign", "text", "cut", "bad", "db", "newer-db", "newer", "undated", "missing"):
         with pytest.raises(BackupError):
-            restore_backup(new_home, tmp_path / f"{name}.zip")
+            restore_backup(new_home, tmp_path / f"{name}.zip", NOW)
         assert not new_home.home.exists() or list(new_home.home.iterdir()) == [], name
 
 
 def test_an_older_backup_is_brought_up_to_date(old_home: Settings, new_home: Settings) -> None:
     with closing(sqlite3.connect(old_home.database)) as db:
         db.executescript(f"{WITHOUT_VERSION_7} PRAGMA user_version = 6;")
-    restore_backup(new_home, write_backup(old_home, None, NOW).path)
+    restore_backup(new_home, write_backup(old_home, None, NOW).path, NOW)
     with closing(sqlite3.connect(new_home.database)) as db:
         assert db.execute("PRAGMA user_version").fetchone()[0] == SCHEMA_VERSION
     assert len(rows(new_home.database)["jobs"]) == 1
@@ -225,8 +225,14 @@ def test_numbers_from_after_the_backup_are_not_used_again(
             return {newest, interview.id, version.id}
 
     given_before = add_one_of_each(old_home)
-    restore_backup(new_home, made.path)
-    assert min(add_one_of_each(new_home)) > 1000 > max(given_before)
+    restore_backup(new_home, made.path, NOW)
+    given_after = add_one_of_each(new_home)
+    assert min(given_after) > 1000 > max(given_before)
+
+    # The same backup once more, half an hour later.
+    new_home.private.rename(new_home.home / "private-old")
+    restore_backup(new_home, made.path, NOW + timedelta(minutes=30))
+    assert min(add_one_of_each(new_home)) > max(given_after) + 100
 
 
 def test_an_open_letter_has_to_be_approved_again(old_home: Settings, new_home: Settings) -> None:
@@ -234,7 +240,7 @@ def test_an_open_letter_has_to_be_approved_again(old_home: Settings, new_home: S
     with closing(Store(old_home.database)) as store:
         store.save_draft(1, "jobs@example.com", Letter(subject="Hello", body="Text"), "hash")
         store.link_draft_message(1, 7)
-    restore_backup(new_home, write_backup(old_home, None, NOW).path)
+    restore_backup(new_home, write_backup(old_home, None, NOW).path, NOW)
     with closing(Store(new_home.database)) as store:
         assert store.claim_draft(1, 7, "hash") == "changed"
         assert store.draft(1).status == "draft"
@@ -243,7 +249,7 @@ def test_an_open_letter_has_to_be_approved_again(old_home: Settings, new_home: S
 @pytest.mark.skipif(os.name != "posix", reason="Windows protects the folders of a user itself")
 def test_other_accounts_cannot_read_it(old_home: Settings, new_home: Settings) -> None:
     made = write_backup(old_home, None, NOW)
-    restore_backup(new_home, made.path)
+    restore_backup(new_home, made.path, NOW)
     assert stat.S_IMODE(made.path.stat().st_mode) == 0o600
     assert stat.S_IMODE(new_home.private.stat().st_mode) == 0o700
 

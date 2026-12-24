@@ -70,7 +70,7 @@ def write_backup(settings: Settings, target: Path | None, now: datetime) -> Back
     return Backup(path, now, len(files) + database.exists())
 
 
-def restore_backup(settings: Settings, path: Path) -> Backup:
+def restore_backup(settings: Settings, path: Path, now: datetime) -> Backup:
     """Checks the whole file first. A backup from an older version is brought up to date."""
     private = settings.private
     if not path.is_file():
@@ -100,7 +100,7 @@ def restore_backup(settings: Settings, path: Path) -> Backup:
             raise _not_usable(path, error) from error
         if (database := folder / settings.database.name).exists():
             try:
-                _prepare_database(database)
+                _prepare_database(database, now)
             except sqlite3.Error as error:
                 raise _not_usable(path, error) from error
         private.mkdir(exist_ok=True)
@@ -173,10 +173,10 @@ def _not_usable(path: Path, reason: Exception) -> BackupError:
     return BackupError(f"{path}: bu yedek kullanılamıyor / this backup cannot be used ({reason})")
 
 
-def _prepare_database(path: Path) -> None:
+def _prepare_database(path: Path, now: datetime) -> None:
     with closing(sqlite3.connect(path)) as database:
         _check(database)
         if database.execute("PRAGMA user_version").fetchone()[0] > SCHEMA_VERSION:
             raise sqlite3.DatabaseError("made by a newer version")
     with closing(Store(path)) as store:
-        store.continue_from_backup()
+        store.continue_from_backup(now)

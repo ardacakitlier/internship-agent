@@ -296,7 +296,7 @@ def backup(settings: Settings, target: Path | None) -> None:
 
 
 def restore(settings: Settings, path: Path) -> None:
-    made = restore_backup(settings, path)
+    made = restore_backup(settings, path, datetime.now(UTC))
     print(
         f"✅ {settings.private}: {made.files} dosya / files, {made.made_at.astimezone():%Y-%m-%d}"
     )
