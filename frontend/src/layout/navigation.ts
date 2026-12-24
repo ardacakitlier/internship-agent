@@ -1,5 +1,6 @@
 import {
   CalendarDays,
+  ChartColumnIncreasing,
   Compass,
   FileText,
   Gauge,
@@ -22,6 +23,7 @@ export interface PageLink {
     | "commute"
     | "skills"
     | "cv"
+    | "analytics"
     | "usage"
     | "profile"
     | "settings";
@@ -37,6 +39,7 @@ export const PAGES: PageLink[] = [
   { path: "/commute", name: "commute", icon: Route },
   { path: "/skills", name: "skills", icon: GraduationCap },
   { path: "/cv", name: "cv", icon: FileText },
+  { path: "/analytics", name: "analytics", icon: ChartColumnIncreasing },
   { path: "/usage", name: "usage", icon: Gauge },
   { path: "/profile", name: "profile", icon: UserRound },
   { path: "/settings", name: "settings", icon: Settings2 },

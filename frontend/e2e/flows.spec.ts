@@ -55,7 +55,7 @@ test("clears filters and moves between pages", async ({ page }) => {
   await visit(page, "/discover?min_score=90&work=remote");
   await expect(page.getByText("2 internships")).toBeVisible();
   await page.getByRole("button", { name: "Clear filters" }).click();
-  await expect(page.getByText("42 internships")).toBeVisible();
+  await expect(page.getByText("45 internships")).toBeVisible();
   await page.getByRole("button", { name: "Next" }).click();
   await expect(page.getByText("Page 2 of 2")).toBeVisible();
   await expect(page.getByRole("button", { name: "Next" })).toBeDisabled();
@@ -455,6 +455,20 @@ test("shows charts as bars and as a table", async ({ page }) => {
   await expect(chart.getByText(/2026|2027/)).toBeVisible();
   await chart.getByRole("button", { name: /Show as table/ }).click();
   await expect(chart.getByRole("row")).toHaveCount(31);
+  await expectAccessible(page);
+});
+
+test("compares weeks and months", async ({ page }) => {
+  await visit(page, "/analytics");
+  const trends = page.getByRole("region", { name: "Over time" });
+  await trends.locator(".recharts-bar-rectangle path").first().hover();
+  await expect(trends.getByText(/–.*20\d\d/)).toBeVisible();
+  await trends.getByText("Months").click();
+  await expect(page).toHaveURL(/by=months/);
+  await trends.getByRole("button", { name: /Show as table/ }).click();
+  await expect(trends.getByRole("rowheader").last()).toHaveText(/^[A-Z][a-z]+ 20\d\d$/);
+  await page.getByRole("region", { name: "Where applications go" }).getByText("Sources").click();
+  await expect(page.getByRole("row", { name: /^Greenhouse/ })).toBeVisible();
   await expectAccessible(page);
 });
 

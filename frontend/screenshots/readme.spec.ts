@@ -11,12 +11,13 @@ const PICTURES: [name: string, path: string, theme: Look["theme"]][] = [
   ["overview-dark", "/", "dark"],
   ["overview-light", "/", "light"],
   ["discover", "/discover", "dark"],
-  ["internship", "/discover?job=29", "dark"],
+  ["internship", "/discover?job=32", "dark"],
   ["applications", "/applications?group=submitted", "dark"],
   ["calendar", "/calendar", "dark"],
   ["commute", "/commute", "dark"],
   ["skills", "/skills", "dark"],
-  ["cv", "/cv?for=34", "dark"],
+  ["cv", "/cv?for=37", "dark"],
+  ["analytics", "/analytics", "dark"],
   ["ai-usage", "/usage", "dark"],
 ];
 

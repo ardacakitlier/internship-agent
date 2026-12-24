@@ -21,6 +21,13 @@ export function createFormat(locale: string) {
     month: "short",
     timeZone: "UTC",
   });
+  const month = new Intl.DateTimeFormat(locale, { month: "short", timeZone: "UTC" });
+  const longMonth = new Intl.DateTimeFormat(locale, {
+    month: "long",
+    year: "numeric",
+    timeZone: "UTC",
+  });
+  const percent = new Intl.NumberFormat(locale, { style: "percent" });
   const range = new Intl.DateTimeFormat(locale, { dateStyle: "medium", timeZone: "UTC" });
   const weekday = new Intl.DateTimeFormat(locale, { weekday: "short", timeZone: "UTC" });
   const date = new Intl.DateTimeFormat(locale, { dateStyle: "medium" });
@@ -31,18 +38,24 @@ export function createFormat(locale: string) {
   return {
     number: (value: number) => number.format(value),
     compact: (value: number) => (value < 10_000 ? number : compact).format(value),
+    /** From 67. The API works the shares out. */
+    percent: (value: number) => percent.format(value / 100),
     /** Estimates are often far below one cent, so those keep two digits that matter. */
     usd: (value: number) =>
       new Intl.NumberFormat(locale, {
         style: "currency",
         currency: "USD",
-        ...(value > 0 && value < 1 ? { maximumSignificantDigits: 2 } : {}),
+        ...(value > 0 && value < 1
+          ? { minimumSignificantDigits: 2, maximumSignificantDigits: 2 }
+          : {}),
       }).format(value),
     /** For '2026-12-23' without a time. Read as UTC, so that no time zone can move the day. */
     day: (iso: string) => day.format(new Date(`${iso}T00:00:00Z`)),
     longDay: (iso: string) => longDay.format(new Date(`${iso}T00:00:00Z`)),
     /** 'Thu, 24 Dec' */
     weekDay: (iso: string) => weekDay.format(new Date(`${iso}T00:00:00Z`)),
+    month: (iso: string) => month.format(new Date(`${iso}T00:00:00Z`)),
+    longMonth: (iso: string) => longMonth.format(new Date(`${iso}T00:00:00Z`)),
     dayRange: (from: string, to: string) =>
       range.formatRange(new Date(`${from}T00:00:00Z`), new Date(`${to}T00:00:00Z`)),
     // 5 January 2026 is a Monday.

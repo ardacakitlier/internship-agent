@@ -5,6 +5,7 @@ import { PAGES } from "@/layout/navigation";
 import { language } from "@/lib/preferences";
 import { openApp } from "./app";
 import {
+  analytics,
   applications,
   calendar,
   commute,
@@ -569,6 +570,150 @@ describe("AI usage", () => {
     await waitFor(() => {
       expect(app.lastQuery("usage")?.get("days")).toBe("90");
     });
+  });
+});
+
+describe("analytics", () => {
+  const region = async (name: RegExp) =>
+    within(await (await main()).findByRole("region", { name }));
+
+  it("shows how often applications are answered", async () => {
+    openApp("/analytics");
+    const page = await main();
+    expect(await page.findByText("6 of 12 applications")).toBeInTheDocument();
+    expect(page.getByText("3 of 12 applications")).toBeInTheDocument();
+    expect(page.getByText("25%")).toBeInTheDocument();
+    expect(page.getByText("0%")).toBeInTheDocument(); // Twelve without an offer is a result.
+    expect(page.queryByText(/Percentages appear/)).not.toBeInTheDocument();
+    expect(page.getByRole("link", { name: /Submitted applications/ })).toHaveAttribute(
+      "href",
+      "/applications?group=submitted",
+    );
+    const course = within(page.getByRole("region", { name: "From listing to application" }));
+    expect(course.getAllByRole("listitem").map((one) => one.textContent)).toEqual([
+      "Found40",
+      "Suggested to you2460% of the listings",
+      "Letter written1458% of the suggestions",
+      "Applied1250% of the suggestions",
+    ]);
+  });
+
+  it("gives no percentage for a handful of applications", async () => {
+    const course = analytics.course.map((one) =>
+      one.step === "applied"
+        ? { ...one, count: 4, percent: null }
+        : one.base === "applied"
+          ? { ...one, count: 1, base_count: 4, percent: null }
+          : one,
+    );
+    openApp("/analytics", { analytics: { ...analytics, course } });
+    const page = await main();
+    expect(await page.findAllByText("1 of 4 applications")).toHaveLength(3);
+    expect(page.getByText(/appear from 10 applications on/)).toBeInTheDocument();
+    expect(page.queryByText("25%")).not.toBeInTheDocument();
+  });
+
+  it("names the applications that nobody answers", async () => {
+    const app = openApp("/analytics");
+    const answers = await region(/^How long answers take/);
+    expect(answers.getByText("5.5 days")).toBeInTheDocument();
+    expect(answers.getByText("1 and 12 days")).toBeInTheDocument();
+    expect(answers.getByRole("link", { name: "2" })).toHaveAttribute(
+      "href",
+      "/applications?group=open_reply",
+    );
+    expect(answers.getAllByRole("listitem")).toHaveLength(4);
+    await app.user.click(answers.getByRole("button", { name: "Show all 5" }));
+    expect(answers.getAllByRole("listitem")).toHaveLength(5);
+    await app.user.click(answers.getByRole("link", { name: "Python Intern" }));
+    expect(app.address()).toBe("/analytics?job=1");
+  });
+
+  it("compares weeks, also as a table", async () => {
+    const app = openApp("/analytics");
+    const trends = await region(/^Over time/);
+    await app.user.click(trends.getByRole("button", { name: "Over time: Show as table" }));
+    const head = "Week from Listings found Suggested to you Applications Answers AI requests";
+    for (const name of [
+      `${head} Estimated AI cost`,
+      "Dec 14 4 3 2 1 8 ≈ $0.25, incomplete",
+      "Dec 21 1 1 0 0 0 ≈ $0.00",
+    ]) {
+      expect(trends.getByRole("row", { name })).toBeInTheDocument();
+    }
+    await app.user.click(trends.getByRole("radio", { name: "Months" }));
+    expect(app.address()).toBe("/analytics?by=months");
+    expect(await screen.findByText("The chart starts with the first full month.")).toBeVisible();
+  });
+
+  it("groups by company, position and source", async () => {
+    const app = openApp("/analytics");
+    const groups = await region(/^Where applications go/);
+    expect(groups.getByRole("row", { name: "Amberline 3 1 2 1 1" })).toBeInTheDocument();
+    expect(groups.getByRole("link", { name: "B&B" })).toHaveAttribute("href", "/discover?q=B%26B");
+    expect(groups.getByText("1 listing does not name its company.")).toBeInTheDocument();
+    expect(groups.getAllByRole("row")).toHaveLength(9);
+    await app.user.click(groups.getByRole("button", { name: "Show all 9" }));
+    expect(groups.getAllByRole("row")).toHaveLength(10);
+
+    await app.user.click(groups.getByRole("radio", { name: "Positions" }));
+    expect(await groups.findByRole("row", { name: "Backend 5 1 0 0 0" })).toBeInTheDocument();
+    await app.user.click(groups.getByRole("radio", { name: "Sources" }));
+    expect(app.address()).toBe("/analytics?group=sources");
+    expect(await groups.findByRole("row", { name: /^linkedin.com/i })).toBeInTheDocument();
+  });
+
+  it("shows what the AI cost, and what is missing in it", async () => {
+    openApp("/analytics");
+    const ai = await region(/^What the AI cost/);
+    expect(ai.getByRole("row", { name: "Writing letters 8 $0.13 $1.00" })).toBeInTheDocument();
+    expect(ai.queryByText("Changing letters")).not.toBeInTheDocument();
+    expect(ai.getByText("≈ $1.20, incomplete")).toBeInTheDocument();
+    expect(ai.getByText("≈ $0.10")).toBeInTheDocument();
+    expect(ai.getByText(/2 requests without a known price are not included/)).toBeInTheDocument();
+  });
+
+  it("invents nothing without prices or AI", async () => {
+    const none = { usd: null, calls_without_price: 20 };
+    const { ai, weeks } = analytics;
+    const view = openApp("/analytics", {
+      analytics: {
+        ...analytics,
+        weeks: weeks.map((one) => ({ ...one, ai_cost: none })),
+        ai: {
+          has_prices: false,
+          requests: 20,
+          cost: none,
+          usd_per_application: null,
+          operations: ai.operations.map((one) => ({ ...one, cost: none, usd_each: null })),
+        },
+      },
+    });
+    const withoutPrices = await region(/^What the AI cost/);
+    expect(withoutPrices.getByText("No prices")).toBeInTheDocument();
+    expect(withoutPrices.getByText(/Add AI_PRICES/)).toBeInTheDocument();
+    expect(screen.queryByText("Estimated AI cost")).not.toBeInTheDocument();
+    expect(screen.queryByText(/\$/)).not.toBeInTheDocument();
+    view.unmount();
+
+    openApp("/analytics", {
+      analytics: {
+        ...analytics,
+        ai: {
+          ...ai,
+          requests: 0,
+          operations: ai.operations.map((one) => ({ ...one, requests: 0 })),
+        },
+      },
+    });
+    expect(await (await region(/^What the AI cost/)).findByText(/No AI request/)).toBeVisible();
+    expect(screen.queryByText("AI requests")).not.toBeInTheDocument();
+  });
+
+  it("starts empty", async () => {
+    const course = analytics.course.map((one) => ({ ...one, count: 0, percent: null }));
+    openApp("/analytics", { analytics: { ...analytics, course } });
+    expect(await (await main()).findByText("No internships yet")).toBeInTheDocument();
   });
 });
 

@@ -34,6 +34,7 @@ for (const { looks, ...viewport } of SIZES) {
   for (const look of LOOKS.slice(0, looks)) {
     const name = `${viewport.width}x${viewport.height} ${look.theme} ${look.language}`;
     test(`every page fits and is accessible at ${name}`, async ({ page }) => {
+      test.slow(); // Every page in one test, so a busy computer needs more than the usual limit.
       await page.setViewportSize(viewport);
       await choose(page, look);
       const failed = await jobIn(page, "failed");

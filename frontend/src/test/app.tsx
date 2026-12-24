@@ -23,6 +23,7 @@ const ANSWERS: Record<string, Answer> = {
   commute: data.commute,
   skills: data.skills,
   cv: data.cv,
+  analytics: data.analytics,
   usage: data.usage,
   profile: data.profile,
   settings: data.settings,
