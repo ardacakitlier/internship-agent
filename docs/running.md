@@ -10,8 +10,8 @@
 
 ## With Python
 
-You need Python 3.12 or newer. The web pages also need [Node.js](https://nodejs.org/) 22 or newer,
-which is used only to build them.
+You need Python 3.12 or newer. The web pages also need [Node.js](https://nodejs.org/) 22.22.2 or
+newer, which is used only to build them.
 
 ```
 python install.py               # Windows: py install.py
@@ -138,7 +138,8 @@ timetable, which is downloaded again. And a CV that `cv_path` in your profile na
 **Restoring never replaces anything.** It checks the whole file first and fills only an empty place. If
 `private/` has data, it refuses. Rename that folder to `private-old` first, a name that Git ignores
 too. A backup from an older version is
-brought up to date.
+brought up to date. If restoring is interrupted, there is no profile yet, and the agent does not
+start: rename the folder and restore again.
 
 **Afterwards, the program knows nothing that happened later than the backup.** Before you apply again,
 look in Sent. Open letters have to be approved again, and new listings get numbers that were never
@@ -161,7 +162,7 @@ settings stands in [AI modes and limits](ai-modes.md#updating-from-an-older-vers
 | Message | What to do |
 |---|---|
 | `Port 8765 … is in use` | The dashboard or the demo is already open. Or add `--port 8766` |
-| `The pages are not built yet` | Install Node.js and run `python install.py` again |
+| `The pages are not built yet` | Install Node.js, or a newer one, and run `python install.py` again |
 | `The database cannot be used` | Stop the program and look at the reason. If the file is damaged, rename `private/` to `private-old` and restore the newest backup |
 | `was written by a newer version` | Update the program |
 | `save this file as UTF-8` | Your editor saved `.env` or the profile in an older encoding. Save it again as UTF-8 |

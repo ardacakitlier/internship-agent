@@ -24,7 +24,7 @@ from .planner import Planner
 from .profile import Profile
 from .replies import is_news
 from .store import Store, StoredJob
-from .telegram import LONGEST_MESSAGE, Button, Chat, Event
+from .telegram import LONGEST_MESSAGE, Button, Chat, Event, TelegramError
 from .text import find_application_email
 from .texts import Texts
 from .workplace import place_of
@@ -67,6 +67,7 @@ class Bot:
         self._usage = usage
         self._text = Texts(profile.message_language)
         self.planner = Planner(chat, store, profile, self._text)
+        self._asked: set[int] = set()  # About these emails, since the program started.
 
     def offer(self, stored: StoredJob) -> None:
         buttons = [
@@ -420,9 +421,16 @@ class Bot:
                 self.planner.show(stored)
 
     def ask_about_unconfirmed(self) -> None:
-        """At every start, until the student has answered."""
+        """Once after every start, until the student has answered."""
+        problem: TelegramError | None = None
         for stored in self._store.unconfirmed_sends():
-            self._ask_if_sent(stored)
+            if stored.id not in self._asked:
+                try:
+                    self._ask_if_sent(stored)
+                except TelegramError as error:
+                    problem = error  # The others may still get through.
+        if problem:
+            raise problem
 
     def _ask_if_sent(self, stored: StoredJob) -> None:
         draft = self._store.draft(stored.id)
@@ -433,9 +441,11 @@ class Bot:
         ]
         text = self._text("send_unclear", title=_esc(stored.job.title), recipient=_esc(recipient))
         self._chat.send(text, [buttons])
+        self._asked.add(stored.id)
 
     def _settle(self, stored: StoredJob, is_sent: bool, message_id: int) -> None:
         """The student looked into Sent. Even if nothing is there, only a new press sends."""
+        self._asked.discard(stored.id)
         draft = self._store.draft(stored.id)
         self._chat.remove_buttons(message_id)
         if draft is None or not draft.may_be_out:

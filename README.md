@@ -32,7 +32,8 @@ With [Docker](https://docs.docker.com/get-started/get-docker/), run this and ope
 docker compose up --build
 ```
 
-Or with Python 3.12 and [Node.js](https://nodejs.org/) 22 or newer. This opens the page by itself:
+Or with Python 3.12 and [Node.js](https://nodejs.org/) 22.22.2, or newer ones. This opens the page
+by itself:
 
 ```
 python install.py --demo
@@ -86,8 +87,8 @@ Recharts. The [architecture](docs/architecture.md) has the details and the reaso
 - **The model reads, Python decides.** Claude turns a listing into facts, and ordinary, tested code
   compares them with your profile ([`scoring.py`](src/internship_agent/scoring.py)). Without a key,
   rules do the reading for free.
-- **An email is never sent twice.** One `UPDATE` claims it with every condition in it. If the answer of
-  the mail server is lost, the program does not guess and does not send again: it asks you to look
+- **No email is sent twice by itself.** One `UPDATE` claims it with every condition in it. If the answer
+  of the mail server is lost, the program does not guess and does not send again: it asks you to look
   ([`claim_draft` in `store.py`](src/internship_agent/store.py)).
 - **A route planner without a map service.** The
   [Connection Scan Algorithm](https://arxiv.org/abs/1703.05997) runs over about 168,000 hops of

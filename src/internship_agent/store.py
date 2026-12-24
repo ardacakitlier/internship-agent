@@ -206,8 +206,8 @@ CV_IN_USE = "cv_in_use"
 HISTORY_SINCE = "history_since"
 # In `meta`, only after a backup was restored: new listings get higher numbers than this.
 _NUMBERS_AFTER = "numbers_after"
-# Six numbers a minute from here on. That is more than any search finds over time, so they are also
-# new when the same backup is restored twice.
+# Ten numbers a second from here on. No search finds listings that fast, so they are also new when
+# the same backup is restored twice.
 _NUMBERS_COUNT_FROM = datetime(2026, 1, 1, tzinfo=UTC)
 
 # Failed and interrupted requests count too: it is unknown whether they were billed.
@@ -428,7 +428,7 @@ class Store:
         numbers that were never used. An open letter may have been sent after the backup. Without
         its hash, the bot shows it again before it can be sent.
         """
-        number = int((now - _NUMBERS_COUNT_FROM).total_seconds()) // 10
+        number = int((now - _NUMBERS_COUNT_FROM).total_seconds()) * 10
         with self._db:
             self._db.execute(
                 "INSERT OR REPLACE INTO meta VALUES (?, ?)", (_NUMBERS_AFTER, str(number))

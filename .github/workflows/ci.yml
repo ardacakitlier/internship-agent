@@ -95,14 +95,16 @@ jobs:
       - uses: actions/checkout@v7
       - name: Personal files do not even reach the build
         run: |
-          mkdir -p private src/private data/private
-          for file in .env private/profile.yaml src/.env src/private/agent.db data/private/cv.pdf; do
+          for file in .env cv.pdf private/profile.yaml private-old/profile.yaml data/private/cv.yaml \
+              src/private-old/profile.yaml frontend/cv.pdf frontend/notes.txt \
+              src/internship_agent/.env src/internship_agent/agent.db src/internship_agent/cv.pdf; do
+            mkdir -p "$(dirname "$file")"
             echo personal-decoy > "$file"
           done
           printf 'FROM python:3.14-slim\nCOPY . /context\n' | docker build --tag context --file - .
           docker run --rm context test -f /context/src/internship_agent/cli.py
           docker run --rm context grep -r personal-decoy /context && exit 1
-          rm -r .env private src/.env src/private data/private
+          git clean -qfdx
       - run: docker compose build
       - name: One command shows the demo, on this computer only
         run: |
@@ -123,7 +125,10 @@ jobs:
           agent="docker compose run --rm -T agent"
           docker compose run --rm -T --entrypoint date agent +%Z | grep -E '^CES?T$'
           mkdir data/private && cp profile.example.yaml data/private/profile.yaml
-          $agent usage
+          day=$(date -d '+3 days' +%Y%m%d)
+          printf '%s\r\n' BEGIN:VCALENDAR VERSION:2.0 PRODID:ci BEGIN:VEVENT UID:1 SUMMARY:Algorithms \
+            DTSTART:${day}T100000 DTEND:${day}T120000 END:VEVENT END:VCALENDAR > data/timetable.ics
+          $agent calendar import timetable.ics
           docker compose up --detach --wait dashboard
           curl -fsS $PAGE/api/v1/health | grep '"is_demo":false'
           $agent backup
@@ -131,5 +136,5 @@ jobs:
           mv data/private data/before
           $agent restore "before/backups/$(ls data/before/backups)"
           cmp profile.example.yaml data/private/profile.yaml
-          test -f data/private/agent.db
+          $agent calendar list | grep timetable
           git status --porcelain | wc -l | grep '^0$'

@@ -1,11 +1,12 @@
 """Installs InternOS into this folder, also after an update: python install.py
 
-It needs Python 3.12 or newer. The web pages also need Node.js 22 or newer. Nothing outside this
-folder changes.
+It needs Python 3.12 or newer. The web pages also need Node.js. Nothing outside this folder changes.
 """
 
 import argparse
+import json
 import os
+import re
 import shutil
 import subprocess
 import sys
@@ -14,6 +15,8 @@ from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
 PROGRAMS = HERE / ".venv" / ("Scripts" if os.name == "nt" else "bin")
+PACKAGES = json.loads((HERE / "frontend" / "package.json").read_text(encoding="utf-8"))
+NODE = PACKAGES["engines"]["node"].lstrip(">=")
 
 
 def run(*command):
@@ -28,11 +31,25 @@ def install_program():
     run(*pip, "install", "--constraint", "constraints.txt", "--editable", ".")
 
 
-def build_pages():
+def numbers(version):
+    return [int(number) for number in re.findall("[0-9]+", version)]
+
+
+def find_npm():
+    """None when it is missing, or too old for the packages."""
     npm = shutil.which("npm")  # On Windows this is npm.cmd, which has to be named in full.
+    node = shutil.which("node")
+    if npm is None or node is None:
+        return None
+    found = subprocess.run([node, "--version"], capture_output=True, text=True, check=False)
+    return npm if numbers(found.stdout) >= numbers(NODE) else None
+
+
+def build_pages():
+    npm = find_npm()
     if npm is None:
-        print("\nNode.js (https://nodejs.org) is missing, so the web pages were not built.")
-        print("Everything else works. Run this again when you have it.")
+        print(f"\nThe web pages were not built. They need Node.js {NODE} or newer:")
+        print("https://nodejs.org. Everything else works. Run this again when you have it.")
         return False
     run(npm, "--prefix", "frontend", "ci")
     run(npm, "--prefix", "frontend", "run", "build")

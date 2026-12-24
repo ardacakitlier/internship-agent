@@ -9,7 +9,7 @@ import sqlite3
 import tempfile
 import zipfile
 import zlib
-from contextlib import closing, suppress
+from contextlib import closing
 from dataclasses import dataclass
 from datetime import UTC, datetime
 from pathlib import Path, PurePosixPath
@@ -42,32 +42,32 @@ class Backup:
 def write_backup(settings: Settings, target: Path | None, now: datetime) -> Backup:
     """`target` is a folder or a new .zip file. Without one: `private/backups`."""
     private, database = settings.private, settings.database
+    # The database first, because it names files. What is added in between is then one file too
+    # many, and none is missing.
+    copy = _copy_database(database) if database.exists() else None
     files = [
         path for path in sorted(private.rglob("*")) if path.is_file() and _is_kept(path, settings)
     ]
-    if not files and not database.exists():
+    count = len(files) + (copy is not None)
+    if not count:
         raise BackupError(f"{private}: yedeklenecek bir şey yok / there is nothing to back up")
     path = _new_file(target or private / _BACKUPS, now)
-    # Under another name until it is complete, so that half a backup never looks like one.
-    partial = path.with_name(f"{path.name}.part")
-    try:
-        path.parent.mkdir(parents=True, exist_ok=True)
-        partial.touch()
-        owner_only(partial)
+    path.parent.mkdir(parents=True, exist_ok=True)
+    # In a folder of its own until it is complete, so that half a backup never looks like one.
+    with tempfile.TemporaryDirectory(dir=path.parent, prefix="private.saving-") as folder:
+        partial = Path(folder) / path.name
+        partial.touch(mode=0o600)
         with zipfile.ZipFile(
             partial, "w", zipfile.ZIP_DEFLATED, strict_timestamps=False
         ) as archive:
-            manifest = {"format": _FORMAT, "made_at": now.isoformat(), "program": __version__}
-            archive.writestr(_MANIFEST, json.dumps(manifest))
-            if database.exists():
-                archive.writestr(f"{_FOLDER}/{database.name}", _copy_database(database))
+            about = {"format": _FORMAT, "made_at": now.isoformat(), "files": count}
+            archive.writestr(_MANIFEST, json.dumps(about | {"program": __version__}))
+            if copy is not None:
+                archive.writestr(f"{_FOLDER}/{database.name}", copy)
             for file in files:
                 archive.write(file, f"{_FOLDER}/{file.relative_to(private).as_posix()}")
         partial.rename(path)
-    finally:
-        with suppress(OSError):
-            partial.unlink()
-    return Backup(path, now, len(files) + database.exists())
+    return Backup(path, now, count)
 
 
 def restore_backup(settings: Settings, path: Path, now: datetime) -> Backup:
@@ -105,15 +105,21 @@ def restore_backup(settings: Settings, path: Path, now: datetime) -> Backup:
                 raise _not_usable(path, error) from error
         private.mkdir(exist_ok=True)
         owner_only(private)
-        for entry in folder.iterdir():
+        # The profile last. The agent does not start without it, so half a restore is never used.
+        for entry in sorted(folder.iterdir(), key=lambda entry: entry.name == "profile.yaml"):
             entry.rename(private / entry.name)
     return Backup(path, made_at, len(files))
 
 
 def _is_kept(path: Path, settings: Settings) -> bool:
-    """The database is copied in its own way. Next to it are its journal and older versions."""
+    """The database is copied in its own way. Next to it are its journal and older versions.
+
+    A copy of `.env`, or a link to it, would bring the keys in after all.
+    """
     inside = path.relative_to(settings.private)
-    return inside.parts[0] not in _LEFT_OUT and not inside.name.startswith(settings.database.name)
+    is_database = inside.name.startswith(settings.database.name)
+    has_keys = path.resolve().name.startswith(".env")
+    return not (inside.parts[0] in _LEFT_OUT or is_database or has_keys)
 
 
 def _new_file(target: Path, now: datetime) -> Path:
@@ -152,12 +158,16 @@ def _contents(archive: zipfile.ZipFile) -> tuple[datetime, list[tuple[zipfile.Zi
         manifest = json.loads(archive.read(_MANIFEST))
         made_at = datetime.fromisoformat(manifest["made_at"]).astimezone(UTC)
         is_known = manifest["format"] == _FORMAT
+        count = manifest["files"] if is_known else 0
     except (KeyError, TypeError, ValueError) as error:
         raise zipfile.BadZipFile("not made by this program") from error
     if not is_known:
         raise zipfile.BadZipFile("made by a newer version")
-    files = [file for file in archive.infolist() if not file.is_dir()]
-    return made_at, [(file, _place(file.filename)) for file in files if file.filename != _MANIFEST]
+    entries = [entry for entry in archive.infolist() if not entry.is_dir()]
+    files = [(file, _place(file.filename)) for file in entries if file.filename != _MANIFEST]
+    if len(files) != count:
+        raise zipfile.BadZipFile("a file is missing in it")
+    return made_at, files
 
 
 def _place(name: str) -> str:

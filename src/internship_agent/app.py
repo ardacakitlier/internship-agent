@@ -37,7 +37,7 @@ from .store import (
     SentApplication,
     Store,
 )
-from .telegram import Chat, TelegramChat, TelegramError
+from .telegram import Chat, Event, TelegramChat, TelegramError
 from .texts import Texts
 from .transit import WarsawTransit
 
@@ -252,13 +252,16 @@ def serve(app: App, chat: TelegramChat, store: Store, run_at: str) -> None:
     log.info("Running. Search every day at %s. Stop with Ctrl+C.", run_at)
     is_unclear = True  # An email may have been on its way when the program ended.
     problem_told_on: date | None = None
-    next_replies = next_calendar = next_reminders = datetime.now()
+    waiting: list[Event] = []
+    next_replies = next_calendar = next_reminders = next_question = datetime.now()
     while True:
         try:
-            if is_unclear:
-                app.bot.ask_about_unconfirmed()
-                is_unclear = False
             now = datetime.now()
+            if is_unclear and now >= next_question:
+                # Set first: a question that Telegram refuses must not keep the buttons waiting.
+                next_question = now + _REMINDERS_EVERY
+                app.bot.ask_about_unconfirmed()
+                is_unclear, next_question = False, now
             if now >= next_calendar:  # first, because everything below looks at the timetable
                 next_calendar = now + _CALENDAR_EVERY
                 app.read_linked_calendar()
@@ -273,10 +276,13 @@ def serve(app: App, chat: TelegramChat, store: Store, run_at: str) -> None:
                 # Set first: a failure must not keep the buttons waiting, again and again.
                 next_replies = now + _REPLIES_EVERY
                 app.check_replies()
-            for event in chat.events(_POLL_SECONDS):
-                is_unclear = True  # If this fails, an email may have left without an answer here.
-                app.bot.handle(event)
-                is_unclear = False
+            waiting = waiting or chat.events(_POLL_SECONDS)
+            while waiting:
+                # If this fails, an email may have left without an answer here. The press is not
+                # repeated, and the ones after it still wait.
+                was_unclear, is_unclear = is_unclear, True
+                app.bot.handle(waiting.pop(0))
+                is_unclear = was_unclear
         except TelegramError as error:
             log.warning("%s. Trying again in %s seconds.", error, _RETRY_SECONDS)
             time.sleep(_RETRY_SECONDS)
