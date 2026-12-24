@@ -228,10 +228,12 @@ _TEXTS: dict[str, tuple[str, str]] = {
         "<code>tomorrow 10:00 Prosta 20, Warsaw</code>",
     ),
     "time_unclear": (
-        "Bu zamanı anlayamadım. Bu mesajı yanıtla: önce gün, sonra saat. Örneğin:\n"
-        "<code>14.01 15:30</code>",
-        "I could not read this time. Reply to this message with the day, then the time. "
-        "For example:\n<code>14.01 15:30</code>",
+        "Bu zamanı tam anlayamadım, hiçbir şey kaydetmedim. Bu mesajı yanıtla: önce gün, sonra "
+        "24 saatlik biçimde Varşova saati, en sonda yer. Örneğin:\n"
+        "<code>14.01 15:30-16:30 Google Meet</code>",
+        "I could not read this time, so nothing was saved. Reply to this message with the day, "
+        "the time in Warsaw on the 24-hour clock, then the place. For example:\n"
+        "<code>14.01 15:30-16:30 Google Meet</code>",
     ),
     "time_past": (
         "Bu zaman geçmişte kalmış. Doğrusunu bu mesaja yanıt olarak yaz.",

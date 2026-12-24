@@ -1,7 +1,9 @@
 """Reads the time of an interview from a message such as '14.01 15:30-16:15 Google Meet'.
 
-Dates are written as in Turkey and Poland, with the day first. The bot repeats what it understood
-with the weekday and the month in words, so that a mistake is easy to see.
+Dates are written as in Turkey and Poland, with the day first, and times on the 24-hour clock in
+Warsaw. What follows the time is the place. Text that says more about the time ('PM', '-17', 'UTC')
+is refused, because a wrong hour among the reminders is worse than a question. The bot repeats what
+it understood with the weekday and the month in words, so that a mistake is easy to see.
 """
 
 import re
@@ -51,8 +53,54 @@ _DATE = re.compile(
 )
 _CLOCK = re.compile(
     r"[\s,]*(?:(?:saat|at|o)\s+)?(?P<hour>\d{1,2})[:.](?P<minute>\d{2})(?!\d)"
-    r"(?:\s*[-\u2013]\s*(?P<end_hour>\d{1,2})[:.](?P<end_minute>\d{2})(?!\d))?",
+    r"(?:\s*[-\u2013]\s*(?P<end_hour>\d{1,2})[:.](?P<end_minute>\d{2})(?!\d))?"
+    r"(?:['\u2019][dt][ea]\b)?",  # 15:00'te
     re.IGNORECASE,
+)
+
+# --- Text after the time that is not a place. Lowercase without accents, as from normalize(). ---
+
+_DASH = "[-\u2013\u2014]"
+_LINK = re.compile(r"\S+://\S+|[\w-]+(?:\.[\w-]+)+/\S*")
+_MORE_TIME = "|".join(
+    (
+        r"[ap]\.? ?m\b\.?",
+        r"in the (?:morning|afternoon|evening)|at night|tonight|noon|midnight",
+        r"ogleden (?:sonra|once)|oglen|aksam(?:ustu|leyin)?|gece(?:leyin)?|sabah(?:leyin)?",
+        r"(?:utc|gmt|cet|cest|eet|eest|msk|trt)(?: ?[+-] ?\d{1,2}(?::?\d{2})?)?",
+        r"(?:for )?\d+(?:[.,]\d+)? ?(?:hours?|hrs?|saat|minutes?|mins?|dakika|dk)",
+    )
+)
+# Only when nothing but the time can be meant, so that '3 Maja 12' and 'Room 2.14' stay places.
+_RIGHT_AFTER = re.compile(
+    "|".join(
+        (
+            rf"\W*(?:{_MORE_TIME})(?!\w)",
+            r"\W*(?:\w+ ){1,2}time\b|\W*(?:\w+ )?saati(?:yle| ile|ne gore)?\b",
+            r"\W*\d+(?:[.,]\d+)? ?h\b|(?:h|hrs?|z)\b",  # '14:30Z', but not '14:30 Z Tower'
+            r"\W*(?:to|till?|until|do|bis|or|ve|veya|ile|d[ae]n|t[ae]n) \d",
+            r"\W*(?:gibi|civari(?:nda)?|sularinda|kadar|sonra|once)\b",
+            rf" ?(?:{_DASH}|[~/]) ?\d|[:.]\d|['\u2019]",
+            r" ?\+ ?\d{1,2}(?::?\d{2})?(?![ -]?\d)",  # an offset, not a phone number
+            r"\W*\d+\W*$",
+        )
+    )
+)
+_ANYWHERE = re.compile(
+    "|".join(
+        (
+            rf"(?<!\w)(?:{_MORE_TIME})\W*$",
+            r"\btime\W*$|\bsaati(?:yle| ile|ne gore)?\W*$",
+            r"(?<!\d)\d{1,2}:\d|\d{1,2}\.\d{2}['\u2019]",
+            r"(?<!\w)(?:utc|gmt)\b|\d ?[ap]\.?m\b",
+            rf"(?:(?:^| ){_DASH} ?|\b(?:to|till?|until|do|bis) )\d{{1,2}}\.\d{{2}}(?!\d)",
+        )
+    )
+)
+# These are words or names in lowercase.
+_ZONE_IN_CAPITALS = re.compile(
+    r"\W*(?:WES?T|IST|BST|[ECMP][SD]?T|A?CST|JST|SGT)\b"
+    r"|.*\b(?:WES?T|IST|BST|[ECMP][SD]T|JST|SGT)\W*$"
 )
 
 
@@ -75,6 +123,9 @@ def read_when(text: str, now: datetime) -> When:
     clock = _CLOCK.match(text, found.end()) if found else None
     if found is None or clock is None:
         raise WhenError("unclear")
+    rest = text[clock.end() :]
+    if _is_about_time(rest, has_end=bool(clock["end_hour"])):
+        raise WhenError("unclear")
     try:
         day, has_year = _day(found, now.date())
         start = _at(day, clock["hour"], clock["minute"])
@@ -91,8 +142,20 @@ def read_when(text: str, now: datetime) -> When:
         raise WhenError("past")
     if end <= start:
         raise WhenError("unclear")
-    place = " ".join(text[clock.end() :].strip(" \t\r\n,;-\u2013").split())
+    place = " ".join(rest.strip(" \t\r\n,;-\u2013\u2014").split())
     return When(start, end, place[:_LONGEST_PLACE])
+
+
+def _is_about_time(rest: str, has_end: bool) -> bool:
+    if has_end:  # '10:00-11:30 - 3 Maja 12': this dash only stands before the place
+        rest = re.sub(rf"^\s+{_DASH}\s+", " ", rest)
+    words = re.sub(r"\s+", " ", _LINK.sub("link", rest))
+    if _ZONE_IN_CAPITALS.match(words):
+        return True
+    plain = normalize(words)
+    if words.startswith(" "):
+        plain = f" {plain}"
+    return bool(_RIGHT_AFTER.match(plain) or _ANYWHERE.search(plain))
 
 
 def _at(day: date, hour: str, minute: str) -> datetime:
