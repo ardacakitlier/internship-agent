@@ -95,18 +95,23 @@ def _file(
     try:
         content = chosen.path.read_bytes()
     except OSError:
-        content = None
-    checks = check_cv(content, profile) if content is not None else []
+        content = b""
+    can_be_sent = bool(content)
+    if chosen.version:
+        can_be_sent = files.is_usable(chosen.version, content)
     is_up_to_date = None
-    if chosen.version and chosen.version.kind == "studio":
+    if can_be_sent and chosen.version and chosen.version.kind == "studio":
         now = plan.document if chosen.is_for_listing else general
         is_up_to_date = chosen.version.key == now.key
     return schemas.CvFile(
         version=chosen.version.id if chosen.version else None,
         is_for_listing=chosen.is_for_listing,
-        exists=content is not None,
+        exists=can_be_sent,
         is_up_to_date=is_up_to_date,
-        checks=[schemas.CvCheck.model_validate(check._asdict()) for check in checks],
+        checks=[
+            schemas.CvCheck.model_validate(check._asdict())
+            for check in (check_cv(content, profile) if content else [])
+        ],
     )
 
 
@@ -127,7 +132,7 @@ def _versions(store: ReadOnlyStore, files: CvFiles) -> list[schemas.CvVersionVie
                 pages=version.pages,
                 listing=_listing(made_for) if made_for else None,
                 is_in_use=version == in_use,
-                exists=files.path_of(version).is_file(),
+                exists=files.is_usable(version),
                 sent_to=sent[version.id],
             )
         )

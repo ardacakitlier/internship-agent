@@ -1408,9 +1408,19 @@ def test_which_cv_a_company_got(home: Path, add, agent: Store, profile, ask) -> 
     assert ask("jobs/1")["application_detail"]["cv_version"] == 1
     assert ask("jobs/2")["application_detail"]["cv_version"] is None
 
-    versions(home, agent).path_of(built.version).unlink()
-    view = ask("cv")
-    assert (view["versions"][0]["exists"], view["file"]["exists"]) == (False, False)
+    path = versions(home, agent).path_of(built.version)
+    assert (view["file"]["exists"], view["file"]["is_up_to_date"]) == (True, True)
+    for size in (100, 0, None):
+        path.unlink() if size is None else path.write_bytes(path.read_bytes()[:size])
+        view = ask("cv")
+        assert (view["versions"][0]["exists"], view["file"]["exists"]) == (False, False)
+        assert view["file"]["is_up_to_date"] is None, "a damaged file is not the newest version"
+
+
+def test_an_empty_file_of_the_student_cannot_be_sent(home: Path, ask) -> None:
+    (home / "private" / "cv.pdf").write_bytes(b"")
+    file = ask("cv")["file"]
+    assert (file["version"], file["exists"], file["checks"]) == (None, False, [])
 
 
 def test_the_cv_page_tells_no_contact_detail(home: Path, add, agent, profile, ask) -> None:

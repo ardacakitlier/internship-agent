@@ -92,6 +92,8 @@ def check(settings: Settings) -> None:
     def find_cv() -> None:
         if not cv.is_file():
             raise SetupProblem(f"{cv} yok / not found")
+        if not cv.stat().st_size:
+            raise SetupProblem(f"{cv} boş / is empty")
 
     def find_model(name: str) -> None:
         """Asks only whether the model exists, which is free."""

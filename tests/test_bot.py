@@ -35,6 +35,8 @@ class Chat:
 
 
 class Mailer:
+    is_test = False
+
     def __init__(self) -> None:
         self.sent: list = []
         self.error: Exception | None = None
@@ -778,3 +780,128 @@ def test_a_letter_that_claims_too_much_is_marked(world, monkeypatch) -> None:
     world.press(f"apply:{job_id}")
     assert "your profile does not: Kubernetes. Do not send it" in world.chat.last
     assert world.chat.actions()[0] == f"send:{job_id}", "the student decides"
+
+
+# --- Test mode and real sending ---
+
+
+@pytest.fixture
+def outbox(tmp_path: Path):
+    """Starts the program again in test mode, or for real. The database and the chat stay."""
+
+    class Outbox:
+        def start(self, world, is_test: bool) -> None:
+            world.bot = world.make_bot(FileMailer(tmp_path / "outbox") if is_test else world.mailer)
+
+        @property
+        def saved(self) -> int:
+            return len(list((tmp_path / "outbox").glob("*.eml")))
+
+    return Outbox()
+
+
+def test_the_preview_says_whether_send_is_real(world, outbox) -> None:
+    job_id = world.offer()
+    world.press(f"apply:{job_id}")
+    assert "Real email" in world.chat.last and "Test mode" not in world.chat.last
+    outbox.start(world, is_test=True)
+    world.press(f"apply:{job_id}")
+    assert "Test mode" in world.chat.last and "Real email" not in world.chat.last
+
+
+@pytest.mark.parametrize("pressed_in_test_mode", [0, 1, 2])
+def test_a_button_from_test_mode_never_sends_for_real(world, outbox, pressed_in_test_mode) -> None:
+    outbox.start(world, is_test=True)
+    job_id = world.offer()
+    world.press(f"apply:{job_id}")
+    old_preview = len(world.chat.messages)
+    for _ in range(pressed_in_test_mode):
+        world.press(f"send:{job_id}", old_preview)
+    assert outbox.saved == pressed_in_test_mode
+
+    outbox.start(world, is_test=False)
+    world.press(f"send:{job_id}", old_preview)
+    assert world.mailer.sent == [], "it was only agreed to save this email"
+    assert "Nothing was sent" in world.chat.messages[-2][0]
+    assert "Real email" in world.chat.last and "First version" in world.chat.last
+    assert world.chat.actions() == [f"send:{job_id}", f"cancel:{job_id}"]
+    assert len(world.writer.languages) == 1, "the letter is not written again"
+    new_preview = len(world.chat.messages)
+    world.press(f"send:{job_id}", old_preview)
+    outbox.start(world, is_test=False)
+    world.press(f"send:{job_id}", old_preview)
+    assert world.mailer.sent == [], "the old button stays closed, also after another start"
+
+    world.press(f"send:{job_id}", new_preview)
+    world.press(f"send:{job_id}", new_preview)
+    assert len(world.mailer.sent) == 1
+    assert outbox.saved == pressed_in_test_mode
+
+
+def test_a_button_for_a_real_email_does_nothing_in_test_mode(world, outbox) -> None:
+    job_id = world.offer()
+    world.press(f"apply:{job_id}")
+    old_preview = len(world.chat.messages)
+    outbox.start(world, is_test=True)
+    world.press(f"send:{job_id}", old_preview)
+    assert outbox.saved == 0
+    assert "Test mode" in world.chat.last
+    world.press(f"send:{job_id}")
+    assert (outbox.saved, world.mailer.sent) == (1, [])
+
+
+@pytest.mark.parametrize("is_test", [True, False])
+def test_a_preview_that_did_not_name_the_mode_is_shown_again(world, outbox, is_test) -> None:
+    """Drafts of version 0.3.0 only say which email was shown."""
+    outbox.start(world, is_test)
+    job_id = world.offer()
+    world.press(f"apply:{job_id}")
+    ((approved,),) = world.store._db.execute("SELECT content_hash FROM drafts").fetchall()
+    with world.store._db as db:
+        db.execute("UPDATE drafts SET content_hash = ?", (approved.rpartition(":")[2],))
+    world.press(f"send:{job_id}")
+    assert (outbox.saved, world.mailer.sent) == (0, [])
+    assert "Nothing was sent" in world.chat.messages[-2][0]
+    world.press(f"send:{job_id}")
+    assert outbox.saved + len(world.mailer.sent) == 1
+
+
+# --- Files that would arrive empty or broken ---
+
+
+def test_an_empty_cv_is_refused_before_a_letter_is_written(world, cv: Path) -> None:
+    cv.write_bytes(b"")
+    job_id = world.offer()
+    world.press(f"apply:{job_id}")
+    assert "CV is empty: cv.pdf" in world.chat.last
+    assert world.chat.actions() == [] and world.store.draft(job_id) is None
+    assert world.writer.languages == [], "a letter that cannot be sent still costs money"
+
+
+def test_a_cv_that_became_empty_after_the_preview_is_not_sent(world, cv: Path) -> None:
+    job_id = world.offer()
+    world.press(f"apply:{job_id}")
+    preview, content = len(world.chat.messages), cv.read_bytes()
+    cv.write_bytes(b"")
+    world.press(f"send:{job_id}", preview)
+    assert world.mailer.sent == [] and "CV is empty: cv.pdf" in world.chat.last
+    cv.write_bytes(content)
+    world.press(f"send:{job_id}", preview)
+    assert [sent_files(message) for message in world.mailer.sent] == [[content]]
+
+
+@pytest.mark.parametrize("size", [0, 100, 5000])
+@pytest.mark.parametrize("is_previewed", [True, False])
+def test_a_damaged_version_is_not_sent(world, cvs, profile, size: int, is_previewed: bool) -> None:
+    job_id = world.offer()
+    stored = world.store.job(job_id)
+    built = cvs.build(plan_cv(profile, CvDetails(), stored.job), stored, datetime.now(UTC))
+    if is_previewed:
+        world.press(f"apply:{job_id}")
+        assert "made for this listing" in world.chat.last
+    built.path.write_bytes(built.path.read_bytes()[:size])
+    world.press(f"{'send' if is_previewed else 'apply'}:{job_id}")
+    assert world.mailer.sent == []
+    problem = "damaged" if size else "empty"
+    assert f"CV is {problem}: {built.path.name}" in world.chat.last
+    assert len(world.writer.languages) == is_previewed

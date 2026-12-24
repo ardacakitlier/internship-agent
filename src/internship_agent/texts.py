@@ -38,7 +38,14 @@ _TEXTS: dict[str, tuple[str, str]] = {
     "skipped": ("Geçildi.", "Skipped."),
     "cancelled": ("Vazgeçildi, mail gönderilmedi.", "Cancelled, nothing was sent."),
     "writing": ("Mektubu yazıyorum…", "Writing the letter…"),
-    "preview": ("Bu mail gidecek", "This email will be sent"),
+    "preview_real": (
+        "📨 Gerçek mail: Gönder'e basınca bu adrese gider",
+        "📨 Real email: Send delivers it to this address",
+    ),
+    "preview_test": (
+        "🧪 Deneme modu: Gönder'e basınca mail gitmez, dosyaya kaydedilir",
+        "🧪 Test mode: Send only saves this email to a file",
+    ),
     "to": ("Kime", "To"),
     "subject": ("Konu", "Subject"),
     "attachment": ("Ek", "Attached"),
@@ -89,10 +96,10 @@ _TEXTS: dict[str, tuple[str, str]] = {
         "⚠️ Could not prepare the preview: {error}\nFix it and press Apply again.",
     ),
     "content_changed": (
-        "⚠️ Bu önizlemeden sonra CV'n ya da bilgilerin değişmiş. Hiçbir şey göndermedim. "
-        "Yenisi aşağıda, uygunsa oradan gönder.",
-        "⚠️ Your CV or details have changed since this preview. Nothing was sent. "
-        "Check the new one below and send it from there.",
+        "⚠️ Bu önizlemeden sonra CV'n, bilgilerin ya da gönderme modu (deneme ya da gerçek) "
+        "değişmiş. Hiçbir şey göndermedim. Yenisi aşağıda, uygunsa oradan gönder.",
+        "⚠️ Your CV, your details or the way of sending (test or real) have changed since this "
+        "preview. Nothing was sent. Check the new one below and send it from there.",
     ),
     "already_handled": ("Bu zaten işlendi.", "This was already handled."),
     "send_unclear": (

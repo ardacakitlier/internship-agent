@@ -1263,7 +1263,7 @@ describe("CV", () => {
     const [second, first] = versions.getAllByRole("heading", { level: 3 });
     expect(second?.closest("li")).toHaveTextContent("Sent to 1 companyPython Intern Quillstack");
     expect(second?.closest("li")).toHaveTextContent("Goes with every listing");
-    expect(first?.closest("li")).toHaveTextContent("The file is no longer in private/cv.");
+    expect(first?.closest("li")).toHaveTextContent("Its file in private/cv is missing or damaged.");
     expect(versions.getByText(/“internship-agent cv use 2”/)).toBeInTheDocument();
     const letters = await region("Cover letters");
     expect(letters.getByRole("listitem")).toHaveTextContent("Appliedwith CV version 2");

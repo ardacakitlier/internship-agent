@@ -43,6 +43,12 @@ def _esc(value: str) -> str:
     return html.escape(value, quote=False)
 
 
+def _attached(message: EmailMessage) -> bytes:
+    """The CV in it, as it is sent."""
+    (file,) = message.iter_attachments()
+    return bytes(file.get_content())
+
+
 class Bot:
     def __init__(
         self,
@@ -195,11 +201,14 @@ class Bot:
         """Write or rewrite the letter, then show it."""
         # The recipient comes from the listing's text, never from the AI model.
         recipient = find_application_email(stored.job.description)
-        cv = self._cvs.chosen_for(stored.id).path
-        if recipient and not cv.is_file():
-            # Checked first, because a letter that cannot be sent still costs money.
-            self._chat.send(self._text("cv_problem", error=_esc(f"CV not found: {cv.name}")))
-            return
+        if recipient:
+            try:
+                # Checked first, because a letter that cannot be sent still costs money.
+                blank = Letter(subject="", body="")
+                self._email(stored, recipient, blank, self._cvs.chosen_for(stored.id))
+            except MailError as error:
+                self._chat.send(self._text("cv_problem", error=_esc(str(error))))
+                return
         self._chat.send(self._text("writing"))
         language, warning = letter_language(stored.assessment, self._profile), ""
         try:
@@ -218,13 +227,21 @@ class Bot:
     def _email(
         self, stored: StoredJob, recipient: str, letter: Letter, cv: ChosenCv
     ) -> EmailMessage:
+        """Raises MailError when the CV is missing, empty or damaged."""
         body = sign(letter, self._profile, letter_language(stored.assessment, self._profile))
-        return build_message(self._profile, recipient, letter.subject, body, cv.path)
+        message = build_message(self._profile, recipient, letter.subject, body, cv.path)
+        if cv.version and not self._cvs.is_usable(cv.version, _attached(message)):
+            raise MailError(f"CV is damaged: {cv.path.name}")
+        return message
+
+    def _approval(self, message: EmailMessage) -> str:
+        """What a press of Send agrees to: this email, and whether it really leaves."""
+        return f"{'test' if self._mailer.is_test else 'real'}:{content_hash(message)}"
 
     def _show(
         self, stored: StoredJob, recipient: str | None, letter: Letter, warning: str = ""
     ) -> None:
-        """Show exactly what would be sent, and remember it by its hash.
+        """Show exactly what would be sent and how, and remember both.
 
         A warning stands in the same message, so it cannot be missed before pressing Send.
         """
@@ -239,7 +256,7 @@ class Bot:
             except MailError as error:
                 self._chat.send(self._text("cv_problem", error=_esc(str(error))))
                 return
-            preview, fingerprint = self._email_preview(message, cv), content_hash(message)
+            preview, approval = self._email_preview(message, cv), self._approval(message)
             buttons = [
                 Button(self._text("send"), f"send:{stored.id}"),
                 Button(self._text("cancel"), f"cancel:{stored.id}"),
@@ -247,7 +264,7 @@ class Bot:
         else:
             language = letter_language(stored.assessment, self._profile)
             body = _esc(sign(letter, self._profile, language))
-            preview, fingerprint = f"{self._text('form_only')}\n\n{body}", None
+            preview, approval = f"{self._text('form_only')}\n\n{body}", None
             buttons = [
                 Button(self._text("open"), url=stored.job.url),
                 Button(self._text("applied_myself"), f"manual:{stored.id}"),
@@ -259,7 +276,7 @@ class Bot:
         if len(preview) > LONGEST_MESSAGE:
             error_text = "the letter is too long to show in one message"
             self._chat.send(self._text("letter_failed", error=error_text))
-        elif not self._store.save_draft(stored.id, recipient, letter, fingerprint):
+        elif not self._store.save_draft(stored.id, recipient, letter, approval):
             self._chat.send(self._text("already_handled"))
         else:
             self._store.link_draft_message(stored.id, self._chat.send(preview, [buttons]))
@@ -274,7 +291,7 @@ class Bot:
             key = "cv_for_listing" if cv.is_for_listing else "cv_version"
             files.append(self._text(key, number=cv.version.id))
         return (
-            f"<b>{self._text('preview')}</b>\n"
+            f"<b>{self._text('preview_test' if self._mailer.is_test else 'preview_real')}</b>\n"
             f"{self._text('to')}: {_esc(str(message['To']))}\n"
             f"{self._text('subject')}: {_esc(str(message['Subject']))}\n"
             f"{self._text('attachment')}: {_esc(', '.join(files))}\n\n"
@@ -303,8 +320,7 @@ class Bot:
         try:
             # The CV is read once. The bytes that are checked are the bytes that are sent.
             message = self._email(stored, draft.recipient, draft.letter, cv)
-            (attached,) = message.iter_attachments()
-            version = cv.version or self._cvs.keep_own(attached.get_content())
+            version = cv.version or self._cvs.keep_own(_attached(message))
         except MailError as error:
             self._chat.send(self._text("send_failed", error=_esc(str(error))))
             return
@@ -315,7 +331,7 @@ class Bot:
         # An answer names this id. The library would take the name of this computer into it.
         message["Message-ID"] = make_msgid(domain=self._profile.email.rpartition("@")[2])
         claim = self._store.claim_draft(
-            stored.id, message_id, content_hash(message), message["Message-ID"], version.id
+            stored.id, message_id, self._approval(message), message["Message-ID"], version.id
         )
         if claim == "changed":
             self._chat.remove_buttons(message_id)
@@ -342,7 +358,7 @@ class Bot:
             self._ask_if_sent(stored)
             return
         if saved_to:
-            # Test mode: keep the draft, so it can still be sent for real later.
+            # Test mode: keep the draft. Sending it for real later takes a new preview.
             self._store.set_draft_status(stored.id, "draft")
             self._chat.send(self._text("dry_run", path=_esc(str(saved_to))))
             return

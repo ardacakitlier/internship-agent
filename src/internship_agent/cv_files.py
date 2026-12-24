@@ -13,7 +13,8 @@ from itertools import count
 from pathlib import Path
 
 from .cv import CvDetails, CvDocument, compose, fit, tailor
-from .cv_pdf import Pdf, count_pages, write_cv
+from .cv_check import read_pdf
+from .cv_pdf import Pdf, count_pages, is_same_pdf, write_cv
 from .models import Job
 from .profile import Profile
 from .skills import Need, StudentSkills
@@ -81,12 +82,16 @@ class CvFiles:
         return ChosenCv(self._own)
 
     def build(self, plan: Plan, stored: StoredJob | None, now: datetime) -> Built:
-        """Nothing new when the content is the same as in the newest version."""
+        """Nothing new when the content is the same as in the newest version.
+
+        A version whose file is gone or damaged stays as it is, and a new one is made. That can
+        also happen once after an update, when a library draws the same content differently.
+        """
         job_id = stored.id if stored else None
         key = plan.document.key
         pdf = write_cv(plan.document, now)
         same = [one for one in self._store.cvs() if one.kind == "studio" and one.job_id == job_id]
-        if same and same[0].key == key and self.path_of(same[0]).is_file():
+        if same and same[0].key == key and is_same_pdf(self._read(same[0]), pdf.content):
             return Built(same[0], self.path_of(same[0]), pdf, is_new=False)
         about = f"{stored.job.company} {stored.job.title}" if stored else "general"
         version = self._store.add_cv(
@@ -98,17 +103,27 @@ class CvFiles:
         """A copy of the student's own file, because that file may change after it was sent."""
         key = hashlib.sha256(content).hexdigest()
         for version in self._store.cvs():
-            if version.kind == "own" and version.key == key and self._holds(version, content):
+            # Read again, because the file could have been changed or damaged since.
+            if version.kind == "own" and version.key == key and self._read(version) == content:
                 return version
         write = self._writer("own", self._own.suffix, content)
         return self._store.add_cv("own", key, None, None, write)
 
-    def _holds(self, version: CvVersion, content: bytes) -> bool:
-        """Read again, because the file could have been changed or damaged since."""
+    def is_usable(self, version: CvVersion, content: bytes | None = None) -> bool:
+        """Whether the file is still what was made. `content` is what was read from it."""
+        if content is None:
+            content = self._read(version)
+        if version.kind == "own":  # any kind of file, so it is only compared
+            return hashlib.sha256(content).hexdigest() == version.key
+        pdf = read_pdf(content)
+        return pdf is not None and pdf.pages == version.pages
+
+    def _read(self, version: CvVersion) -> bytes:
+        """Empty when it cannot be read, which no version is."""
         try:
-            return self.path_of(version).read_bytes() == content
+            return self.path_of(version).read_bytes()
         except OSError:
-            return False
+            return b""
 
     def remove(self, version: CvVersion) -> bool:
         """False when it was sent with an application."""

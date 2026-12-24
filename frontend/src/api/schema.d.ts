@@ -949,11 +949,14 @@ export interface components {
             version: number | null;
             /** Is For Listing */
             is_for_listing: boolean;
-            /** Exists */
+            /**
+             * Exists
+             * @description False when the file is missing, empty or damaged
+             */
             exists: boolean;
             /**
              * Is Up To Date
-             * @description False when a new version would say something else. Null for the own file
+             * @description False when a new version would say something else. Null for the own file, and when the file cannot be sent
              */
             is_up_to_date: boolean | null;
             /** Checks */
@@ -1037,7 +1040,10 @@ export interface components {
              * @description Goes with every listing that has no version of its own
              */
             is_in_use: boolean;
-            /** Exists */
+            /**
+             * Exists
+             * @description False when the file is missing or damaged
+             */
             exists: boolean;
             /** Sent To */
             sent_to: components["schemas"]["NamedListing"][];

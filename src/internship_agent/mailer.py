@@ -31,6 +31,11 @@ class DeliveryUnknown(Exception):
 
 
 class Mailer(Protocol):
+    @property
+    def is_test(self) -> bool:
+        """Whether emails are only saved. What was approved for one way is not for the other."""
+        ...
+
     def send(self, message: EmailMessage) -> Path | None:
         """Returns the file when the email was only saved, None when it was really sent."""
         ...
@@ -66,6 +71,8 @@ def build_message(
         raise MailError(f"CV not found: {cv.name}") from None
     except OSError as error:
         raise MailError(f"CV could not be read ({type(error).__name__}): {cv.name}") from error
+    if not cv_content:
+        raise MailError(f"CV is empty: {cv.name}")
     message = EmailMessage()
     message["From"] = f"{profile.name} <{profile.email}>"
     message["To"] = recipient
@@ -108,6 +115,8 @@ class _Connection(smtplib.SMTP_SSL):
 
 
 class GmailMailer:
+    is_test = False
+
     def __init__(self, address: str, app_password: str) -> None:
         self._address = address
         self._password = app_password
@@ -140,6 +149,8 @@ class GmailMailer:
 
 class FileMailer:
     """Test mode: writes the exact email to a file that any mail program can open."""
+
+    is_test = True
 
     def __init__(self, folder: Path) -> None:
         self._folder = folder

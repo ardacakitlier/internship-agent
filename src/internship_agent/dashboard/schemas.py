@@ -489,9 +489,10 @@ class CvFile(BaseModel):
 
     version: int | None = Field(description="Null for the student's own file")
     is_for_listing: bool
-    exists: bool
+    exists: bool = Field(description="False when the file is missing, empty or damaged")
     is_up_to_date: bool | None = Field(
-        description="False when a new version would say something else. Null for the own file"
+        description="False when a new version would say something else. Null for the own file, and "
+        "when the file cannot be sent"
     )
     checks: list[CvCheck]
 
@@ -514,7 +515,7 @@ class CvVersionView(BaseModel):
     pages: int | None
     listing: NamedListing | None = Field(description="The one it was made for")
     is_in_use: bool = Field(description="Goes with every listing that has no version of its own")
-    exists: bool
+    exists: bool = Field(description="False when the file is missing or damaged")
     sent_to: list[NamedListing]
 
 
