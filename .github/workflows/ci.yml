@@ -94,13 +94,17 @@ jobs:
           agent=${{ matrix.programs }}/internship-agent
           task="InternOS daily search"
           $agent daily on
-          schtasks //Query //TN "$task" //XML | grep LeastPrivilege
+          schtasks //Query //TN "$task" //XML | tee task.xml
+          grep pythonw.exe task.xml
+          grep HighestAvailable task.xml && exit 1  # Windows leaves the lowest rights out of the text.
+          schtasks //Change //TN "$task" //DISABLE && $agent daily | grep Paused
+          schtasks //Change //TN "$task" //ENABLE && $agent daily | grep 'is on'
           schtasks //Run //TN "$task"  # Before 23:59, this start neither searches nor writes to anybody.
           for _ in $(seq 30); do test -f private/run/daily.log && break; sleep 2; done
           test -f private/run/daily.log && test ! -s private/run/daily.log
           $agent daily off
           schtasks //Query //TN "$task" && exit 1
-          rm -r private .env
+          rm -r private .env task.xml
 
   docker:
     runs-on: ubuntu-latest
