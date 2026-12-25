@@ -1,6 +1,7 @@
 """First-time setup: asks questions in the terminal and writes private/profile.yaml and .env."""
 
 import re
+import secrets
 import shutil
 import time
 from collections.abc import Callable
@@ -14,24 +15,30 @@ from pydantic import ValidationError
 from .models import CEFR_ORDER, SkillLevel
 from .private_files import owner_only
 from .profile import WEEKDAYS, BusyBlock, Profile, without_values
+from .telegram import TelegramChat, TelegramError
 
 Ask = Callable[[str], str]
-FindChat = Callable[[str], str | None]
+MakeChat = Callable[[str, str], TelegramChat]  # from the token and the number of the owner
 
 _DAYS = {
     "tr": ("Pazartesi", "Salı", "Çarşamba", "Perşembe", "Cuma"),
     "en": ("Monday", "Tuesday", "Wednesday", "Thursday", "Friday"),
 }
 _SKILL_LEVELS: dict[str, SkillLevel] = {"1": "beginner", "2": "intermediate", "3": "advanced"}
+_BOT_TOKEN = re.compile(r"[0-9]{5,}:[A-Za-z0-9_-]{30,}")
+_MINUTES_TO_PAIR = 5
+_CODE_LETTERS = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789"  # without I, O, 0 and 1, which look alike
 _COORDINATES = re.compile(r"^\s*(-?\d{1,2}\.\d+)\s*[,; ]\s*(-?\d{1,3}\.\d+)\s*$")
 
 
 class Wizard:
-    def __init__(self, ask: Ask, ask_secret: Ask, say: Callable[[str], None]) -> None:
+    def __init__(
+        self, ask: Ask, ask_secret: Ask, say: Callable[[str], None], language: str = "tr"
+    ) -> None:
         self._ask = ask
         self._ask_secret = ask_secret
         self._say = say
-        self._lang = "tr"
+        self._lang = language
 
     def _t(self, turkish: str, english: str) -> str:
         return turkish if self._lang == "tr" else english
@@ -217,9 +224,83 @@ class Wizard:
                 break
         return week
 
-    def secrets(self, find_chat: FindChat) -> dict[str, str]:
+    def telegram(self, make_chat: MakeChat, saved_token: str = "") -> dict[str, str]:
+        """The token of the bot, and the one account that may use it. Nothing here is repeated.
+
+        Anybody can write to a bot. So the owner is not the first person who writes, but the one
+        who sends the code that only this window shows.
+        """
         t = self._t
-        values: dict[str, str] = {}
+        self._say(
+            t(
+                "Yapıştırdığın bot anahtarı ekranda görünmez, bu normal. Yapıştırıp Enter'a bas.",
+                "The token stays invisible while you paste it. Paste it and press Enter.",
+            )
+        )
+        if saved_token:
+            self._say(t("Boş geçersen kayıtlı anahtar kalır.", "Leave it empty to keep yours."))
+        question = t("Telegram bot anahtarı (@BotFather): ", "Telegram bot token (@BotFather): ")
+        token = self._ask_secret(question).strip() or saved_token
+        if not token:
+            return {}
+        if not _BOT_TOKEN.fullmatch(token):
+            self._say(
+                t(
+                    "Bu bir bot anahtarına benzemiyor, hiçbir şey kaydetmedim. BotFather'ın "
+                    "verdiği satırın tamamını kopyala: sayılar, iki nokta, sonra uzun bir yazı.",
+                    "This does not look like the token of a bot, so nothing was saved. Copy the "
+                    "whole line from BotFather: digits, a colon, then a long text.",
+                )
+            )
+            return {}
+        chat, code = make_chat(token, ""), new_code()
+        try:
+            name = chat.call("getMe", {})["username"]
+        except TelegramError as error:
+            self._say(
+                t(
+                    f"Telegram'a bu anahtarla bağlanamadım, hiçbir şey kaydetmedim: {error}",
+                    f"Telegram did not accept this token, so nothing was saved: {error}",
+                )
+            )
+            return {}
+        self._say(
+            t(
+                f"Botun: @{name}\nŞimdi Telegram'da https://t.me/{name} adresini aç, Başlat'a bas "
+                f"ve bota şu kodu yaz: {code}\n{_MINUTES_TO_PAIR} dakika bekliyorum…",
+                f"Your bot: @{name}\nNow open https://t.me/{name} in Telegram, press Start and "
+                f"send it this code: {code}\nWaiting for {_MINUTES_TO_PAIR} minutes…",
+            )
+        )
+        try:
+            owner = wait_for_owner(chat.updates, code)
+            if owner:
+                chat.updates(0)  # tells Telegram that the code was read
+                make_chat(token, owner).send(
+                    t(
+                        "✅ Bağlandı. Bundan sonra yalnızca bu Telegram hesabını dinlerim.",
+                        "✅ Connected. From now on I only listen to this Telegram account.",
+                    )
+                )
+        except TelegramError as error:
+            self._say(str(error))
+            owner = None
+        if owner:
+            self._say(t("Telegram bağlandı.", "Telegram connected."))
+            return {"TELEGRAM_BOT_TOKEN": token, "TELEGRAM_CHAT_ID": owner}
+        self._say(
+            t(
+                "Kod gelmedi, hesabın bağlanmadı. Tekrar dene: internship-agent telegram",
+                "The code did not arrive, so no account is connected. Try again: "
+                "internship-agent telegram",
+            )
+        )
+        # The owner of another bot is not taken over. For the same bot, everything stays.
+        is_same = token == saved_token
+        return {} if is_same else {"TELEGRAM_BOT_TOKEN": token, "TELEGRAM_CHAT_ID": ""}
+
+    def secrets(self, make_chat: MakeChat) -> dict[str, str]:
+        t = self._t
         self._say(
             t(
                 "\nŞimdi anahtarlar. Yazdıkların ekranda görünmez ve yalnızca bu bilgisayardaki "
@@ -228,25 +309,7 @@ class Wizard:
                 "computer. Leave out what you do not have, you can add it later.",
             )
         )
-        token = self._ask_secret(t("Telegram bot anahtarı (@BotFather): ", "Telegram bot token: "))
-        if token := token.strip():
-            values["TELEGRAM_BOT_TOKEN"] = token
-            self._say(
-                t(
-                    "Şimdi Telegram'da kendi botunu aç ve ona 'merhaba' yaz. Bekliyorum…",
-                    "Now open your bot in Telegram and send it 'hello'. Waiting…",
-                )
-            )
-            if chat_id := find_chat(token):
-                values["TELEGRAM_CHAT_ID"] = chat_id
-                self._say(t("Telegram bağlandı.", "Telegram connected."))
-            else:
-                self._say(
-                    t(
-                        "Mesaj gelmedi. Anahtarı kontrol edip setup'ı tekrar çalıştır.",
-                        "No message arrived. Check the token and run setup again.",
-                    )
-                )
+        values = self.telegram(make_chat)
         app_id = self._ask(t("Adzuna app id: ", "Adzuna app id: ")).strip()
         if app_id:
             values["ADZUNA_APP_ID"] = app_id
@@ -286,20 +349,48 @@ def write_env(path: Path, values: dict[str, str]) -> None:
     path.write_text("\n".join(lines) + "\n", encoding="utf-8")
 
 
-def wait_for_chat(updates: Callable[[int], list[dict[str, Any]]], minutes: int = 2) -> str | None:
-    """The chat id of the first person who writes to the new bot."""
+def new_code() -> str:
+    letters = [secrets.choice(_CODE_LETTERS) for _ in range(8)]
+    return f"{''.join(letters[:4])}-{''.join(letters[4:])}"
+
+
+def wait_for_owner(
+    updates: Callable[[int], list[dict[str, Any]]], code: str, minutes: int = _MINUTES_TO_PAIR
+) -> str | None:
+    """The number of the person who sends this code to the bot in a private chat."""
+
+    def is_code(text: str) -> bool:
+        return re.sub(r"[\s-]", "", text).upper() == code.replace("-", "")
+
     deadline = time.monotonic() + minutes * 60
     while time.monotonic() < deadline:
         for update in updates(10):
             message = update.get("message")
-            if message and message["chat"]["type"] == "private":
+            if (
+                message
+                and message["chat"]["type"] == "private"
+                and is_code(message.get("text", "").removeprefix("/start"))
+            ):
                 return str(message["chat"]["id"])
     return None
 
 
-def run_wizard(home: Path, find_chat: FindChat) -> None:
+def connect_telegram(home: Path, make_chat: MakeChat, saved_token: str, language: str) -> None:
+    """Only this connection. Asks nothing about the profile, Gmail or a paid key."""
+    values = Wizard(input, getpass, print, language).telegram(make_chat, saved_token)
+    if values:
+        _save_keys(home, values)
+
+
+def _save_keys(home: Path, values: dict[str, str]) -> None:
+    env_path, example = home / ".env", home / ".env.example"
+    if not env_path.exists() and example.exists():
+        shutil.copy2(example, env_path)
+    write_env(env_path, values)
+
+
+def run_wizard(home: Path, make_chat: MakeChat) -> None:
     profile_path = home / "private" / "profile.yaml"
-    env_path = home / ".env"
     wizard = Wizard(input, getpass, print)
     if profile_path.exists():
         print(f"{profile_path} zaten var / already exists.")
@@ -311,10 +402,7 @@ def run_wizard(home: Path, find_chat: FindChat) -> None:
             _write_profile(profile_path, wizard.profile())
     else:
         _write_profile(profile_path, wizard.profile())
-    example = home / ".env.example"
-    if not env_path.exists() and example.exists():
-        shutil.copy2(example, env_path)
-    write_env(env_path, wizard.secrets(find_chat))
+    _save_keys(home, wizard.secrets(make_chat))
     print("\nTamam / Done: internship-agent check")
 
 

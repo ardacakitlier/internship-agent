@@ -1,10 +1,14 @@
-"""Shared by several tests: the wizard's answers, and a pretend Claude API."""
+"""Shared by several tests: the wizard's answers, a pretend Claude API and a pretend Telegram."""
 
+import email
+import email.policy
 import json
 import sqlite3
+from collections.abc import Callable
 from datetime import UTC, datetime
 
 import anthropic
+import httpx
 import httpx2
 
 # When a test asks the dashboard, a Wednesday.
@@ -131,3 +135,104 @@ class FakeClaude:
             http_client=anthropic.DefaultHttpxClient(transport=httpx2.MockTransport(self)),
             **options,
         )
+
+
+OWNER, STRANGER, GROUP = 4242, 6666, -100123
+BOT_TOKEN = "123456789:" + "Not-a-real_token".ljust(35, "x")
+
+
+class FakeTelegram:
+    """Answers like the Bot API, inside this process. People write and press through it.
+
+    When nothing is left to read, the next step of `script` runs. After the last one, the program
+    is stopped as with Ctrl+C.
+    """
+
+    def __init__(self) -> None:
+        self.sent: list[dict] = []  # the bodies of sendMessage
+        self.files: list[tuple[int, str, bytes]] = []  # chat, name and content
+        self.hosts: set[str] = set()
+        self.script: list[Callable[[], object]] = []
+        self.is_known = True
+        self._updates: list[dict] = []
+        self._number = 0
+        self._messages = 0
+
+    @property
+    def last(self) -> str:
+        return str(self.sent[-1]["text"])
+
+    @property
+    def last_id(self) -> int:
+        return self._messages
+
+    def buttons(self) -> list[str]:
+        rows = self.sent[-1].get("reply_markup", {}).get("inline_keyboard", [])
+        return [button["callback_data"] for row in rows for button in row if "url" not in button]
+
+    def write(self, text: str, sender: int = OWNER, chat: int | None = None, **more) -> None:
+        self._add("message", self._message(5, sender, chat) | {"text": text, **more})
+
+    def press(
+        self, action: str, message: int = 0, sender: int = OWNER, chat: int | None = None
+    ) -> None:
+        shown = self._message(message or self.last_id, 0, chat or sender)
+        query = {"id": "q", "from": {"id": sender}, "message": shown, "data": action}
+        self._add("callback_query", query)
+
+    def _message(self, number: int, sender: int, chat: int | None) -> dict:
+        place = chat or sender
+        kind = "private" if place > 0 else "supergroup"
+        return {
+            "message_id": number,
+            "from": {"id": sender},
+            "chat": {"id": place, "type": kind},
+        }
+
+    def _add(self, kind: str, content: dict) -> None:
+        self._number += 1
+        self._updates.append({"update_id": self._number, kind: content})
+
+    def __call__(self, request: httpx.Request) -> httpx.Response:
+        self.hosts.add(request.url.host)
+        if request.url.host != "api.telegram.org":
+            return httpx.Response(503)
+        if not self.is_known or f"/bot{BOT_TOKEN}/" not in str(request.url):
+            return httpx.Response(401, json={"ok": False, "description": "Unauthorized"})
+        method = request.url.path.rsplit("/", 1)[1]
+        return httpx.Response(200, json={"ok": True, "result": self._answer(method, request)})
+
+    def _answer(self, method: str, request: httpx.Request) -> object:
+        if method == "sendDocument":
+            self.files.append(self._file(request))
+            self._messages += 1
+            return {"message_id": self._messages}
+        body = json.loads(request.content)
+        if method == "getMe":
+            return {"id": 1, "is_bot": True, "username": "example_test_bot"}
+        if method == "sendMessage":
+            self._messages += 1
+            self.sent.append(body | {"message_id": self._messages})
+            return {"message_id": self._messages}
+        if method != "getUpdates":
+            return True
+        self._updates = [one for one in self._updates if one["update_id"] >= body["offset"]]
+        if not self._updates and body["timeout"]:
+            if not self.script:
+                raise KeyboardInterrupt
+            self.script.pop(0)()
+        return list(self._updates)
+
+    @staticmethod
+    def _file(request: httpx.Request) -> tuple[int, str, bytes]:
+        head = f"Content-Type: {request.headers['content-type']}\r\n\r\n".encode()
+        form = email.message_from_bytes(head + request.content, policy=email.policy.default)
+        parts = {
+            part.get_param("name", header="content-disposition"): part for part in form.iter_parts()
+        }
+        file = parts["document"]
+        chat = int(parts["chat_id"].get_payload(decode=True))
+        return chat, str(file.get_filename()), file.get_payload(decode=True)
+
+    def client(self) -> httpx.Client:
+        return httpx.Client(transport=httpx.MockTransport(self))

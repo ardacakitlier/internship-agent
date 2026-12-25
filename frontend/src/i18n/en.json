@@ -203,6 +203,7 @@
     "automation": "Automation",
     "schedule": "Schedule",
     "scheduleValue": "Every day at {{time}}, while the agent runs",
+    "scheduleOff": "Off. Searches only when you ask for one",
     "assessments": "Assessments",
     "assessedByAi": "The AI reads the best listings",
     "assessedByRules": "Free rules read every listing",
@@ -755,7 +756,7 @@
     "lettersHint": "You read and approve them in Telegram. “{{command}}” saves one as a PDF, for a form that asks for a file.",
     "withVersion": "with CV version {{number}}",
     "noLetters": "No letters yet",
-    "noLettersHint": "One is written when you press Apply in Telegram."
+    "noLettersHint": "One is written when you press Prepare application in Telegram."
   },
   "analytics": {
     "submitted": "Submitted applications",
@@ -964,6 +965,7 @@
     "automationHint": "Read from your .env file. Restart InternOS after you change it.",
     "schedule": "Daily search",
     "scheduleValue": "{{time}}, while “internship-agent start” runs",
+    "scheduleOff": "Off (RUN_AT=off)",
     "emails": "Applications",
     "emailsReal": "Sent by email after you press Send",
     "emailsTest": "Test mode: saved as files, never sent",

@@ -23,7 +23,7 @@ from .planner import Planner
 from .profile import Profile
 from .replies import is_news
 from .rules import Assistant, RuleAssistant
-from .store import Store, StoredJob
+from .store import Draft, Store, StoredJob
 from .telegram import LONGEST_MESSAGE, Button, Chat, Event, TelegramError
 from .text import find_application_email
 from .texts import Texts
@@ -59,7 +59,7 @@ class Bot:
         mailer: Mailer,
         cvs: CvFiles,
         search: Callable[[], None],
-        run_at: str,
+        run_at: str | None,
         usage: Callable[[], str] | None = None,
     ) -> None:
         self._chat = chat
@@ -157,7 +157,11 @@ class Bot:
         elif text in {"/kullanim", "/kullanım", "/usage"} and self._usage:
             self._chat.send(_esc(self._usage()))
         else:
-            self._chat.send(self._text("help", run_at=self._run_at))
+            self._help()
+
+    def _help(self) -> None:
+        key = "search_daily" if self._run_at else "search_on_request"
+        self._chat.send(self._text("help", schedule=self._text(key, run_at=self._run_at)))
 
     def _press(self, name: str, stored: StoredJob, message_id: int) -> None:
         draft = self._store.draft(stored.id)
@@ -178,6 +182,8 @@ class Bot:
             self._chat.send(self._text("already_handled"))
         elif name == "apply":
             self._prepare(stored)
+        elif name == "cv":
+            self._show_cv(stored, message_id)
         elif name == "skip":
             self._skip(stored, message_id)
         elif name == "cancel":
@@ -260,16 +266,21 @@ class Bot:
                 return
             preview, approval = self._email_preview(message, cv), self._approval(message)
             buttons = [
-                Button(self._text("send"), f"send:{stored.id}"),
-                Button(self._text("cancel"), f"cancel:{stored.id}"),
+                [Button(self._text("show_cv"), f"cv:{stored.id}")],
+                [
+                    Button(self._text("send"), f"send:{stored.id}"),
+                    Button(self._text("cancel"), f"cancel:{stored.id}"),
+                ],
             ]
         else:
             language = letter_language(stored.assessment, self._profile)
             body = _esc(sign(letter, self._profile, language))
             preview, approval = f"{self._text('form_only')}\n\n{body}", None
             buttons = [
-                Button(self._text("open"), url=stored.job.url),
-                Button(self._text("applied_myself"), f"manual:{stored.id}"),
+                [
+                    Button(self._text("open"), url=stored.job.url),
+                    Button(self._text("applied_myself"), f"manual:{stored.id}"),
+                ]
             ]
         if warning:
             preview = f"{_esc(warning)}\n\n{preview}"
@@ -281,7 +292,7 @@ class Bot:
         elif not self._store.save_draft(stored.id, recipient, letter, approval):
             self._chat.send(self._text("already_handled"))
         else:
-            self._store.link_draft_message(stored.id, self._chat.send(preview, [buttons]))
+            self._store.link_draft_message(stored.id, self._chat.send(preview, buttons))
 
     def _email_preview(self, message: EmailMessage, cv: ChosenCv) -> str:
         """Built from the finished email, so it cannot show something else than what is sent."""
@@ -300,11 +311,38 @@ class Bot:
             f"{_esc(body_of(message).strip())}"
         )
 
+    def _show_cv(self, stored: StoredJob, message_id: int) -> None:
+        """The file that this preview names, before anything is approved. It goes only to this chat,
+        and only when the student asks for it.
+        """
+        draft = self._store.draft(stored.id)
+        if draft is None or draft.recipient is None or draft.message_id != message_id:
+            self._chat.send(self._text("already_handled"))
+            return
+        cv = self._cvs.chosen_for(stored.id)
+        try:
+            message = self._email(stored, draft.recipient, draft.letter, cv)
+        except MailError as error:
+            self._chat.send(self._text("cv_problem", error=_esc(str(error))))
+            return
+        if not draft.shows(self._approval(message)):
+            self._show_changed(stored, draft, message_id)
+            return
+        (file,) = message.iter_attachments()
+        name = file.get_filename() or cv.path.name
+        self._chat.send_file(name, _attached(message), self._text("cv_shown"))
+
+    def _show_changed(self, stored: StoredJob, draft: Draft, message_id: int) -> None:
+        """What was agreed to is not what would be sent now, so the new email needs its own yes."""
+        self._chat.remove_buttons(message_id)
+        self._chat.send(self._text("content_changed"))
+        self._show(stored, draft.recipient, draft.letter)
+
     def _revise(self, message_id: int, request: str) -> None:
         draft = self._store.draft_by_message(message_id)
         stored = self._store.job(draft.job_id) if draft else None
         if draft is None or stored is None or not request:
-            self._chat.send(self._text("help", run_at=self._run_at))
+            self._help()
         elif draft.status not in {"draft", "failed"} or stored.status != "offered":
             self._chat.send(self._text("already_handled"))
         else:
@@ -336,9 +374,9 @@ class Bot:
             stored.id, message_id, self._approval(message), message["Message-ID"], version.id
         )
         if claim == "changed":
-            self._chat.remove_buttons(message_id)
-            self._chat.send(self._text("content_changed"))
-            self._show(stored, draft.recipient, draft.letter)
+            self._show_changed(stored, draft, message_id)
+        elif claim == "repeated":
+            self._chat.send(self._text("saved_already"))
         elif claim == "claimed":
             self._deliver(stored, message, message_id)
         elif claim == "unclear":
@@ -361,8 +399,10 @@ class Bot:
             return
         if saved_to:
             # Test mode: keep the draft. Sending it for real later takes a new preview.
-            self._store.set_draft_status(stored.id, "draft")
-            self._chat.send(self._text("dry_run", path=_esc(str(saved_to))))
+            self._store.mark_tested(stored.id)
+            # Without the folders above it: they name the student, and this goes through Telegram.
+            place = f"{saved_to.parent.name}/{saved_to.name}"
+            self._chat.send(self._text("dry_run", path=_esc(place)))
             return
         self._store.mark_applied(stored.id, "sent")
         self._chat.remove_buttons(message_id)

@@ -1,12 +1,15 @@
 """A small Telegram Bot API client."""
 
 import contextlib
+import logging
 from dataclasses import dataclass
 from typing import Any, Protocol
 
 import httpx
 
 LONGEST_MESSAGE = 4096
+
+log = logging.getLogger(__name__)
 
 
 @dataclass(frozen=True)
@@ -32,6 +35,8 @@ class Event:
 class Chat(Protocol):
     def send(self, html: str, keyboard: Keyboard | None = None) -> int: ...
 
+    def send_file(self, name: str, content: bytes, caption: str) -> int: ...
+
     def remove_buttons(self, message_id: int) -> None: ...
 
 
@@ -56,11 +61,14 @@ class TelegramChat:
         self._offset = 0
 
     def call(self, method: str, payload: dict[str, Any], patience: float = 20) -> Any:
+        return self._post(method, patience, json=payload)
+
+    def _post(self, method: str, patience: float, **body: Any) -> Any:
         # The token is part of the address, and httpx errors quote the address. Never chain them.
         try:
-            response = self._client.post(f"{self._base}/{method}", json=payload, timeout=patience)
+            response = self._client.post(f"{self._base}/{method}", timeout=patience, **body)
             data = response.json()
-        except (httpx.HTTPError, ValueError) as error:
+        except (httpx.HTTPError, httpx.InvalidURL, ValueError) as error:
             raise TelegramError(f"{method}: {type(error).__name__}") from None
         if not data.get("ok"):
             raise TelegramError(f"{method}: {data.get('description', 'unknown error')}")
@@ -76,6 +84,11 @@ class TelegramChat:
         if keyboard:
             payload["reply_markup"] = _keyboard_json(keyboard)
         return int(self.call("sendMessage", payload)["message_id"])
+
+    def send_file(self, name: str, content: bytes, caption: str) -> int:
+        fields = {"chat_id": self._chat_id, "caption": caption}
+        sent = self._post("sendDocument", 60, data=fields, files={"document": (name, content)})
+        return int(sent["message_id"])
 
     def remove_buttons(self, message_id: int) -> None:
         # Cosmetic: a leftover button is harmless, because every action checks the stored state.
@@ -97,13 +110,25 @@ class TelegramChat:
         return found
 
     def events(self, seconds: int) -> list[Event]:
-        return [event for update in self.updates(seconds) if (event := self._to_event(update))]
+        updates = self.updates(seconds)
+        events = [event for update in updates if (event := self._to_event(update))]
+        if ignored := len(updates) - len(events):
+            # Without who or what: it is somebody else's message.
+            log.warning("Ignored from another Telegram account or chat: %s", ignored)
+        return events
 
     def _to_event(self, update: dict[str, Any]) -> Event | None:
-        """Anything from another chat is dropped: this bot has one owner."""
+        """This bot has one owner. Everything else is dropped, without an answer.
+
+        The chat alone does not say who wrote: in a group, every member could press a button. In a
+        private chat, the chat has the number of the person, so both have to be the owner's.
+        """
         press = update.get("callback_query")
         message = press.get("message") if press else update.get("message")
-        if not message or not self._chat_id or str(message["chat"]["id"]) != self._chat_id:
+        if not message or not self._chat_id:
+            return None
+        sender = (press or message).get("from") or {}
+        if {str(message["chat"]["id"]), str(sender.get("id"))} != {self._chat_id}:
             return None
         if press:
             # Stops the spinner on the button. Telegram refuses this for old presses.

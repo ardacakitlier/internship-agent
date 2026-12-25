@@ -15,7 +15,7 @@ from internship_agent.profile import load_profile
 from internship_agent.settings import load_settings
 from internship_agent.telegram import TelegramChat, TelegramError
 from internship_agent.texts import Texts
-from tests_support import ANSWERS
+from tests_support import ANSWERS, BOT_TOKEN, OWNER, FakeTelegram
 
 
 class PretendTelegram:
@@ -52,12 +52,13 @@ class PretendTelegram:
     def _press(self, body: dict, message_id: int) -> None:
         rows = body.get("reply_markup", {}).get("inline_keyboard", [])
         actions = [b["callback_data"] for row in rows for b in row if "callback_data" in b]
+        actions = [action for action in actions if not action.startswith("cv:")]  # changes nothing
         # "Change" leads back to the question before it, for ever.
         if actions and not actions[0].startswith("track:"):
             self.updates += 1
             self.pressed.append(actions[0])
             message = {"message_id": message_id, "chat": {"id": 42}}
-            query = {"id": "q", "data": actions[0], "message": message}
+            query = {"id": "q", "from": {"id": 42}, "data": actions[0], "message": message}
             self.waiting.append({"update_id": self.updates, "callback_query": query})
 
 
@@ -158,7 +159,7 @@ def test_a_failure_loses_no_other_press_and_no_poll(
     telegram.outage = False
     for number in (1, 2, 3):
         query = {"id": "q", "data": f"skip:{number}", "message": {"message_id": number}}
-        query["message"]["chat"] = {"id": 42}
+        query["message"]["chat"] = query["from"] = {"id": 42}
         telegram.waiting.append({"update_id": number, "callback_query": query})
     client = httpx.Client(transport=httpx.MockTransport(telegram))
     chat = TelegramChat(client, "1:token", "42")
@@ -187,22 +188,29 @@ def test_a_failure_loses_no_other_press_and_no_poll(
 
 def test_setup_writes_both_files(tmp_path: Path, monkeypatch) -> None:
     answers = iter([*ANSWERS, "", ""])
-    hidden = iter(["1:token", ""])
+    hidden = iter([BOT_TOKEN, ""])
     monkeypatch.setattr("builtins.input", lambda _="": next(answers))
     monkeypatch.setattr(wizard, "getpass", lambda _="": next(hidden))
     (tmp_path / ".env.example").write_text("# help\nTELEGRAM_BOT_TOKEN=\n", encoding="utf-8")
 
-    wizard.run_wizard(tmp_path, lambda _: "42")
+    telegram = FakeTelegram()
+    monkeypatch.setattr(wizard, "new_code", lambda: "ABCD-2345")
+    telegram.write("abcd-2345")
+
+    def make_chat(token: str, owner: str) -> TelegramChat:
+        return TelegramChat(telegram.client(), token, owner)
+
+    wizard.run_wizard(tmp_path, make_chat)
 
     assert load_profile(tmp_path / "private" / "profile.yaml").name == "Ada Örnek"
     settings = load_settings(tmp_path)
-    assert (settings.telegram_token, settings.telegram_chat_id) == ("1:token", "42")
+    assert (settings.telegram_token, settings.telegram_chat_id) == (BOT_TOKEN, str(OWNER))
 
     # A second run keeps the old profile unless asked, and backs it up when replaced.
     again = iter(["e", *ANSWERS, "", ""])
     hidden = iter(["", ""])
     monkeypatch.setattr("builtins.input", lambda _="": next(again))
-    wizard.run_wizard(tmp_path, lambda _: None)
+    wizard.run_wizard(tmp_path, make_chat)
     backup = tmp_path / "private" / "profile.yaml.bak"
     assert yaml.safe_load(backup.read_text(encoding="utf-8"))["name"] == "Ada Örnek"
-    assert load_settings(tmp_path).telegram_token == "1:token", "an empty answer keeps the key"
+    assert load_settings(tmp_path).telegram_token == BOT_TOKEN, "an empty answer keeps the key"

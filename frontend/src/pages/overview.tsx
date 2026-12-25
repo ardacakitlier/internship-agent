@@ -224,7 +224,9 @@ function Automation({ data }: { data: Data }) {
     <Panel title={t("overview.automation")}>
       <Facts>
         <Fact name={t("overview.schedule")}>
-          {t("overview.scheduleValue", { time: data.run_at })}
+          {data.run_at
+            ? t("overview.scheduleValue", { time: data.run_at })
+            : t("overview.scheduleOff")}
         </Fact>
         <Fact name={t("overview.assessments")}>
           {t(ai.mode === "free" ? "overview.assessedByRules" : "overview.assessedByAi")}

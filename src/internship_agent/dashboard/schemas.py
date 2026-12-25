@@ -709,7 +709,7 @@ class Overview(BaseModel):
     recent: list[JobSummary]
     activity: list[Activity]
     last_search: LastSearch | None
-    run_at: str
+    run_at: str | None = Field(description="None: there is no daily search")
     ai: AiSummary
 
 
@@ -946,7 +946,7 @@ class AiSettings(BaseModel):
 
 
 class SettingsView(BaseModel):
-    run_at: str
+    run_at: str | None = Field(description="None: there is no daily search")
     sends_real_emails: bool = Field(description="False: test mode, emails are saved as files")
     ai: AiSettings
     integrations: list[IntegrationView]

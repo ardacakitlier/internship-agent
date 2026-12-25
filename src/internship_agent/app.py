@@ -215,14 +215,17 @@ def first_day(applications: Sequence[SentApplication], read_at: str | None) -> d
     return (since - timedelta(days=2)).date()
 
 
-def is_due(now: datetime, run_at: str, last_run: str | None) -> bool:
-    """Once a day after run_at, also when the computer was asleep at that moment."""
+def is_due(now: datetime, run_at: str | None, last_run: str | None) -> bool:
+    """Once a day after run_at, also when the computer was asleep at that moment. None: never."""
+    if run_at is None:
+        return False
     hour, minute = map(int, run_at.split(":"))
     return now.date().isoformat() != last_run and (now.hour, now.minute) >= (hour, minute)
 
 
-def serve(app: App, chat: TelegramChat, store: Store, run_at: str) -> None:
-    log.info("Running. Search every day at %s. Stop with Ctrl+C.", run_at)
+def serve(app: App, chat: TelegramChat, store: Store, run_at: str | None) -> None:
+    searches = f"Search every day at {run_at}" if run_at else "No daily search (RUN_AT=off)"
+    log.info("Running. %s. Stop with Ctrl+C.", searches)
     is_unclear = True  # An email may have been on its way when the program ended.
     problem_told_on: date | None = None
     waiting: list[Event] = []

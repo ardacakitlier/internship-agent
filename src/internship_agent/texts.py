@@ -40,7 +40,7 @@ _TEXTS: dict[str, tuple[str, str]] = {
         "🔎 Judged by keywords, not read by the AI",
     ),
     "open": ("İlanı aç", "Open listing"),
-    "apply": ("✅ Başvur", "✅ Apply"),
+    "apply": ("📝 Başvuruyu hazırla", "📝 Prepare application"),
     "skip": ("⏭ Geç", "⏭ Skip"),
     "send": ("📤 Gönder", "📤 Send"),
     "cancel": ("Vazgeç", "Cancel"),
@@ -59,6 +59,11 @@ _TEXTS: dict[str, tuple[str, str]] = {
     "to": ("Kime", "To"),
     "subject": ("Konu", "Subject"),
     "attachment": ("Ek", "Attached"),
+    "show_cv": ("📄 CV'yi göster", "📄 Show the CV"),
+    "cv_shown": (
+        "📄 Bu maile eklenecek dosya. Hiçbir yere gönderilmedi.",
+        "📄 The file that goes with this email. It was not sent to anybody.",
+    ),
     "cv_version": ("CV sürümü {number}", "CV version {number}"),
     "cv_for_listing": (
         "CV sürümü {number}, bu ilan için hazırlandı",
@@ -97,19 +102,24 @@ _TEXTS: dict[str, tuple[str, str]] = {
         "🧪 Deneme modu: mail GÖNDERİLMEDİ, şuraya kaydedildi: {path}",
         "🧪 Test mode: the email was NOT sent, it was saved to {path}",
     ),
+    "saved_already": (
+        "🧪 Bu maili zaten kaydettim, ikinci kopyayı oluşturmadım. Hiçbir şey gönderilmedi.",
+        "🧪 This email is already saved, and I made no second copy. Nothing was sent.",
+    ),
     "send_failed": (
         "⚠️ Gönderilemedi: {error}\nTekrar denemek için Gönder'e bas.",
         "⚠️ Could not send: {error}\nPress Send to try again.",
     ),
     "cv_problem": (
-        "⚠️ Önizleme hazırlanamadı: {error}\nDüzeltip Başvur'a tekrar bas.",
-        "⚠️ Could not prepare the preview: {error}\nFix it and press Apply again.",
+        "⚠️ Önizleme hazırlanamadı: {error}\nDüzeltip Başvuruyu hazırla'ya tekrar bas.",
+        "⚠️ Could not prepare the preview: {error}\nFix it and press Prepare application again.",
     ),
     "content_changed": (
-        "⚠️ Bu önizlemeden sonra CV'n, bilgilerin ya da gönderme modu (deneme ya da gerçek) "
-        "değişmiş. Hiçbir şey göndermedim. Yenisi aşağıda, uygunsa oradan gönder.",
-        "⚠️ Your CV, your details or the way of sending (test or real) have changed since this "
-        "preview. Nothing was sent. Check the new one below and send it from there.",
+        "⚠️ Bu önizlemeden sonra alıcı, CV'n, bilgilerin ya da gönderme modu (deneme ya da "
+        "gerçek) değişmiş. Hiçbir şey göndermedim. Yenisi aşağıda, uygunsa oradan gönder.",
+        "⚠️ The recipient, your CV, your details or the way of sending (test or real) have "
+        "changed since this preview. Nothing was sent. Check the new one below and send it from "
+        "there.",
     ),
     "already_handled": ("Bu zaten işlendi.", "This was already handled."),
     "send_unclear": (
@@ -151,12 +161,30 @@ _TEXTS: dict[str, tuple[str, str]] = {
         "They are kept.",
     ),
     "help": (
-        "Merhaba! Her gün {run_at} gibi staj ararım.\n/ara: şimdi ara\n/durum: sayılar\n"
+        "Merhaba! {schedule}\n/ara: şimdi ara\n/durum: sayılar\n"
         "/basvurular: başvurularının sonucu\n/takvim: görüşmelerin ve boş saatlerin\n"
         "/kullanim: yapay zekâ kullanımı",
-        "Hi! I look for internships every day around {run_at}.\n"
+        "Hi! {schedule}\n"
         "/search: search now\n/status: numbers\n/applications: how your applications went\n"
         "/calendar: your interviews and free hours\n/usage: AI usage",
+    ),
+    "search_daily": (
+        "Her gün {run_at} gibi staj ararım.",
+        "I look for internships every day around {run_at}.",
+    ),
+    "search_on_request": (
+        "Günlük arama kapalı, yalnızca sen isteyince ararım.",
+        "The daily search is off, so I only search when you ask me to.",
+    ),
+    "demo_start": (
+        "🧪 <b>DENEME</b>\nBundan sonraki ilanlar, kişi ve CV uydurma. Hiçbir mail gönderilmez. "
+        "İstediğin düğmeye basabilirsin. /ara bekleyen ilanları tekrar gösterir.",
+        "🧪 <b>TRIAL</b>\nThe listings, the person and the CV below are made up. No email is sent. "
+        "Press any button you like. /search shows the listings that still wait.",
+    ),
+    "demo_end": (
+        "🧪 Deneme bitti. Hiçbir mail gönderilmedi. Yukarıdaki düğmeler artık bir şey yapmaz.",
+        "🧪 The trial is over. No email was sent. The buttons above do nothing any more.",
     ),
     "status": (
         "Bekleyen: {offered}\nBaşvurulan: {applied}\n  Görüşme: {interviews}\n"

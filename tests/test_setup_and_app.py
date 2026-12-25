@@ -12,7 +12,8 @@ import pytest
 from internship_agent.app import is_due
 from internship_agent.profile import Profile
 from internship_agent.settings import load_settings
-from internship_agent.wizard import Wizard, wait_for_chat, write_env
+from internship_agent.telegram import TelegramChat
+from internship_agent.wizard import Wizard, write_env
 from tests_support import ANSWERS
 
 
@@ -31,26 +32,18 @@ def test_wizard_repeats_bad_answers_and_builds_a_valid_profile() -> None:
     assert "Bir sayı yaz." in said
 
 
-def test_wizard_secrets_find_the_chat_and_skip_empty_ones() -> None:
+def test_wizard_secrets_skip_empty_ones() -> None:
     plain = iter(["", "me@example.com"])
-    hidden = iter(["1:token", "abcd efgh", ""])
+    hidden = iter(["", "abcd efgh", ""])
     wizard = Wizard(lambda _: next(plain), lambda _: next(hidden), lambda _: None)
-    assert wizard.secrets(lambda token: "42" if token == "1:token" else None) == {
-        "TELEGRAM_BOT_TOKEN": "1:token",
-        "TELEGRAM_CHAT_ID": "42",
+
+    def no_chat(*_: str) -> TelegramChat:
+        raise AssertionError("without a token there is nothing to connect")
+
+    assert wizard.secrets(no_chat) == {
         "GMAIL_ADDRESS": "me@example.com",
         "GMAIL_APP_PASSWORD": "abcd efgh",
     }
-
-
-def test_groups_cannot_become_the_owner() -> None:
-    batches = iter(
-        [
-            [{"message": {"chat": {"id": 1, "type": "group"}}}],
-            [{"message": {"chat": {"id": 2, "type": "private"}}}],
-        ]
-    )
-    assert wait_for_chat(lambda _: next(batches)) == "2"
 
 
 def test_env_file_keeps_other_lines(tmp_path: Path) -> None:

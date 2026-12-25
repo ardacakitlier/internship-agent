@@ -81,7 +81,7 @@ class Settings:
     read_alerts: bool
     read_replies: bool
     calendar_url: str  # whoever knows it can read the calendar
-    run_at: str
+    run_at: str | None  # None: no search of its own, only when the student asks
 
     @property
     def private(self) -> Path:
@@ -137,10 +137,12 @@ def _timezone(name: str) -> ZoneInfo:
         raise SettingsError(f"AI_BUDGET_TIMEZONE={name}: this time zone is not known") from error
 
 
-def _time_of_day(name: str, value: str) -> str:
+def _time_of_day(name: str, value: str) -> str | None:
+    if value.lower() == "off":
+        return None
     match = re.fullmatch(r"([0-9]{1,2}):([0-9]{1,2})", value)
     if match is None or int(match[1]) > 23 or int(match[2]) > 59:
-        raise SettingsError(f"{name}={value}: use a time from 00:00 to 23:59")
+        raise SettingsError(f"{name}={value}: use a time from 00:00 to 23:59, or off")
     return f"{int(match[1]):02}:{int(match[2]):02}"
 
 
