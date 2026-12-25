@@ -8,15 +8,18 @@ import binascii
 import email
 import json
 import re
+from collections.abc import Callable
 from email import policy
 from email.message import EmailMessage
+from email.utils import parseaddr
 from typing import Any
 
 import httpx
 
 from .drafts import DraftError, GmailDraft, OutcomeUnknown, as_bytes
-from .google_account import AccountError, Connect, access_token, bearer
+from .google_account import AccountError, Connect, access_token, bearer, confirm_account
 from .message import body_of
+from .models import DraftProblem
 from .settings import AccountFiles
 from .web import drafting_client
 
@@ -24,6 +27,8 @@ _DRAFTS = "https://gmail.googleapis.com/gmail/v1/users/me/drafts"
 # Undocumented, and harmless when it stops working: then Gmail opens the list of drafts.
 _PAGE = "https://mail.google.com/mail/#drafts"
 _ID = re.compile(r"[A-Za-z0-9_-]+")
+# Everything else that goes wrong with the account is solved by signing in again.
+_PROBLEMS: dict[str, DraftProblem] = {"connection": "connection", "other_account": "account"}
 
 
 def page_of(message_id: str | None) -> str:
@@ -34,19 +39,35 @@ def page_of(message_id: str | None) -> str:
 class GmailDrafts:
     is_test = False
 
-    def __init__(self, files: AccountFiles, connect: Connect = drafting_client) -> None:
+    def __init__(
+        self,
+        files: AccountFiles,
+        connect: Connect = drafting_client,
+        own_address: Callable[[], str] | None = None,
+    ) -> None:
+        """`own_address` reads the student's address again: the program can run for weeks, and an
+        email with the address of an older profile must not become a draft.
+        """
         self._files = files
         self._connect = connect
+        self._own_address = own_address
 
     def create(self, message: EmailMessage) -> GmailDraft:
-        """One request, never repeated. A second one could be a second draft."""
+        """One request, never repeated. A second one could be a second draft.
+
+        Just before it, with the same key, Google says whose account this is.
+        """
+        sender = parseaddr(str(message["From"]))[1]
+        if self._own_address and self._own_address().casefold() != sender.casefold():
+            raise DraftError("account")
         raw = base64.urlsafe_b64encode(as_bytes(message)).decode()
         with self._connect() as client:
             try:
-                headers = bearer(access_token(client, self._files))
+                token = access_token(client, self._files)
+                confirm_account(client, token, sender)
             except AccountError as error:
-                is_offline = error.problem == "connection"
-                raise DraftError("connection" if is_offline else "login") from None
+                raise DraftError(_PROBLEMS.get(error.problem, "login")) from None
+            headers = bearer(token)
             try:
                 answer = client.post(_DRAFTS, headers=headers, json={"message": {"raw": raw}})
             except (httpx.ConnectError, httpx.ConnectTimeout, httpx.PoolTimeout):

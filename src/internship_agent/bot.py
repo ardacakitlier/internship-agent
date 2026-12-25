@@ -9,11 +9,13 @@ from email.message import EmailMessage
 from email.utils import make_msgid
 
 from .cv import not_in_profile
+from .cv_check import contact_problem
 from .cv_files import ChosenCv, CvFiles
 from .draft_check import Checked, check_draft, check_listing
 from .drafts import DraftBox, DraftError, GmailDraft, OutcomeUnknown
 from .errors import AssistantError, explain
 from .gmail import page_of
+from .identity import revision
 from .message import (
     MessageError,
     body_of,
@@ -204,7 +206,7 @@ class Bot:
         elif stored.status != "offered":
             self._chat.send(self._text("already_handled"))
         elif name == "apply" and draft is not None and draft.status == "created":
-            self._show_created(stored, draft.gmail_message)
+            self._show_created(stored, draft)
         elif name == "apply":
             self._prepare(stored)
         elif name == "cv":
@@ -264,17 +266,25 @@ class Bot:
     def _email(
         self, stored: StoredJob, recipient: str, letter: Letter, cv: ChosenCv
     ) -> EmailMessage:
-        """Raises MessageError when the CV is missing, empty or damaged."""
+        """Raises MessageError when the CV is missing, empty, not the file that was saved, or not
+        about this student at these addresses. The bytes that are looked at are those in the email.
+        """
         body = sign(letter, self._profile, letter_language(stored.assessment, self._profile))
         message = build_message(self._profile, recipient, letter.subject, body, cv.path)
         if cv.version and not self._cvs.is_usable(cv.version, _attached(message)):
-            raise MessageError(f"CV is damaged: {cv.path.name}")
+            raise MessageError(self._text("cv_not_as_saved", number=cv.version.id))
+        if problem := contact_problem(_attached(message), self._profile):
+            found = ", ".join(self._text(f"cv_part_{part}") for part in problem.found)
+            said = self._text(f"cv_{problem.name}_bad", found=found)
+            raise MessageError(f"{said}. {self._text('cv_fix')}")
         return message
 
     def _approval(self, stored: StoredJob, message: EmailMessage) -> str:
-        """What a press agrees to: this email, for this listing, and whether it goes to Gmail."""
+        """What a press agrees to: this email, for this listing as it is written today, and whether
+        it goes to Gmail.
+        """
         way = "file" if self._drafts.is_test else "gmail"
-        return f"{way}:{stored.id}:{content_hash(message)}"
+        return f"{way}:{stored.id}:{revision(stored.job)}:{content_hash(message)}"
 
     def _check(self, stored: StoredJob, letter: Letter, cv: ChosenCv) -> Checked:
         """The recipient comes from the company's own listing, never from the AI model."""
@@ -291,6 +301,11 @@ class Bot:
         A warning stands in the same message, so it cannot be missed before pressing the button.
         When something does not belong together, the letter is shown without that button.
         """
+        # A search in another program can have brought a new text while the letter was written.
+        stored = self._store.job(stored.id) or stored
+        if self._store.was_edited_since(stored.id, "offered"):
+            edited = self._text("listing_edited")
+            warning = f"{warning}\n\n{edited}" if warning else edited
         unknown = not_in_profile(f"{letter.subject}\n{letter.body}", self._profile, stored.job)
         if unknown:
             claims = self._text("letter_claims", names=", ".join(unknown))
@@ -391,7 +406,7 @@ class Bot:
         if draft is None or stored is None or not request:
             self._help()
         elif draft.status == "created" and stored.status == "offered":
-            self._show_created(stored, draft.gmail_message)  # From now on it is changed in Gmail.
+            self._show_created(stored, draft)  # From now on it is changed in Gmail.
         elif draft.status not in {"draft", "failed"} or stored.status != "offered":
             self._chat.send(self._text("already_handled"))
         else:
@@ -406,7 +421,7 @@ class Bot:
             self._chat.send(self._text("already_handled"))
             return
         if draft.status == "created":  # There is never a second one for a listing.
-            self._show_created(stored, draft.gmail_message)
+            self._show_created(stored, draft)
             return
         cv = self._cvs.chosen_for(stored.id)
         # Again, because the listing can have closed since the preview.
@@ -466,18 +481,24 @@ class Bot:
             place = f"{made.parent.name}/{made.name}"
             self._chat.send(self._text("dry_run", path=_esc(place)))
             return
-        self._store.mark_created(stored.id, made.id, made.message_id)
+        self._store.mark_created(stored.id, made.id, made.message_id, made.is_confirmed)
         self._chat.remove_buttons(message_id)
-        self._show_created(stored, made.message_id, made.is_confirmed)
+        self._show_created(stored, self._store.draft(stored.id))
 
-    def _show_created(
-        self, stored: StoredJob, gmail_message: str | None, is_confirmed: bool = True
-    ) -> None:
-        """A draft is no application. The student opens it, sends it, and says so here."""
+    def _show_created(self, stored: StoredJob, draft: Draft | None) -> None:
+        """A draft is no application. The student opens it, sends it, and says so here.
+
+        The warnings come from the database, so they stand here however often this is shown.
+        """
         text = f"{self._text('draft_created')}\n\n{self._about(stored)}"
-        if not is_confirmed:
+        if draft is None or not draft.is_confirmed:
             text += f"\n\n{self._text('draft_not_checked')}"
-        open_it = Button(self._text("open_draft"), url=page_of(gmail_message))
+        is_listed = self._store.listing_state(stored.id) == "listed"
+        if not is_listed or self._store.was_edited_since(stored.id, "created"):
+            text += f"\n\n{self._text('draft_outdated')}"
+        open_it = Button(
+            self._text("open_draft"), url=page_of(draft.gmail_message if draft else None)
+        )
         self._chat.send(text, [[open_it], self._own_buttons(stored)])
 
     def report_reply(self, kind: ReplyKind, jobs: list[StoredJob]) -> int | None:
@@ -592,7 +613,7 @@ class Bot:
             self._chat.send(self._text("confirmed_sent"))
         elif answer == "indrafts":
             self._store.mark_created(stored.id, None, None)
-            self._show_created(stored, None, is_confirmed=False)
+            self._show_created(stored, self._store.draft(stored.id))
         else:
             problem: MailProblem = "not_in_sent" if is_about_email else "not_in_drafts"
             self._store.set_draft_status(stored.id, "failed", problem)

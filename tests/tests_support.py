@@ -19,7 +19,10 @@ ASSESSMENT_FIELDS = {
 }  # fmt: skip
 
 # Turns a new database into one from before that version.
-WITHOUT_VERSION_9 = """ALTER TABLE drafts DROP COLUMN gmail_draft;
+WITHOUT_VERSION_10 = """ALTER TABLE drafts DROP COLUMN is_confirmed;
+ALTER TABLE cvs DROP COLUMN digest;"""
+WITHOUT_VERSION_9 = f"""{WITHOUT_VERSION_10}
+ALTER TABLE drafts DROP COLUMN gmail_draft;
 ALTER TABLE drafts DROP COLUMN gmail_message;"""
 WITHOUT_VERSION_8 = "\n".join(
     [

@@ -248,6 +248,19 @@ describe("overview", () => {
     expect(await screen.findByText("Off (RUN_AT=off)")).toBeInTheDocument();
   });
 
+  it("says when the daily run has stopped", async () => {
+    openApp("/", { overview: { ...overview, overdue_since: "2026-12-18" } });
+    const hint = await screen.findByText(/The last daily run that finished was on/);
+    expect(hint).toHaveTextContent("18");
+    expect(hint).toHaveTextContent("internship-agent daily");
+  });
+
+  it("says nothing about a daily run that works", async () => {
+    openApp("/");
+    await screen.findByText(/Every day at 08:30/);
+    expect(screen.queryByText(/The last daily run that finished/)).not.toBeInTheDocument();
+  });
+
   it("says exactly what waits for the student, and where to find it", async () => {
     const attention = {
       offered: 7,
@@ -1531,7 +1544,7 @@ describe("CV", () => {
     expect(file.getByText("Version 2")).toBeInTheDocument();
     expect(file.getAllByRole("listitem").map((one) => one.textContent)).toEqual([
       "Good: The file opens",
-      "Problem: Not found: phone number",
+      "Problem: Not the same as in your profile: phone number. No draft can be made with it",
       "Can be better: In your profile, but not in the CV: Git",
     ]);
     expect(file.queryByText(/A new version would differ/)).not.toBeInTheDocument();
@@ -1573,7 +1586,9 @@ describe("CV", () => {
       "In a draft for 1 companyPython Intern Quillstack",
     );
     expect(second?.closest("li")).toHaveTextContent("Goes with every listing");
-    expect(first?.closest("li")).toHaveTextContent("Its file in private/cv is missing or damaged.");
+    expect(first?.closest("li")).toHaveTextContent(
+      "Its file in private/cv is missing or changed, or nobody can verify it.",
+    );
     expect(versions.getByText(/“internship-agent cv use 2”/)).toBeInTheDocument();
     const letters = await region("Cover letters");
     expect(letters.getByRole("listitem")).toHaveTextContent("Appliedwith CV version 2");

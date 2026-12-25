@@ -9,7 +9,7 @@ import yaml
 from pydantic import ValidationError
 
 from .cv import Advice, CvDetails, advise, compose, load_details, not_in_profile
-from .cv_check import Check, check_cv
+from .cv_check import Check, check_cv, contact_problem
 from .cv_files import CvFiles, plan_cv
 from .cv_pdf import write_letter
 from .message import closing_in, letter_language
@@ -150,9 +150,13 @@ class CvCommands:
             raise CvProblem(f"{self._files.path_of(version)} yok / not found")
         if not self._files.is_usable(version):
             raise CvProblem(
-                f"{self._files.path_of(version)}: hasarlı / damaged. "
+                f"{self._files.path_of(version)}: hasarlı, değişmiş ya da doğrulanamıyor / "
+                "damaged, changed, or it cannot be verified. "
                 "Yenisi için / For a new one: internship-agent cv build"
             )
+        content = self._files.path_of(version).read_bytes()
+        if problem := contact_problem(content, self._profile):
+            raise CvProblem(f"{version.file}: {self._result(problem)}")
         self._store.set_meta(CV_IN_USE, str(version.id))
         print(f"✅ Artık bu eklenecek / From now on this one goes into drafts: {version.file}")
 

@@ -15,13 +15,14 @@ import pytest
 import yaml
 
 from internship_agent import cli, daily, discovery, web
-from internship_agent.agenda import WARSAW
+from internship_agent.agenda import WARSAW, overdue_since
 from internship_agent.daily import is_due, make_step, run_today
 from internship_agent.locks import only_one
 from internship_agent.models import SearchProgress
 from internship_agent.settings import load_settings
 from internship_agent.sources import SourceError
 from internship_agent.store import Store
+from internship_agent.telegram import TelegramError
 from internship_agent.web import OnlyReading, OnlyTelling, telling_client
 from tests_support import BOT_TOKEN, OWNER
 
@@ -650,7 +651,7 @@ def test_it_finds_its_files_where_windows_starts_it(computer) -> None:
     assert _program(computer.home, RUN_AT="off").returncode == 0
     assert log.read_text(encoding="utf-8") == "", "nothing to say when nothing is due"
     (computer.home / "private" / "profile.yaml").write_text("name: [Alex", encoding="utf-8")
-    done = _program(computer.home)
+    done = _program(computer.home, TELEGRAM_BOT_TOKEN="")  # so that it writes to nobody
     assert done.returncode == 1
     text = log.read_text(encoding="utf-8")
     assert "Nothing was done" in text and "profile.yaml" in text
@@ -696,6 +697,89 @@ def test_the_log_names_no_person_no_listing_and_no_key(
     assert expected in text
     for word in (BOT_TOKEN, str(OWNER), profile.name, profile.email, "Python Intern", "Acme"):
         assert word not in text
+
+
+@pytest.mark.parametrize("broken", ["profile", "settings", "database", "unexpected"])
+def test_a_run_that_cannot_work_says_so_once_a_day(
+    computer, own_log, monkeypatch, profile, broken
+) -> None:
+    private = computer.home / "private"
+    if broken == "profile":
+        (private / "profile.yaml").write_text(f"name: [{profile.name}", encoding="utf-8")
+    elif broken == "settings":
+        monkeypatch.setenv("AI_ASSESSMENTS_PER_DAY", "many")
+    elif broken == "database":
+        (private / "agent.db").write_bytes(b"no database" * 100)
+    else:
+
+        def fails(*_: object) -> None:
+            raise ValueError(profile.name)
+
+        monkeypatch.setattr(daily, "build_sources", fails)
+    for _ in range(3):
+        with pytest.raises(SystemExit) as end:
+            daily.main()
+        assert end.value.code == 1
+    (message,) = computer.sent
+    assert "Günlük arama çalışamadı" in message["text"]
+    assert "daily search could not run" in message["text"]
+    for word in (profile.name, profile.email, "profile.yaml", str(computer.home), "ValueError"):
+        assert word not in message["text"], "the reason stays on the computer"
+
+
+def test_the_warning_comes_when_the_search_is_due_and_again_the_next_day(computer) -> None:
+    daily._warn(computer.home, day(11, "07:59"))
+    assert computer.sent == [], "not in the night"
+    for moment in (day(11, "08:00"), day(11, "23:59"), day(12, "00:01"), day(12, "08:00")):
+        (computer.home / "private" / "run").mkdir(exist_ok=True)
+        daily._warn(computer.home, moment)
+    assert len(computer.sent) == 2
+
+
+def test_a_warning_that_telegram_did_not_take_is_tried_again(computer) -> None:
+    (computer.home / "private" / "run").mkdir()
+    computer.telegram_works = False
+    with pytest.raises(TelegramError):
+        daily._warn(computer.home, EIGHT)
+    computer.telegram_works = True
+    daily._warn(computer.home, EIGHT)
+    daily._warn(computer.home, EIGHT)
+    assert len(computer.sent) == 1
+
+
+def test_without_a_daily_search_nothing_is_missed(computer, monkeypatch) -> None:
+    monkeypatch.setenv("RUN_AT", "off")
+    daily._warn(computer.home, EIGHT)
+    monkeypatch.setenv("RUN_AT", "at eight")  # Broken itself, so the usual time counts.
+    (computer.home / "private" / "run").mkdir()
+    daily._warn(computer.home, day(11, "07:00"))
+    assert computer.sent == []
+    daily._warn(computer.home, EIGHT)
+    assert len(computer.sent) == 1
+
+
+@pytest.mark.parametrize(
+    ("last_run", "now", "since"),
+    [
+        ("2026-12-15", day(16, "23:59"), None),
+        ("2026-12-15", day(17, "00:01"), date(2026, 12, 15)),
+        ("2026-12-17", day(17), None),
+        ("2026-12-19", day(17), None),
+        (None, day(17), None),
+        ("damaged", day(17), None),
+    ],
+)
+def test_when_the_last_run_is_too_old(last_run, now, since) -> None:
+    assert overdue_since(now, "08:00", last_run) == since
+    assert overdue_since(now, None, last_run) is None
+
+
+def test_a_search_by_hand_does_not_hide_a_broken_daily_run(computer) -> None:
+    computer.start(day(11))
+    with computer.store() as store:
+        store.add_search(3, 0, 0, started_at=day(13), origin="panel")
+        last = store.get_meta("last_run")
+    assert overdue_since(day(14), "08:00", last) == date(2026, 12, 11)
 
 
 def test_the_fixed_offset_of_windows_is_understood(computer) -> None:

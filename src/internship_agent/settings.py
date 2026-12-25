@@ -230,6 +230,16 @@ def load_settings(home: Path | None = None) -> Settings:
     return _settings(home, {**values, **os.environ})
 
 
+def settings_for_a_warning(home: Path) -> Settings:
+    """Only what a message to the student needs, for when another setting is wrong."""
+    values = {**_read_env(home / ".env"), **os.environ}
+    names = ("TELEGRAM_BOT_TOKEN", "TELEGRAM_CHAT_ID", "RUN_AT")
+    try:
+        return _settings(home, {name: values.get(name) for name in names})
+    except SettingsError:  # RUN_AT itself
+        return _settings(home, {name: values.get(name) for name in names[:2]})
+
+
 def _settings(home: Path, values: Mapping[str, str | None]) -> Settings:
     def get(name: str, default: str = "") -> str:
         return (values.get(name) or default).strip()

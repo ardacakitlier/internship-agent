@@ -26,6 +26,7 @@ from .profile import Profile
 from .replies import Reply, find_replies
 from .rules import Assistant, RuleAssistant
 from .settings import Settings
+from .startup import SetupProblem, drafts_account
 from .store import (
     CALENDAR_FAILED_AT,
     LINKED_CALENDAR,
@@ -62,8 +63,15 @@ def build_assistant(settings: Settings, budget: AiBudget) -> Assistant:
 
 def build_drafts(settings: Settings) -> DraftBox:
     """In Gmail once the student has signed in there. Nothing here or behind it can send."""
+
+    def address_now() -> str:
+        try:
+            return drafts_account(settings)
+        except (SetupProblem, OSError):
+            return ""  # It is not clear which account it should be, so there is no draft.
+
     if settings.gmail.token.exists():
-        return GmailDrafts(settings.gmail)
+        return GmailDrafts(settings.gmail, own_address=address_now)
     return FileDrafts(settings.outbox)
 
 

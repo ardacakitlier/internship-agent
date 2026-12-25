@@ -66,6 +66,12 @@ _TEXTS: dict[str, tuple[str, str]] = {
         "(Adın ve iletişim bilgilerin mailin sonunda yer alır, burada göstermiyorum.)",
         "(Your name and contact details stand at the end of the email. They are not shown here.)",
     ),
+    "listing_edited": (
+        "⚠️ Şirket bu ilanı sana önerdikten sonra değiştirmiş. Puanı ve nedenleri eski metne ait. "
+        "İlanı kendi sayfasından yeniden oku.",
+        "⚠️ The company has changed this listing since I suggested it. The score and its reasons "
+        "are about the old text. Read the listing again on its own page.",
+    ),
     "to": ("Kime", "To"),
     "recipient_source": ("Bu adresin ilandaki cümlesi", "The listing says"),
     "subject": ("Konu", "Subject"),
@@ -145,11 +151,19 @@ _TEXTS: dict[str, tuple[str, str]] = {
     ),
     "draft_created": (
         "✅ <b>Taslak Gmail'inde hazır. Başvuru henüz GÖNDERİLMEDİ.</b>\n"
-        "Taslağı aç; alıcıyı, metni ve CV'yi kontrol et, sonra Gmail'den kendin gönder. "
+        "Taslağı aç. Önce sağ üstte başvuru e-posta hesabının açık olduğuna bak, değilse hesabı "
+        "değiştir. Alıcıyı, metni ve CV'yi kontrol et, sonra Gmail'den kendin gönder. "
         "Gönderdikten sonra buradan Başvurdum'a bas.",
         "✅ <b>The draft is in your Gmail. The application has NOT been sent.</b>\n"
-        "Open it, check the recipient, the text and the CV, then send it yourself in Gmail. "
-        "After that, press I applied here.",
+        "Open it. First look at the top right whether your account for applications is open, and "
+        "switch to it if it is not. Check the recipient, the text and the CV, then send it "
+        "yourself in Gmail. After that, press I applied here.",
+    ),
+    "draft_outdated": (
+        "⚠️ Şirket bu taslaktan sonra ilanı değiştirmiş ya da kapatmış. Göndermeden önce ilanın "
+        "sayfasına bak. Artık uymuyorsa taslağı Gmail'de sil.",
+        "⚠️ The company has changed or closed this listing since the draft was made. Look at its "
+        "page before you send it, and delete the draft in Gmail if it does not fit any more.",
     ),
     "draft_not_checked": (
         "⚠️ Gmail'deki taslağın önizlemeyle aynı olduğunu doğrulayamadım. Göndermeden önce her "
@@ -177,12 +191,31 @@ _TEXTS: dict[str, tuple[str, str]] = {
         "Gmail is not connected, or the sign-in has ended. Run this on your computer: "
         "internship-agent gmail on",
     ),
+    "draft_account": (
+        "Bağlı Gmail hesabı, profilindeki adres ve bu e-postanın göndereni aynı değil. "
+        "Bilgisayarında şunu çalıştır: internship-agent gmail status. Profilini yeni "
+        "değiştirdiysen InternOS'u yeniden başlat.",
+        "The connected Gmail account, the address in your profile and the sender of this email are "
+        "not the same. Run this on your computer: internship-agent gmail status. If you have just "
+        "changed your profile, start InternOS again.",
+    ),
     "draft_refused": ("Gmail taslağı kabul etmedi.", "Gmail refused the draft."),
     "draft_connection": ("Gmail'e ulaşılamadı.", "Gmail could not be reached."),
     "draft_file": ("Dosya kaydedilemedi.", "The file could not be saved."),
     "cv_problem": (
         "⚠️ Önizleme hazırlanamadı: {error}\nDüzeltip Başvuruyu hazırla'ya tekrar bas.",
         "⚠️ Could not prepare the preview: {error}\nFix it and press Prepare application again.",
+    ),
+    "cv_not_as_saved": (
+        "CV sürümü {number} kaydedildiği gibi değil ya da bunu doğrulayamıyorum. Bilgisayarında "
+        "şunu çalıştır: internship-agent cv build",
+        "CV version {number} is not the file that was saved, or I cannot verify it. Run this on "
+        "your computer: internship-agent cv build",
+    ),
+    "cv_fix": (
+        "Bilgisayarında internship-agent cv check ile bak. Yenisini cv build yapar, cv use seçer.",
+        "Look at it on your computer with internship-agent cv check. cv build makes a new one, and "
+        "cv use chooses it.",
     ),
     "content_changed": (
         "⚠️ Bu önizlemeden sonra ilan, alıcı, CV'n, bilgilerin ya da Gmail bağlantın değişmiş. "
@@ -659,7 +692,10 @@ _TEXTS: dict[str, tuple[str, str]] = {
         "Some letters cannot be read, so a search may not find your words",
     ),
     "cv_contact_good": ("İletişim bilgilerin bulundu", "Your contact details were found"),
-    "cv_contact_bad": ("Bulunamadı: {found}", "Not found: {found}"),
+    "cv_contact_bad": (
+        "CV'deki iletişim bilgileri profilindekiyle aynı değil: {found}",
+        "The contact details in the CV are not those of your profile: {found}",
+    ),
     "cv_headings_good": ("Bilinen başlıklar var", "It has the usual headings"),
     "cv_headings_bad": (
         "Tek başına bir satırda duran bilinen başlık yok: {found}",
@@ -688,6 +724,7 @@ _TEXTS: dict[str, tuple[str, str]] = {
     "cv_part_name": ("ad", "name"),
     "cv_part_email": ("e-posta", "email"),
     "cv_part_phone": ("telefon", "phone"),
+    "cv_part_other_email": ("içinde başka bir e-posta adresi var", "another email address in it"),
     "cv_part_education": ("eğitim", "education"),
     "cv_part_experience": ("deneyim ya da projeler", "experience or projects"),
     "cv_part_skills": ("beceriler", "skills"),

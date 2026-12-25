@@ -177,7 +177,15 @@ const STATES: Record<CvCheck["state"], { icon: LucideIcon; color: string }> = {
   problem: { icon: X, color: "text-error" },
 };
 
-const PARTS = ["name", "email", "phone", "education", "experience", "skills"] as const;
+const PARTS = [
+  "name",
+  "email",
+  "phone",
+  "other_email",
+  "education",
+  "experience",
+  "skills",
+] as const;
 
 function CheckRow({ check }: { check: CvCheck }) {
   const { t } = useTranslation();

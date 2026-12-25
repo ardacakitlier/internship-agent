@@ -128,10 +128,10 @@ Recharts. The [architecture](docs/architecture.md) has the details and the reaso
 
 - **You send every application yourself.** InternOS has no code that sends an email. A draft is created only after a
   button press on a preview of that same email, and a yes to one application is no yes to another. If the
-  recipient, your CV or your details change in between, you get a new preview.
+  recipient, your CV, your details or the listing change in between, you get a new preview.
 - **A draft is not an application.** The two are kept apart everywhere, and only you say "I applied".
 - Company, position, recipient, letter and CV have to belong to the same listing, and a listing that has ended
-  gets no draft.
+  gets no draft. Neither does a CV with other contact details than your profile, or another Gmail account.
 - Searching sends nothing about you: no name, no CV, no address. It applies nowhere and fills in no form.
 - The daily run can only search and write one summary to you. Its way out leads to `sendMessage` of Telegram and
   nowhere else, and the summary holds what the listing says and how well it fits, but nothing about you.

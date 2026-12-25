@@ -178,7 +178,9 @@ sign in. That program looks whether today is done and ends, which takes about a 
 You can pause the task in the Task Scheduler, too.
 
 **When something is wrong,** `internship-agent daily` says how far today is, and `private/run/daily.log` says why. The
-log names no listing, no key and nothing about you. After you moved the folder of the program or changed `RUN_AT`, run
+log names no listing, no key and nothing about you. If the search cannot run at all, for example because of a mistake in
+the profile, you get one short message a day on Telegram, without the reason. The Overview page says it too when no
+daily run has finished for more than a day. After you moved the folder of the program or changed `RUN_AT`, run
 `daily on` again. Run `daily off` before you delete the program.
 
 **On Linux and macOS,** let `cron` do the same, in the folder of the program:
@@ -249,10 +251,18 @@ cannot decide about a new listing, however often you restore. If the keys are go
 
 ## Updating
 
+1. Close the dashboard and the window of `internship-agent start`: press Ctrl+C in each.
+2. Then:
+
 ```
 git pull
 python install.py               # with Docker: docker compose up --build --detach agent dashboard
 ```
+
+On Windows, a running program keeps its files, and an update could not replace them. So `install.py` looks first: if
+something of InternOS still runs, it says so, stops, and changes nothing. The daily search needs no switching off. If it
+runs at that moment, wait half a minute. `python install.py` also repairs an installation that was interrupted, and it
+never touches `private/` or `.env`.
 
 The database is brought up to date when a command first opens it. The old file is kept next to it, for
 example as `agent.db.v5.bak`, with the number of the version it came from. What changed for the AI
@@ -264,6 +274,8 @@ settings stands in [AI modes and limits](ai-modes.md#updating-from-an-older-vers
 |---|---|
 | `Port 8765 … is in use` | The dashboard or the demo is already open. Or add `--port 8766` |
 | `… sources could not be read completely` in the dashboard | "Sources and history" names them with the reason. The others were read, and the next search tries again |
+| `InternOS is still open` during `install.py` | Close the dashboard and `start`, wait half a minute, and run it again. Nothing was changed |
+| `No module named 'internship_agent'` | An update was interrupted. Close everything of InternOS and run `python install.py` again |
 | `The pages are not built yet` | Install Node.js, or a newer one, and run `python install.py` again |
 | `The database cannot be used` | Stop the program and look at the reason. If the file is damaged, rename `private/` to `private-old` and restore the newest backup |
 | `was written by a newer version` | Update the program |
@@ -274,5 +286,5 @@ settings stands in [AI modes and limits](ai-modes.md#updating-from-an-older-vers
 | `InternOS … is running already` | `start` or the trial is open in another window. Use that one, or stop it |
 | `Conflict: terminated by other getUpdates request` | The bot runs twice, for example on two computers. Stop one of them |
 | `Windows … did not take the task` | The reason of Windows stands behind it. Run the command as yourself, not as another user |
-| The daily summary does not come | `internship-agent daily` says whether it is on and how far today is. The reason is in `private/run/daily.log` |
+| The daily summary does not come, or `The daily search could not run` | `internship-agent daily` says whether it is on, how far today is, and whether the profile is broken. The reason is in `private/run/daily.log` |
 | `not found. First: internship-agent setup` | There is no profile in this folder. Run the command in the folder of the program |

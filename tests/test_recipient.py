@@ -565,7 +565,7 @@ def test_the_sentence_that_gives_the_address_is_kept(make_job) -> None:
     # What the address answers belongs to it.
     assert sentence(f"Send your CV to:\n{JOBS}\nGood luck") == f"Send your CV to: {JOBS}"
     # A listing without full stops, and one with a character that turns the text around
-    endless = sentence(f"{'word ' * 500}, send your CV to {JOBS} {'word ' * 500}")
+    endless = sentence(f"{'please ' * 40}, send your CV to {JOBS} {'word ' * 500}")
     assert endless.startswith("…") and endless.endswith("…") and len(endless) < 450
     assert f"send your CV to {JOBS}" in endless
     assert sentence(f"Send your \u202eCV to {JOBS}") == f"Send your CV to {JOBS}"
@@ -590,6 +590,136 @@ def test_a_text_without_an_end_does_not_stop_the_program(address, text: str) -> 
     started = time.perf_counter()
     address(text)
     assert time.perf_counter() - started < 5
+
+
+# The mailbox is the company's own, but perhaps of another office, team or kind of job.
+FOR_SOMEBODY_ELSE = """
+For the London office, send your CV to JOBS.
+For the London office: send your CV to JOBS.
+For the London office / Send your CV to JOBS.
+London office / Send your CV to JOBS.
+London office: send your CV to JOBS.
+Engineers: send your CV to JOBS.
+For the Data Science internship, send your CV to JOBS.
+For winter internships, send your CV to JOBS.
+For senior positions: JOBS
+If you want to work in marketing, send your CV to JOBS.
+In Lisbon, send your CV to JOBS.
+Outside Poland, send your CV to JOBS.
+Are you based in London? Send your CV to JOBS.
+Not in Warsaw? Send your CV to JOBS.
+Returning interns, send your CV to JOBS.
+Send your CV to JOBS for the London office.
+Send your CV to JOBS if you live in Germany.
+Send your CV to JOBS to apply for the Berlin internship.
+Send your CV to JOBS (London office).
+Send your CV to JOBS - Berlin
+Send your CV to JOBS, London office.
+Applications (London): JOBS
+Send your CV to JOBS. This mailbox is for the London office only.
+For the London office contact x@acme.example or send your CV to JOBS.
+Dla biura w Krakowie: wyślij CV na JOBS.
+Dla biura w Krakowie / Wyślij CV na JOBS.
+Kandydaci z Krakowa: wyślij CV na JOBS.
+Osoby z Krakowa prosimy o przesłanie CV na JOBS.
+Mieszkasz w Gdańsku? Wyślij CV na JOBS.
+Jeśli mieszkasz w Gdańsku, wyślij CV na JOBS.
+Na stanowiska seniorskie: wyślij CV na JOBS.
+Wyślij CV na JOBS, jeśli mieszkasz w Gdańsku.
+Wyślij CV na adres JOBS (biuro w Krakowie).
+Wyślij CV na JOBS w przypadku oferty w Krakowie.
+"""
+# The same kinds of sentences, and they name nothing but this opening: an internship in Warsaw.
+FOR_THIS_OPENING = """
+For our office in Warsaw, send your CV to JOBS.
+For the Warsaw office / Send your CV to JOBS.
+Warsaw office: send your CV to JOBS.
+For this internship, send your CV to JOBS.
+For the Data Intern position, send your CV to JOBS.
+Send your CV to JOBS for the Data Intern position.
+Send your CV to JOBS for this role.
+Send your CV to JOBS if you want to join us.
+Send your CV to JOBS (Warsaw office).
+Send your CV to JOBS and we will get back to you within two weeks.
+Send your CV to JOBS as soon as possible.
+Do you want to work with us? Send your CV to JOBS.
+Does this sound like you? Send your CV to JOBS.
+We have offices in London and Berlin. Send your CV to JOBS.
+How to apply / Send your CV to JOBS
+Friendly team / Send your CV to JOBS
+This mailbox is for our Warsaw internships. Send your CV to JOBS.
+Dla biura w Warszawie: wyślij CV na JOBS.
+Oferta w Warszawie: wyślij CV na JOBS.
+Dla studentów: wyślij CV na JOBS.
+Jeśli chcesz rozwijać się z nami, wyślij CV na JOBS.
+Wyślij CV na JOBS do 31 stycznia 2027 r.
+"""
+
+
+@pytest.mark.parametrize("text", lines(FOR_SOMEBODY_ELSE))
+def test_an_address_that_may_be_of_another_office_or_job_is_a_doubt(make_job, text: str) -> None:
+    job = make_job(source="lever", title="Data Intern", location="Warsaw", description=text)
+    assert application_address(job) is None
+
+
+@pytest.mark.parametrize("text", lines(FOR_THIS_OPENING))
+def test_words_about_this_opening_limit_nothing(make_job, text: str) -> None:
+    job = make_job(source="lever", title="Data Intern", location="Warsaw", description=text)
+    assert application_address(job) == JOBS
+
+
+def test_a_long_line_is_a_text_and_no_heading(make_job) -> None:
+    """As in real listings: this line is no title for what stands below it."""
+    line = "For jobs located in the United States, the range of the salary is on our site: acme.com"
+    text = f"{line}\nSend your CV to {JOBS}."
+    assert application_address(make_job(source="lever", description=text)) == JOBS
+
+
+def test_no_place_of_a_limit_hides_it(make_job) -> None:
+    whom = ["the London office", "our Berlin team", "graduates", "other internships", "Germany"]
+    asks = ["send your CV to JOBS", "email your resume to JOBS", "apply by email: JOBS"]
+    places = [
+        "For {}, {}.",
+        "For {}: {}.",
+        "For {}\n{}.",
+        "If you are interested in {}, {}.",
+        "Interested in {}? {}.",
+        "{}: {}.",
+        "For {} please {}.",
+    ]
+    places_after = ["{1} for {0}.", "{1} ({0}).", "{1}, but only for {0}.", "{1} - {0}"]
+    for one in whom:
+        for ask in asks:
+            for place in places + places_after:
+                text = place.format(one, ask.replace("JOBS", JOBS))
+                assert application_address(make_job(source="lever", description=text)) is None, text
+
+
+@pytest.mark.parametrize(
+    ("mail", "listing", "is_right"),
+    [
+        ("london@acme.example", "We also have an office in London.", False),
+        ("jobs.london@acme.example", "You work with our London team.", False),
+        ("salesjobs@acme.example", "Acme also hires for its sales team.", False),
+        ("krakow@acme.example", "Nasze biura: Warszawa i Kraków.", False),
+        ("warsaw@acme.example", "Our offices are in Warsaw and London.", True),
+        ("data@acme.example", "You work with data every day.", True),  # as in the title
+        ("jobs@acme.example", "We have many jobs in London.", True),
+        ("anna.nowak@acme.example", "Your contact is Anna Nowak.", True),
+    ],
+)
+def test_a_mailbox_named_after_something_else_in_the_listing_is_a_doubt(
+    make_job, mail: str, listing: str, is_right: bool
+) -> None:
+    text = f"{listing} Send your CV to {mail}."
+    job = make_job(source="lever", title="Data Intern", location="Warsaw", description=text)
+    assert application_address(job) == (mail if is_right else None)
+
+
+def test_too_much_text_before_a_request_is_a_doubt(address) -> None:
+    ask = f"send your CV to {JOBS}"
+    assert address(f"{'Please ' * 30}, {ask}") == JOBS
+    assert address(f"For the London office {'please ' * 100}, {ask}") is None
 
 
 def test_two_addresses_are_a_doubt(address) -> None:

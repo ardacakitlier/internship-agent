@@ -713,6 +713,9 @@ class Overview(BaseModel):
     activity: list[Activity]
     last_search: LastSearch | None
     run_at: str | None = Field(description="None: there is no daily search")
+    overdue_since: date | None = Field(
+        description="The last daily run that finished, when a whole day went by without another one"
+    )
     ai: AiSummary
 
 

@@ -15,6 +15,8 @@ import pytest
 
 from fake_google import ACCESS, CLIENT, CODE, REFRESH, FakeGoogle, signed_in
 from internship_agent import cli
+from internship_agent.app import build_drafts
+from internship_agent.gmail import GmailDrafts
 from internship_agent.google_account import (
     SCOPE,
     AccountError,
@@ -22,7 +24,7 @@ from internship_agent.google_account import (
     sign_in,
     sign_out,
 )
-from internship_agent.settings import AccountFiles
+from internship_agent.settings import AccountFiles, load_settings
 
 ME = "alex@example.com"
 SECRETS = (CLIENT["client_secret"], REFRESH, ACCESS, CODE)
@@ -75,7 +77,11 @@ def test_signing_in_keeps_one_key(google, files, caplog, capsys) -> None:
     browser.wait()
     assert json.loads(files.token.read_text()) == {"refresh_token": REFRESH}
     assert google.asked == ["token", "profile"] and google.drafts == []
-    check_account(files, google.connect)
+    check_account(files, ME, google.connect)
+    google.account = "old@example.com"
+    with pytest.raises(AccountError) as error:
+        check_account(files, ME, google.connect)
+    assert error.value.problem == "other_account" and "old@" not in str(error.value)
     shown = capsys.readouterr()
     for secret in SECRETS:
         assert secret not in shown.out + shown.err + caplog.text + browser.seen[0].text
@@ -308,8 +314,45 @@ def test_the_command_connects_checks_and_disconnects(google, home, command, monk
         assert secret not in shown + more + last
 
 
+def test_the_status_says_when_it_is_another_account(google, home, command) -> None:
+    signed_in(home / "private")
+    google.account = "old@example.com"
+    code, shown = command("status")
+    assert code == 1 and "another account" in shown and "old@" not in shown
+    google.account = ME
+    assert command("status")[0] == 0
+
+
+@pytest.mark.parametrize("action", ["on", "status"])
+def test_two_different_addresses_are_refused(google, home, command, monkeypatch, action) -> None:
+    """The email, the signature and the CV name the one in the profile."""
+    signed_in(home / "private")
+    monkeypatch.setenv("GMAIL_ADDRESS", "other@example.com")
+    code, shown = command(action)
+    assert code == 1 and "GMAIL_ADDRESS" in shown and "@example.com" not in shown
+    assert google.asked == []
+    monkeypatch.setenv("GMAIL_ADDRESS", ME.upper())
+    google.asked.clear()
+    assert command("status")[0] == 0
+
+
 def test_the_status_says_when_the_sign_in_has_ended(google, home, command) -> None:
     signed_in(home / "private")
     google.instead["token"] = httpx.Response(400, json={"error": "invalid_grant"})
     code, shown = command("status")
     assert code == 1 and "gmail on" in shown
+
+
+def test_the_program_reads_the_address_again_for_every_draft(home) -> None:
+    """It runs for weeks, and the student can change the profile in the meantime."""
+    signed_in(home / "private")
+    drafts = build_drafts(load_settings(home))
+    assert isinstance(drafts, GmailDrafts) and drafts._own_address
+    assert drafts._own_address() == ME
+    path = home / "private" / "profile.yaml"
+    before = path.read_text(encoding="utf-8")
+    path.write_text(before.replace(ME, "new@example.com"), encoding="utf-8")
+    assert drafts._own_address() == "new@example.com"
+    for broken in ("name: [oops", ""):
+        path.write_text(broken, encoding="utf-8")
+        assert drafts._own_address() == "", "without a clear address there is no draft"

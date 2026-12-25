@@ -97,9 +97,9 @@ def test_a_redirect_is_not_followed(google) -> None:
 # --- Creating a draft ---
 
 
-def test_the_draft_holds_exactly_the_message(box, google, message) -> None:
+def test_the_draft_holds_exactly_the_message(box, google, message, cv) -> None:
     assert box.create(message) == GmailDraft("r-1", "m1", is_confirmed=True)
-    assert google.asked == ["token", "create", "read"]
+    assert google.asked == ["token", "profile", "create", "read"]
     (draft,) = google.drafts
     assert [draft[name] for name in ("To", "Subject", "Cc", "Bcc")] == [
         "jobs@acme.example", "Staż: Büyük Veri", None, None,
@@ -107,7 +107,7 @@ def test_the_draft_holds_exactly_the_message(box, google, message) -> None:
     text = draft.get_body(("plain",)).get_content()
     assert text.split() == message.get_body(("plain",)).get_content().split()
     ((name, content),) = [(a.get_filename(), a.get_content()) for a in draft.iter_attachments()]
-    assert (name, content) == ("CV_Alex_Example.pdf", b"%PDF-1.4")
+    assert (name, content) == ("CV_Alex_Example.pdf", cv.read_bytes())
     assert google.forms == [{**CLIENT, "refresh_token": REFRESH, "grant_type": "refresh_token"}]
 
 
@@ -182,6 +182,13 @@ def test_a_draft_that_cannot_be_read_again_still_exists(box, google, message, an
         ("token", httpx.Response(401, json={"error": "invalid_client"}), "login"),
         ("token", httpx.Response(200, json={"access_token": ACCESS, "scope": "other"}), "login"),
         ("token", httpx.Response(200, content=b"no json"), "login"),
+        ("profile", httpx.ConnectError("offline"), "connection"),
+        ("profile", httpx.Response(503), "connection"),
+        ("profile", httpx.Response(401, json={}), "login"),
+        ("profile", httpx.Response(403, json={"error": "secret words"}), "login"),
+        ("profile", httpx.Response(200, json={"emailAddress": "old@example.com"}), "account"),
+        ("profile", httpx.Response(200, json={"emailAddress": "al.ex@example.com"}), "account"),
+        ("profile", httpx.Response(200, json={}), "account"),
         ("create", httpx.ConnectError("offline"), "connection"),
         ("create", httpx.ConnectTimeout("slow"), "connection"),
         ("create", httpx.Response(401, json={}), "login"),
@@ -199,6 +206,29 @@ def test_a_known_failure_is_safe_to_try_again(box, google, message, place, answe
     assert google.asked.count("create") <= 1 and google.drafts == []
     google.instead.clear()
     assert box.create(message).is_confirmed
+
+
+def test_another_account_gets_no_request_for_a_draft(box, google, message) -> None:
+    google.account = "old@example.com"
+    with pytest.raises(DraftError) as error:
+        box.create(message)
+    assert error.value.problem == "account"
+    assert google.asked == ["token", "profile"] and google.drafts == []
+    google.account = "Alex@Example.com"  # Capitals make no other address.
+    assert box.create(message).is_confirmed
+
+
+def test_the_address_is_read_again_before_every_draft(google, tmp_path, message) -> None:
+    """`start` can run for weeks, and still hold the profile from before a change."""
+    now = ["alex@example.com"]
+    box = GmailDrafts(signed_in(tmp_path), google.connect, own_address=lambda: now[0])
+    assert box.create(message).is_confirmed
+    for other in ("new@example.com", ""):
+        now[0], google.asked = other, []
+        with pytest.raises(DraftError) as error:
+            box.create(message)
+        assert error.value.problem == "account" and google.asked == []
+    assert len(google.drafts) == 1
 
 
 @pytest.mark.parametrize(

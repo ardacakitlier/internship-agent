@@ -5,6 +5,11 @@ information contact …'. So a sentence is not searched for bad words. It is rea
 address, and every word up to the request has to belong to it: 'send | your CV | to our team at'.
 The first word that is not known here ends the attempt, and the address is not one for applications.
 
+A company can have an address for each office, team or kind of job: 'For the London office, send …'.
+So what stands in front of the request has to be understood as well, and so does what limits it
+afterwards. The names of this opening are neutral words by then (`_neutral` in `recipient.py`). With
+any other word it stays open whom the request is for.
+
 All patterns read text from `plain`, with '@' in place of every address.
 """
 
@@ -204,7 +209,8 @@ _SOMETHING_ELSE = re.compile(
 )
 # 'For data roles, send your CV to …' leaves open whether this listing is one of them
 _SOME_ROLES = re.compile(
-    r"\bfor (?!(?:this|the|our|an?|all|any|both|your|intern\w*|student\w*|trainee\w*) )[\w-]+ "
+    r"\bfor (?!(?:this|the|our|an?|all|any|both|your|intern\w*|student\w*|trainee\w*|"
+    r"position|here) )[\w-]+ "
     r"(?:[\w-]+ ){0,2}(?:roles?|positions?|jobs|vacancies|candidates|applicants)\b"
 )
 _QUESTIONS = re.compile(
@@ -215,6 +221,46 @@ _QUESTIONS = re.compile(
 _INFORMATION = re.compile(
     r"\b(?:info|information\w*|details?|learn more|find out|informacj\w*|szczegol\w*|"
     r"contact\w*|kontakt\w*)\b"
+)
+# What may stand in front of a request without saying for whom it is: 'Sounds like you? Send …'
+# Longer phrases come first, because the first one that fits is taken.
+_OPENING = _any(
+    r"(?:to|and)_work_with_us work_for_us (?:you|we|they|it|that|what)'(?:re|d|ll|s|ve) "
+    r"here_offices? offices?_(?:in_)?here biur\w*_(?:w_)?here here_biur\w* w_here here \d+ i we "
+    r"they it that what how where and or so then please interns? internships trainees? does "
+    r"sounds? seems like love great good right perfect excit(?:ed|ing) curious motivated think "
+    r"fit meet joining about hear from with considered consideration prepare look looking forward "
+    r"learn more info information details? any questions? email e-mail write contact alternatively "
+    r"next steps? process recruitment hiring cvs? resumes? applications? cover letters? "
+    r"jak dla a i oraz lub wiec zatem ci cie ciebie tobie wam was z_nami rozwijac spelniasz "
+    r"wymagania oczekiwania ofert\w* przygotuj\w* nasz\w* brzmi dobrze ciekaw\w* podoba pasuje "
+    r"kontakt\w* pytan\w* w_razie wiecej informacj\w* proces\w* rekrutacj\w* cv aplikacj\w* "
+    r"aplikuj\w* zgloszen\w* alternatywnie ewentualnie"
+)
+_IN_FRONT = re.compile(rf"{_OPENING}|{_TO_APPLY}|{_LEAD}|{_APPLY}|{_ELSEWHERE}|{_TO}")
+_AFTERWARDS = re.compile(
+    rf"{_IN_FRONT.pattern}|{_AROUND}|{_PAPER}|{_WHEN}|{_PLACE}|"
+    + _any(
+        r"not nie required necessary needed mandatory optional obligatory wymagan\w* konieczn\w* "
+        r"potrzebn\w* opcjonaln\w* is are be will let know get back soon possible latest advance "
+        r"attachments? zalacznik\w* answer reply respond response within one two three few "
+        r"weeks? (?:working_)?days? hours? early odpowie\w* odpowiad\w* ciagu tygodni\w* dni "
+        r"najpozniej najszybciej r roku nazw\w* wpisujac wpisz podajac tresci wiadomosci"
+    )
+)
+# After these words stands for whom or for what. There are few of them in a language.
+_LIMITS = re.compile(
+    _any(
+        r"for if in from at as only who whose when unless based regarding concerning outside "
+        r"dla jesli jezeli gdy tylko wylacznie w we(?=_(?:wr|wl|ws|fr|fl)) z ze do na przy spoza "
+        r"dotyczy"  # The English 'we' is another word than the Polish one in 'we Wroclawiu'.
+    )
+    + r"(?P<whom>[^,;:()@?!]*)"
+)
+# 'jobs@… (London office)', 'jobs@… - London', 'jobs@…, London office.'
+_ADDED = re.compile(
+    r"^[^\w@]*?(?:[(\[](?P<inside>[^)\]@]*)|(?<!\S)-(?!\S)(?P<label>[^,;()@]*)|"
+    r",\s*(?P<name>[\w-]+(?: [\w-]+){0,2})\s*(?:[.!;]|$))"
 )
 _CLAUSE_END = re.compile(r"[,;()]|(?<!\S)-(?!\S)|\b(?:and|or|but|if|i|oraz|lub|albo|ale|jesli)\b")
 
@@ -292,11 +338,41 @@ def asks_elsewhere(words: str) -> bool:
     return bool(_ON_A_PAGE.search(words)) and not offers_a_choice(words)
 
 
-def judge(before: str, after: str, has_next: bool) -> Verdict:
+def _is_understood(words: str, known: re.Pattern[str]) -> bool:
+    """Not one word is left when the known ones are taken out."""
+    return not re.search(r"\w", known.sub(" ", words))
+
+
+def is_about_this_opening(words: str) -> bool:
+    """What stands in front of a request names nothing that is unknown here."""
+    return _is_understood(words, _IN_FRONT)
+
+
+def limits(words: str) -> bool:
+    """It is for an office, a team, a place or a kind of person that is not known here."""
+    return bool(_SOME_ROLES.search(words)) or any(
+        not _is_understood(match["whom"], _AFTERWARDS) for match in _LIMITS.finditer(words)
+    )
+
+
+def is_kept_for_others(words: str) -> bool:
+    """'This mailbox is for the London office only', in a sentence of its own."""
+    return bool(_THIS_MAILBOX.search(words)) and limits(words)
+
+
+def _is_for_this_opening(in_front: str, after: str) -> bool:
+    if not is_about_this_opening(in_front) or limits(after):
+        return False
+    added = _ADDED.match(after)
+    return not added or _is_understood(" ".join(filter(None, added.groups())), _AFTERWARDS)
+
+
+def judge(before: str, after: str, has_next: bool, earlier: str = "") -> Verdict:
     """What the address between `before` and `after` is for.
 
     Both end at the addresses next to this one, if there are any. `before` can begin with a question
-    or a heading that stood in front: 'Need an adjustment? Write to …'.
+    or a heading that stood in front: 'Need an adjustment? Write to …'. `earlier` is what stands
+    before the address in front of this one.
     """
     before = _ENCOURAGES.sub("please", _QUOTED.sub(" ", before))
     after = _QUOTED.sub(" ", after)
@@ -311,6 +387,8 @@ def judge(before: str, after: str, has_next: bool) -> Verdict:
     if _SOME_ROLES.search(before):
         return "maybe"
     if found := _request(before, after):
+        if limits(earlier) or not _is_for_this_opening(found.string[: found.start()], after):
+            return "maybe"
         is_other_way = re.search(_OR, found.groupdict().get("joined") or "")
         if is_other_way or found.re is _EITHER or re.match(rf"[^\w@]*{_OR}", after):
             return "asked_too"
@@ -322,7 +400,8 @@ def judge(before: str, after: str, has_next: bool) -> Verdict:
 
 def _request(before: str, after: str) -> re.Match[str] | None:
     if len(before) > _LONGEST_REQUEST:
-        before = f"cut {before[-_LONGEST_REQUEST:]}"  # a word that no request begins with
+        # Nobody looked at the rest, so this word, which is in no list, keeps the doubt.
+        before = f"cut {before[-_LONGEST_REQUEST:]}"
     found = _EITHER.search(before)
     if not found:
         found = next((match for one in _REQUESTS if (match := one.search(before))), None)

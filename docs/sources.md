@@ -84,8 +84,12 @@ now and then.
 - **Last day to apply:** taken from the field of the source, or from clear words in the text, such as "apply
   by 15 January 2027" or "aplikuj do 15.01.2027". After that day, the listing is marked as expired.
 - **Closed:** a listing that is missing from the company's own page, when that page was read completely. When
-  it comes back, it is open again. A search engine or an email never closes anything.
-- **Not seen for 30 days** in any source: treated as closed.
+  it comes back there, it is open again. A search engine or an email never closes anything, and never opens again what
+  the company has closed.
+- **Not seen for 30 days:** treated as closed. For a listing that was found on the company's own page, only that page counts,
+  because copies elsewhere often stay for months.
+- **Changed:** when the company's own page has a new text, the new one counts, also for a listing that was suggested to
+  you before. Copies elsewhere change nothing.
 
 Such listings stay in the lists, below the others, and are not suggested any more. Not every company states
 when it published a listing or until when it can be answered. Then the page says so and guesses nothing.

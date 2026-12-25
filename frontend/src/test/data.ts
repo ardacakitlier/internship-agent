@@ -370,6 +370,7 @@ export const overview: Overview = {
   ],
   last_search: { finished_at: "2026-12-21T08:00:00Z", found: 4, offered: 1, failed_sources: 1 },
   run_at: "08:30",
+  overdue_since: null,
   ai: {
     mode: "economy",
     assessments_today: quota,

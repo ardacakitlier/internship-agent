@@ -15,6 +15,7 @@ from .models import DraftProblem
 
 _MEANING: Mapping[DraftProblem, str] = {
     "login": "Gmail is not connected, or the sign-in has ended",
+    "account": "the connected Gmail account is not the one that this email comes from",
     "refused": "Gmail refused the draft",
     "connection": "Gmail could not be reached",
     "file": "the draft could not be saved as a file",

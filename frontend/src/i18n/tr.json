@@ -208,6 +208,7 @@
     "schedule": "Zamanlama",
     "scheduleValue": "Günlük çalışma açıksa ya da program çalışıyorsa her gün {{time}} (Polonya saati)",
     "scheduleOff": "Kapalı. Yalnızca sen isteyince arar",
+    "overdue": "Biten son günlük çalışma: {{date}}. Sen kapatmadıysan nedenini görmek için bilgisayarında internship-agent daily komutunu çalıştır.",
     "assessments": "Değerlendirme",
     "assessedByAi": "En iyi ilanları yapay zekâ okuyor",
     "assessedByRules": "Bütün ilanları ücretsiz kurallar okuyor",
@@ -314,6 +315,7 @@
     "found": "Bulundu",
     "offered": "Sana önerildi",
     "notified": "Telegram'daki günlük özetinde yazıldı",
+    "edited": "Şirket ilanı değiştirdi",
     "skipped": "Geçildi",
     "drafted": "Mektup hazırlandı",
     "cancelled": "Mektuptan vazgeçildi",
@@ -340,6 +342,7 @@
   },
   "detail": {
     "login": "Gmail bağlı değil ya da oturumun süresi doldu",
+    "account": "Bağlı Gmail hesabı profilindeki adres değil",
     "recipient": "Gmail alıcının adresini reddetti",
     "refused": "Gmail kabul etmedi",
     "connection": "Gmail'e ulaşılamadı",
@@ -357,6 +360,7 @@
   },
   "nextStep": {
     "login": "Bilgisayarında internship-agent gmail on komutunu çalıştır, sonra Telegram'da yeniden Gmail taslağı oluştur'a bas.",
+    "account": "Bilgisayarında internship-agent gmail status komutunu çalıştır. Profilini değiştirdiysen InternOS'u yeniden başlat.",
     "recipient": "Asıl ilandaki adrese bak ya da oradan kendin başvur.",
     "refused": "Bir süre bekle, sonra Telegram'da yeniden Gmail taslağı oluştur'a bas.",
     "connection": "İnternet bağlantını kontrol et, sonra Telegram'da yeniden Gmail taslağı oluştur'a bas.",
@@ -693,7 +697,7 @@
     "ownFile": "Kendi dosyan",
     "version": "Sürüm {{number}}",
     "versionFor": "Sürüm {{number}}, bu ilan için hazırlandı",
-    "fileMissing": "Dosya yerinde değil, boş ya da hasarlı. Bu yüzden onunla taslak oluşturulamaz.",
+    "fileMissing": "Dosya yerinde değil, boş, değişmiş ya da doğrulanamıyor. Bu yüzden onunla taslak oluşturulamaz. internship-agent cv build ile yenisini hazırla.",
     "notTailored": "Bu ilanın henüz kendi sürümü yok, diğerleriyle aynı dosyayı alır.",
     "outdated": "Profilin ya da private/cv.yaml artık farklı. Yeni bir sürüm değişik olur.",
     "checksNote": "Şirketlerin programları birbirinden farklı ve hiçbiri puanını söylemez. Bunlar hepsinin ihtiyaç duyduğu şeyler.",
@@ -717,7 +721,7 @@
       },
       "contact": {
         "good": "İletişim bilgilerin bulundu",
-        "bad": "Bulunamadı: {{found}}"
+        "bad": "Profilindekiyle aynı değil: {{found}}. Bununla taslak oluşturulamaz"
       },
       "headings": {
         "good": "Bilinen başlıklar var",
@@ -740,6 +744,7 @@
       "name": "ad",
       "email": "e-posta",
       "phone": "telefon numarası",
+      "other_email": "içinde başka bir e-posta adresi var",
       "education": "eğitim",
       "experience": "deneyim ya da projeler",
       "skills": "beceriler"
@@ -763,7 +768,7 @@
     "general": "Bütün ilanlar için",
     "ownCopy": "Kendi dosyanın kopyası",
     "inUse": "Kendi sürümü olmayan her ilana bu gider",
-    "versionMissing": "private/cv klasöründeki dosyası yok ya da hasarlı.",
+    "versionMissing": "private/cv klasöründeki dosyası yok, değişmiş ya da doğrulanamıyor.",
     "sent": "Bu şirketin taslağında",
     "sentTo_one": "{{count, number}} şirketin taslağında",
     "sentTo_other": "{{count, number}} şirketin taslağında",

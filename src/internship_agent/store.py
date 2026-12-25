@@ -3,7 +3,7 @@
 `jobs` holds one row per opening. `listings` holds every place it was seen, so one opening can
 have an id from the company's own page and another from a search engine. `ai_calls` counts every AI
 request, and `ai_answers` keeps what the AI said about a listing, so it is not asked twice.
-`events` and `searches` remember when something happened. Only the dashboard reads those two.
+`events` and `searches` remember when something happened, mostly for the dashboard.
 The search that runs now, or ran last, stands in `meta`.
 `replies` remembers which emails were already recognized as answers, never what they say.
 `interviews` are the times that the student entered, and `calendar_events` is a copy of the
@@ -12,8 +12,8 @@ calendars that they imported. `cvs` are the versions of the CV; the files are in
 
 import secrets
 import sqlite3
-from collections import Counter
-from collections.abc import Callable, Container, Iterable, Sequence
+from collections import Counter, defaultdict
+from collections.abc import Callable, Iterable, Mapping, Sequence
 from dataclasses import dataclass
 from datetime import UTC, datetime
 from pathlib import Path
@@ -38,6 +38,7 @@ from .models import (
     Stage,
 )
 from .settings import CallLimits
+from .text import normalize
 
 JobStatus = Literal["new", "rejected", "offered", "skipped", "applied"]
 # 'draft' is a letter with its preview, and 'created' a draft in the student's Gmail. That is not an
@@ -62,10 +63,11 @@ CallStatus = Literal["started", "ok", "failed", "unsent", "cached"]
 # 'notified' is a line in the daily message, which asks for no answer, as 'offered' does.
 # 'answered' is an email from the company, and what follows is what the student said about it.
 # 'planned' is an interview that got a time, and 'unplanned' one that does not take place.
+# 'edited' is a new text on the company's page after the listing was offered.
 EventKind = Literal[
     "found", "offered", "skipped", "drafted", "cancelled", "sending", "tested", "failed",
     "unconfirmed", "sent", "manual", "answered", "interview", "job_offer", "rejection", "waiting",
-    "planned", "unplanned", "notified", "creating", "created", "unclear",
+    "planned", "unplanned", "notified", "creating", "created", "unclear", "edited",
 ]  # fmt: skip
 
 # Version 0 is the first release, which did not number its databases.
@@ -77,7 +79,8 @@ EventKind = Literal[
 # Version 7 adds the versions of the CV, and which one went with an application.
 # Version 8 records what a search read and found, and which listings have closed.
 # Version 9 knows the draft in Gmail. No version after it sends emails.
-SCHEMA_VERSION = 9
+# Version 10 knows whether Gmail showed the draft as it was approved, and which bytes a CV has.
+SCHEMA_VERSION = 10
 
 _JOBS = """CREATE TABLE {name} (
     id INTEGER PRIMARY KEY,
@@ -218,6 +221,12 @@ _VERSION_9 = (
     "ALTER TABLE drafts ADD COLUMN gmail_message TEXT",
     "UPDATE drafts SET status = 'unconfirmed' WHERE status = 'sending'",
 )
+# In `drafts`: `is_confirmed` is 1 when Gmail showed the same content again. Empty means that nobody
+# knows, also for older drafts. In `cvs`: `digest` is the SHA-256 of the file as it was saved.
+_VERSION_10 = (
+    "ALTER TABLE drafts ADD COLUMN is_confirmed INTEGER",
+    "ALTER TABLE cvs ADD COLUMN digest TEXT",
+)
 _VERSION_7 = (_CVS, "ALTER TABLE drafts ADD COLUMN cv_id INTEGER REFERENCES cvs(id)")
 _VERSION_6 = (
     _INTERVIEWS,
@@ -339,6 +348,7 @@ class Draft:
     message_id: int | None
     approval: str | None  # what a press of "Create Gmail draft" agrees to, see `claim_draft`
     gmail_message: str | None = None  # the email in Gmail's draft
+    is_confirmed: bool = False  # Gmail showed it again, and it was what the student had approved
 
     def shows(self, approval: str) -> bool:
         """Whether its preview showed exactly this, also when test mode has saved it since."""
@@ -359,6 +369,7 @@ class CvVersion:
     key: str
     file: str  # a name in `private/cv`
     pages: int | None
+    digest: str | None = None  # of the saved file. Versions before 10 have none
 
 
 @dataclass(frozen=True)
@@ -463,7 +474,10 @@ class Store:
                     self._db.execute(statement)
                 for row in self._db.execute("SELECT id, job FROM jobs").fetchall():
                     self._save_closing_day(row["id"], Job.model_validate_json(row["job"]))
-            for statement in _VERSION_9:
+            if version < 9:
+                for statement in _VERSION_9:
+                    self._db.execute(statement)
+            for statement in _VERSION_10:
                 self._db.execute(statement)
             if has_data and version < 3:
                 self._db.execute(
@@ -561,29 +575,48 @@ class Store:
                 self._add(job, is_only_one=openings[job.source, title_key(job)] == 1)
                 for job in ordered
             ]
-            shown = frozenset(job_id for job_id, _ in added)
+            # Which of the company's own pages show an opening. A copy elsewhere proves nothing.
+            pages: defaultdict[int, dict[str, Job]] = defaultdict(dict)
+            for job, (job_id, _) in zip(ordered, added, strict=True):
+                if job.source in FIRST_PARTY:
+                    pages[job_id][job.source] = job
             for source, company in complete:
-                self._close_missing(source, company, shown, is_wanted)
-        return Added(len(unique), sum(is_new for _, is_new in added), shown)
+                self._close_missing(source, company, pages, is_wanted)
+        job_ids = frozenset(job_id for job_id, _ in added)
+        return Added(len(unique), sum(is_new for _, is_new in added), job_ids)
 
     def _close_missing(
-        self, source: str, company: str, shown: Container[int], is_wanted: Callable[[Job], bool]
+        self,
+        source: str,
+        company: str,
+        pages: Mapping[int, Mapping[str, Job]],
+        is_wanted: Callable[[Job], bool],
     ) -> None:
         """Only what this page itself had shown. When it comes back, it is open again."""
         if source not in FIRST_PARTY:
             return
+        # By the key, because the stored text can come from a site that writes the name otherwise.
+        name = f"{normalize(company)}|"
         rows = self._db.execute(
             """SELECT DISTINCT jobs.id, jobs.job FROM listings
                JOIN jobs ON jobs.id = listings.job_id
-               WHERE listings.source = ? AND json_extract(jobs.job, '$.company') = ?
+               WHERE listings.source = ? AND substr(jobs.title_key, 1, ?) = ?
                    AND jobs.closed_at IS NULL""",
-            (source, company),
+            (source, len(name), name),
         ).fetchall()
         for row in rows:
-            if row["id"] not in shown and is_wanted(Job.model_validate_json(row["job"])):
+            shown_by = pages.get(row["id"], {})
+            if source in shown_by:
+                continue
+            stored = Job.model_validate_json(row["job"])
+            if shown_by:  # The company has it on another page of its own, which counts from now on.
+                if stored.source == source:
+                    self._replace_text(row["id"], next(iter(shown_by.values())))
+            elif is_wanted(stored):
                 self._db.execute(
                     "UPDATE jobs SET closed_at = CURRENT_TIMESTAMP WHERE id = ?", (row["id"],)
                 )
+                self._withdraw_approval(row["id"])
 
     def _save_closing_day(self, job_id: int, job: Job) -> None:
         day = closing_day(job)
@@ -631,38 +664,82 @@ class Store:
             self._db.execute("UPDATE listings SET key = ? WHERE key = ?", (best, key)).rowcount
             for key in others
         )
-        return self._see_again(best, job) if is_known else None
+        if not is_known:
+            return None
+        row = self._db.execute("SELECT job_id FROM listings WHERE key = ?", (best,)).fetchone()
+        self._note_listed(row["job_id"], job)
+        return int(row["job_id"])
 
-    def _see_again(self, key: str, job: Job) -> int:
-        """Note that it is still listed, and judge it again if its text was edited.
-
-        An opening the student already saw keeps the text they saw.
-        """
-        row = self._db.execute(
-            """SELECT jobs.id, jobs.job, jobs.status FROM jobs
-               JOIN listings ON listings.job_id = jobs.id WHERE listings.key = ?""",
-            (key,),
-        ).fetchone()
-        self._note_listed(row["id"], job)
-        is_unseen = row["status"] in {"new", "rejected"}
-        if is_unseen and has_changed(Job.model_validate_json(row["job"]), job):
-            self._db.execute(
-                """UPDATE jobs SET job = ?, title_key = ?, status = 'new', reason = '',
-                       assessment = NULL, decision = NULL WHERE id = ?""",
-                (job.model_dump_json(), title_key(job), row["id"]),
-            )
-        return int(row["id"])
+    def _sources(self, job_id: int) -> set[str]:
+        rows = self._db.execute("SELECT source FROM listings WHERE job_id = ?", (job_id,))
+        return {row["source"] for row in rows}
 
     def _note_listed(self, job_id: int, job: Job) -> None:
-        """A source shows it today. This never changes what was decided about it.
+        """A source shows it today.
 
-        Search engines go on showing what a company has closed, so only its own page opens a
-        listing again, and only that page knows the last day.
+        Search engines go on showing what a company has closed. So once the company's own page is
+        known, only such a page says that the opening is still there, opens it again, knows the
+        last day, and changes the text.
         """
-        self._db.execute("UPDATE jobs SET seen_at = CURRENT_TIMESTAMP WHERE id = ?", (job_id,))
-        if job.source in FIRST_PARTY:
-            self._db.execute("UPDATE jobs SET closed_at = NULL WHERE id = ?", (job_id,))
-            self._save_closing_day(job_id, job)
+        if job.source not in FIRST_PARTY:
+            if not self._sources(job_id) & FIRST_PARTY:
+                self._db.execute(
+                    "UPDATE jobs SET seen_at = CURRENT_TIMESTAMP WHERE id = ?", (job_id,)
+                )
+            return
+        row = self._db.execute(
+            "SELECT job, status, closed_at FROM jobs WHERE id = ?", (job_id,)
+        ).fetchone()
+        stored = Job.model_validate_json(row["job"])
+        self._db.execute(
+            "UPDATE jobs SET seen_at = CURRENT_TIMESTAMP, closed_at = NULL WHERE id = ?", (job_id,)
+        )
+        self._save_closing_day(job_id, job)
+        if stored.source == job.source:
+            # A page without a text is no reason to judge again, but it asks for no email either.
+            is_emptied = row["status"] == "offered" and stored.description and not job.description
+            is_other_text = is_emptied or has_changed(stored, job)
+        else:
+            is_other_text = row["closed_at"] is not None  # The page with the stored text is gone.
+        if is_other_text:
+            self._replace_text(job_id, job)
+
+    def _replace_text(self, job_id: int, job: Job) -> None:
+        """The company's page says something else now, and what it said before does not count.
+
+        An opening that the student has not seen is judged again. An offer stays an offer, with its
+        letter, and needs a new preview. What was skipped or applied to stays as it was.
+        """
+        text = (job.model_dump_json(), title_key(job), job_id)
+        self._db.execute(
+            """UPDATE jobs SET job = ?, title_key = ?, status = 'new', reason = '',
+                   assessment = NULL, decision = NULL
+               WHERE id = ? AND status IN ('new', 'rejected')""",
+            text,
+        )
+        cursor = self._db.execute(
+            "UPDATE jobs SET job = ?, title_key = ? WHERE id = ? AND status = 'offered'", text
+        )
+        if cursor.rowcount == 1:
+            self._note(job_id, "edited")
+            self._withdraw_approval(job_id)
+
+    def _withdraw_approval(self, job_id: int) -> None:
+        """The button under the preview then creates nothing. It only leads to a new preview."""
+        self._db.execute(
+            """UPDATE drafts SET content_hash = NULL
+               WHERE job_id = ? AND status IN ('draft', 'failed')""",
+            (job_id,),
+        )
+
+    def was_edited_since(self, job_id: int, kind: Literal["offered", "created"]) -> bool:
+        """Whether the company has changed the listing after this happened."""
+        row = self._db.execute(
+            """SELECT 1 FROM events WHERE job_id = ? AND kind = 'edited' AND id > COALESCE(
+                   (SELECT MAX(id) FROM events WHERE job_id = ? AND kind = ?), 0)""",
+            (job_id, job_id, kind),
+        ).fetchone()
+        return row is not None
 
     def _same_opening_elsewhere(self, job: Job, is_only_one: bool) -> int | None:
         if not title_key(job):
@@ -671,12 +748,7 @@ class Store:
             "SELECT id, job FROM jobs WHERE title_key = ? ORDER BY id", (title_key(job),)
         ).fetchall()
         for row in rows:
-            seen_on = {
-                listing["source"]
-                for listing in self._db.execute(
-                    "SELECT source FROM listings WHERE job_id = ?", (row["id"],)
-                )
-            }
+            seen_on = self._sources(row["id"])
             # One site gives one opening one id, so a second id from it is a second opening.
             if job.source in seen_on:
                 continue
@@ -860,6 +932,7 @@ class Store:
         job_id: int | None,
         pages: int | None,
         write: Callable[[int], str],
+        digest: str | None = None,
     ) -> CvVersion:
         """`write` gets the new number, saves the file and returns its name.
 
@@ -867,14 +940,22 @@ class Store:
         """
         with self._db:
             number = self._db.execute(
-                "INSERT INTO cvs (kind, job_id, key, file, pages) VALUES (?, ?, ?, '', ?)",
-                (kind, job_id, key, pages),
+                """INSERT INTO cvs (kind, job_id, key, file, pages, digest)
+                   VALUES (?, ?, ?, '', ?, ?)""",
+                (kind, job_id, key, pages, digest),
             ).lastrowid
             assert number is not None
             self._db.execute("UPDATE cvs SET file = ? WHERE id = ?", (write(number), number))
         version = self.cv(number)
         assert version is not None
         return version
+
+    def set_cv_digest(self, number: int, digest: str) -> None:
+        """Only for a version that has none, once its file is known to be what was made."""
+        with self._db:
+            self._db.execute(
+                "UPDATE cvs SET digest = ? WHERE id = ? AND digest IS NULL", (digest, number)
+            )
 
     def cv(self, number: int) -> CvVersion | None:
         row = self._db.execute("SELECT * FROM cvs WHERE id = ?", (number,)).fetchone()
@@ -936,23 +1017,25 @@ class Store:
         `mail_id` is the Message-ID of the email. `cv_id` is the version of the CV in it.
 
         Every condition is in one UPDATE, so nothing can change between checking and claiming:
-        - the job is still offered, not skipped or applied to
+        - the job is still offered, not skipped or applied to, and one can still apply
         - the draft is open, so a double tap cannot create two. In test mode it stays open, and
           'repeated' means that this email was already saved
         - the button belongs to the newest preview, because an older one must not use a text
           that the student has not seen above that button
         - the email, with its CV, is the one in that preview, for this listing, and goes to Gmail or
-          into a file as the preview said ('changed' when only this fails, or the next one)
+          into a file as the preview said. When the company changes or closes the listing, no
+          approval is left ('changed' when only this fails, or one can apply no more, or the next)
         - the version of the CV was not deleted a moment ago
         """
         with self._db:
             cursor = self._db.execute(
-                """UPDATE drafts SET status = 'creating', updated_at = CURRENT_TIMESTAMP,
+                f"""UPDATE drafts SET status = 'creating', updated_at = CURRENT_TIMESTAMP,
                        mail_id = ?, cv_id = ?
                    WHERE job_id = ? AND message_id = ? AND status IN ('draft', 'failed')
                      AND content_hash = ?
                      AND EXISTS (SELECT 1 FROM jobs
-                                 WHERE jobs.id = drafts.job_id AND jobs.status = 'offered')
+                                 WHERE jobs.id = drafts.job_id AND jobs.status = 'offered'
+                                   AND {STILL_LISTED})
                      AND (? IS NULL OR EXISTS (SELECT 1 FROM cvs WHERE id = ?))""",
                 (mail_id, cv_id, job_id, message_id, content_hash, cv_id, cv_id),
             )
@@ -1001,7 +1084,13 @@ class Store:
         )
         return cursor.rowcount == 1
 
-    def mark_created(self, job_id: int, gmail_draft: str | None, gmail_message: str | None) -> None:
+    def mark_created(
+        self,
+        job_id: int,
+        gmail_draft: str | None,
+        gmail_message: str | None,
+        is_confirmed: bool = False,
+    ) -> None:
         """The draft is in Gmail. The job stays open, because nobody has applied yet.
 
         Without the names, the student has found it there after the program had lost track of it.
@@ -1009,8 +1098,8 @@ class Store:
         with self._db:
             self._db.execute(
                 """UPDATE drafts SET status = 'created', gmail_draft = ?, gmail_message = ?,
-                       updated_at = CURRENT_TIMESTAMP WHERE job_id = ?""",
-                (gmail_draft or "unknown", gmail_message, job_id),
+                       is_confirmed = ?, updated_at = CURRENT_TIMESTAMP WHERE job_id = ?""",
+                (gmail_draft or "unknown", gmail_message, is_confirmed, job_id),
             )
             self._note(job_id, "created", None if gmail_draft else "in_drafts")
 
@@ -1509,4 +1598,5 @@ def _to_draft(row: sqlite3.Row) -> Draft:
         message_id=row["message_id"],
         approval=row["content_hash"],
         gmail_message=row["gmail_message"],
+        is_confirmed=bool(row["is_confirmed"]),
     )

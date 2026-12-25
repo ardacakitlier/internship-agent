@@ -1383,7 +1383,8 @@
                   "notified",
                   "creating",
                   "created",
-                  "unclear"
+                  "unclear",
+                  "edited"
                 ]
               }
             ],
@@ -1804,6 +1805,7 @@
                 "type": "string",
                 "enum": [
                   "login",
+                  "account",
                   "refused",
                   "connection",
                   "file"
@@ -4477,7 +4479,8 @@
               "notified",
               "creating",
               "created",
-              "unclear"
+              "unclear",
+              "edited"
             ],
             "title": "Kind"
           },
@@ -4492,6 +4495,7 @@
                 "type": "string",
                 "enum": [
                   "login",
+                  "account",
                   "refused",
                   "connection",
                   "file"
@@ -5378,6 +5382,19 @@
             "title": "Run At",
             "description": "None: there is no daily search"
           },
+          "overdue_since": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Overdue Since",
+            "description": "The last daily run that finished, when a whole day went by without another one"
+          },
           "ai": {
             "$ref": "#/components/schemas/AiSummary"
           }
@@ -5398,6 +5415,7 @@
           "activity",
           "last_search",
           "run_at",
+          "overdue_since",
           "ai"
         ],
         "title": "Overview"

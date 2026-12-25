@@ -7,6 +7,7 @@ from datetime import UTC, date, datetime, timedelta
 from urllib.parse import urlsplit
 from zoneinfo import ZoneInfo
 
+from ..agenda import overdue_since
 from ..budget import AiBudget
 from ..eligibility import Trip, check
 from ..models import Decision, Job
@@ -23,7 +24,7 @@ from ..schedule import (
 from ..scoring import trip_of
 from ..settings import CallLimits, Settings
 from ..skills import Keywords, Need, StudentSkills, keywords
-from ..store import AiUsage
+from ..store import LAST_RUN, AiUsage
 from ..texts import Texts
 from ..workplace import place_of
 from . import schemas
@@ -330,6 +331,7 @@ def overview(
         if last
         else None,
         run_at=settings.run_at,
+        overdue_since=overdue_since(now, settings.run_at, store.get_meta(LAST_RUN)),
         ai=_ai_summary(settings, budget),
     )
 
@@ -533,7 +535,7 @@ def _last_uses(store: ReadOnlyStore) -> dict[schemas.Integration, schemas.Integr
         uses["telegram"] = schemas.IntegrationUse(worked=True, at=as_time(offer.at))
     if mail := store.last_mail_result():
         # A refused draft still means that Gmail accepted the sign-in.
-        worked = mail.detail not in {"login", "connection"}
+        worked = mail.detail not in {"login", "account", "connection"}
         uses["gmail"] = schemas.IntegrationUse(worked=worked, at=as_time(mail.at))
     if inbox := store.last_inbox_result():
         uses["replies"] = schemas.IntegrationUse(

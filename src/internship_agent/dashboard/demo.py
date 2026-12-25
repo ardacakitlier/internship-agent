@@ -320,7 +320,7 @@ class _DemoStore(Store):
             steps["creating"] = answer
             answer += 0.5
         if outcome in {"created", "by_draft"}:
-            self.mark_created(job_id, f"demo-{job_id}", f"demo-{job_id}")
+            self.mark_created(job_id, f"demo-{job_id}", f"demo-{job_id}", is_confirmed=True)
         if outcome == "by_draft":
             steps["created"] = answer
             answer += self._random.uniform(5, 60)

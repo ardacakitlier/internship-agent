@@ -4,10 +4,12 @@ Nothing is guessed. With any doubt there is no address, and the student gets the
 Being wrong here would hand a CV to a stranger, so all of these have to hold:
 
 1. The text comes from the company's own page, not from a search engine or an alert email.
-2. A sentence asks for applications at this address, word for word (`application_request.py`).
+2. A sentence asks for applications at this address, word for word, and says nothing that could
+   make it the address of another office, team or kind of job (`application_request.py`).
 3. Nothing else in the listing speaks against it: no refusal of emails, no other use of the address,
    and no request to apply on a page, unless the listing says that either will do.
-4. The address belongs to the company: its name is in the domain.
+4. The address belongs to the company: its name is in the domain. And it is not named after
+   something else in the listing, as london@ is where another office is mentioned.
 5. It is the only address for which that is true.
 """
 
@@ -18,12 +20,16 @@ from dataclasses import dataclass
 from .application_request import (
     Verdict,
     asks_elsewhere,
+    is_about_this_opening,
+    is_kept_for_others,
     judge,
+    limits,
     offers_a_choice,
     plain,
     refuses,
     rules_out_email,
 )
+from .filters import in_warsaw, without_warsaw
 from .identity import FIRST_PARTY, company_key
 from .models import Job
 
@@ -32,6 +38,12 @@ _EMAIL = re.compile(r"[A-Za-z0-9._%+-]+@[A-Za-z0-9-]+(?:\.[A-Za-z0-9-]+)+")
 _TOUCHES_START = re.compile(r"[\w@.%+-]$")
 _TOUCHES_END = re.compile(r"[\w@%+-]|\.\w")
 _SENTENCE_END = re.compile(r"(?<=[.!?;])\s+")
+# A heading over the request, without a colon: 'For the sales team', 'London office'.
+_LIMITING_HEADING = re.compile(r"(?:for|if|only|dla|jesli|jezeli|tylko)\b.{,80}[^.!?;:]$")
+_OFFICE_HEADING = re.compile(
+    r"(?:[^\W\d]+ ){0,3}(?:offices?|branch|department|biur\w+|oddzial\w*|dzial\w*)"
+    r"(?: [^\W\d]+){0,3}$"
+)
 _JOINS = re.compile(r"[^\w@]*(?:(?:or|and|and/or|lub|albo|i|oraz)\b)?[^\w@]*")
 
 # Polish listings nearly always include a data protection officer's address (IOD / RODO).
@@ -44,6 +56,14 @@ _NOT_FOR_APPLICATIONS = re.compile(
     r"(iod|rodo|gdpr|privacy|ochronadanych|noreply|accommodation)",
     re.IGNORECASE,
 )
+# What a mailbox for applications is called. These words say nothing about an office or a team.
+_USUAL_NAMES = re.compile(
+    r"(?:jobs?|careers?|kariera|praca|work|hr|recruit(?:ment|ing|ers?)?|rekrutacja|talents?|people|"
+    r"hiring|cv|resumes?|apply|applications?|aplikacj[ae]|aplikuj|join|joinus|teams?|interns?|"
+    r"internships?|staze?|praktyk[ai]|students?|office|biuro|contact|kontakt|hello|info|mail|"
+    r"poland|polska|here|position|us|\d+)"
+)
+_SHORTEST_NAME = 4
 # As in 'acme.com.pl', where the name stands one place further to the left.
 _SHARED_ENDINGS = frozenset({"com", "co", "org", "net", "edu", "gov", "ac"})
 _SHORTEST_BEGINNING = 4
@@ -68,9 +88,9 @@ def find_recipient(job: Job) -> Recipient | None:
     doubted: set[str] = set()
     possible: set[str] = set()
     is_elsewhere = False
-    for sentence, context in _sentences(job.description):
+    for sentence, context in _sentences(job):
         words = plain(_EMAIL.sub(" @ ", sentence))
-        if rules_out_email(words):
+        if rules_out_email(words) or is_kept_for_others(_neutral(words, job)):
             return None
         is_elsewhere = is_elsewhere or asks_elsewhere(words)
         verdicts = list(_verdicts(context, words, job))
@@ -91,7 +111,7 @@ def find_recipient(job: Job) -> Recipient | None:
     # Two different instructions, and none of them says that the other one will do as well.
     if is_elsewhere and verdict != "asked_too":
         return None
-    if not _may_go_to(address, job.company):
+    if not _may_go_to(address, job.company) or _is_named_after_something_else(address, job):
         return None
     return Recipient(address, _excerpt(source, address))
 
@@ -106,20 +126,20 @@ def _excerpt(sentence: str, address: str) -> str:
     return f"{before}{sentence[start:end].strip()}{after}"
 
 
-def _sentences(text: str) -> Iterator[tuple[str, str]]:
+def _sentences(job: Job) -> Iterator[tuple[str, str]]:
     """Every sentence, alone and with the question or heading that it answers.
 
     'Need an adjustment? Write to …' and 'Send your CV to:' above the address say something only
-    together.
+    together. So does a heading such as 'For the London office', which often has no colon.
     """
     before = ""
-    for line in text.splitlines():
+    for line in job.description.splitlines():
         for part in _SENTENCE_END.split(line):
             sentence = part.strip()
             if not sentence:
                 continue
             is_bare = not re.search(r"[^\W\d_]", _EMAIL.sub("", sentence))
-            goes_on = before.endswith(("?", ":")) or is_bare
+            goes_on = before.endswith(("?", ":")) or is_bare or _is_limiting_heading(before, job)
             yield sentence, f"{before} {sentence}".strip() if goes_on else sentence
             before = sentence
 
@@ -138,19 +158,50 @@ def _verdicts(context: str, sentence: str, job: Job) -> Iterator[tuple[str, Verd
         if is_refused or _is_part_of_more(context, match):
             verdict = "something_else"
         elif not (number and _JOINS.fullmatch(plain(before))):  # else the same as the one before
-            verdict = judge(_neutral(before, job), _neutral(after, job), has_next)
+            earlier = _EMAIL.sub(" @ ", context[: ends[number]])
+            verdict = judge(
+                _neutral(before, job), _neutral(after, job), has_next, _neutral(earlier, job)
+            )
             if verdict == "asked" and is_choice:
                 verdict = "asked_too"
         yield address, verdict
 
 
 def _neutral(text: str, job: Job) -> str:
-    """Without the names in this listing: a 'Customer Support Intern' is no address for support."""
+    """Without the names of this opening: a 'Customer Support Intern' is no address for support,
+    and 'for our office in Warsaw' limits nothing when the job is there.
+    """
     words = plain(text)
+    if in_warsaw(job.location):
+        words = without_warsaw(words, "here")
     for name, instead in ((plain(job.title), "position"), (company_key(job.company), "us")):
         if name:
             words = re.sub(rf"(?<!\w){re.escape(name)}(?!\w)", instead, words)
     return words
+
+
+def _is_limiting_heading(line: str, job: Job) -> bool:
+    words = _neutral(line, job)
+    if _OFFICE_HEADING.match(words):
+        return not is_about_this_opening(words)
+    return bool(_LIMITING_HEADING.match(words)) and limits(words)
+
+
+def _is_named_after_something_else(address: str, job: Job) -> bool:
+    """'london@…' where the listing also speaks of London, and 'salesjobs@…' where it does of sales.
+
+    A name with two parts is a person's, 'anna.nowak@…'. That says nothing against it.
+    """
+    own = {*re.findall(r"\w+", plain(f"{job.company} {job.title} {job.team}"))}
+    parts = [
+        _USUAL_NAMES.sub("", part, count=1) if not _USUAL_NAMES.fullmatch(part) else ""
+        for part in re.split(r"[._+-]", _neutral(address.partition("@")[0], job))
+    ]
+    names = [part for part in parts if part and part not in own]
+    if len(names) != 1 or len(names[0]) < _SHORTEST_NAME:
+        return False
+    text = _neutral(_EMAIL.sub(" ", job.description), job)
+    return bool(re.search(rf"(?<!\w){re.escape(names[0])}", text))
 
 
 def _is_part_of_more(sentence: str, match: re.Match[str]) -> bool:

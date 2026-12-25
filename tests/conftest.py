@@ -1,4 +1,5 @@
 from collections.abc import Callable
+from datetime import UTC, datetime
 from pathlib import Path
 
 import pytest
@@ -6,7 +7,9 @@ import yaml
 from fastapi.testclient import TestClient
 
 from internship_agent import windows_task
-from internship_agent.cv_files import CvFiles
+from internship_agent.cv import CvDetails
+from internship_agent.cv_files import CvFiles, plan_cv
+from internship_agent.cv_pdf import write_cv
 from internship_agent.dashboard.api import create_app
 from internship_agent.models import Assessment, Decision, Job
 from internship_agent.profile import Profile
@@ -14,6 +17,7 @@ from internship_agent.settings import Settings, load_settings
 from internship_agent.store import Store
 from tests_support import ASSESSMENT_FIELDS, NOW
 
+_MADE_AT = datetime(2026, 9, 1, tzinfo=UTC)
 _AI_SETTINGS = (
     "AI_MODE", "USE_CLAUDE", "AI_ASSESSMENTS_PER_DAY", "AI_ASSESSMENTS_PER_MONTH",
     "AI_LETTERS_PER_DAY", "AI_LETTERS_PER_MONTH", "AI_BUDGET_TIMEZONE", "AI_PRICES",
@@ -31,6 +35,16 @@ def no_real_ai(monkeypatch, tmp_path_factory) -> None:
     # Nothing listens here, so a request that is not mocked fails and costs nothing.
     monkeypatch.setenv("ANTHROPIC_BASE_URL", "http://127.0.0.1:9")
     monkeypatch.setenv("ANTHROPIC_CONFIG_DIR", str(tmp_path_factory.mktemp("no-sign-in")))
+
+
+@pytest.fixture(autouse=True)
+def no_real_browser(monkeypatch) -> None:
+    """A test that wants a page opened says what opens it."""
+
+    def refuse(address: str) -> None:
+        pytest.fail(f"a test opened a page in the real browser: {address[:60]}")
+
+    monkeypatch.setattr("webbrowser.open", refuse)
 
 
 @pytest.fixture(autouse=True)
@@ -115,9 +129,20 @@ def store() -> Store:
 
 
 @pytest.fixture
-def cv(tmp_path: Path) -> Path:
+def cv_pdf(profile: Profile) -> Callable[..., bytes]:
+    """A real CV of the student, or of somebody else: cv_pdf(email="old@example.com")."""
+
+    def build(**changes: object) -> bytes:
+        student = profile.model_copy(update=changes)
+        return write_cv(plan_cv(student, CvDetails(), None).document, _MADE_AT).content
+
+    return build
+
+
+@pytest.fixture
+def cv(tmp_path: Path, cv_pdf) -> Path:
     path = tmp_path / "cv.pdf"
-    path.write_bytes(b"%PDF-1.4")
+    path.write_bytes(cv_pdf())
     return path
 
 

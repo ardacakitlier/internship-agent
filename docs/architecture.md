@@ -58,7 +58,9 @@ flowchart LR
     C -->|no| N[The reason, and the<br>company's own page]
     C -->|yes| U{Same email as in<br>the preview, first press?}
     U -->|no| V[A new preview,<br>or already done]
-    U -->|claimed in one UPDATE| G[One request to Gmail]
+    U -->|claimed in one UPDATE| W{Is it the Gmail account<br>of the profile?}
+    W -->|no, or no answer| F
+    W -->|yes, with the same key| G[One request to Gmail]
     G -->|refused| F[Failed: a new press may try again]
     G -->|answer lost| Q[Unclear: the student<br>looks in Drafts]
     G -->|created| R[Read back and compared]
@@ -72,6 +74,12 @@ for the preview. `draft_check.py` compares listing, letter, CV and recipient. `g
 for desktop programs, with PKCE and an answer on 127.0.0.1, and keeps one key. `gmail.py` creates the draft and reads it again.
 Both of the last two get their web client from `drafting_client` in `web.py`, which knows five requests: exchange a code, take the
 permission back, see whose account it is, create a draft, and read one draft. It follows no redirects.
+
+An approval names the listing, a digest of its text, and a digest of the whole email. The search that brings a new text of the
+company voids it in the same transaction, and the `UPDATE` that claims the draft asks once more whether the listing is
+open and unchanged. So it does not matter which program is faster. Once the company's own page is known, only that page may
+change a listing, close it or open it again, and copies elsewhere cannot (`_note_listed`, `_close_missing` and
+`_replace_text` in `store.py`).
 
 ## The daily run
 
@@ -179,7 +187,10 @@ What else is guarded, and where:
 | A backup that is damaged or not ours | Checked as a whole first: names of files, content, database, and whether every version of the CV has its file. Nothing can land outside `private/`, and nothing is replaced |
 | An old button on Telegram | It names one listing by number, and it only holds for the email, the CV and the place (Gmail or a file) in its own preview. After a restore, new numbers start at a random place |
 | Somebody else who writes to the bot | The owner is the account that sent the code from the student's own terminal. The number of the sender and of the chat both have to be the owner's, so a group never counts. Others get no answer |
-| A CV that is not the one that was approved | "Show the CV" takes the file out of the finished email. If that is not the email of the preview, it shows a new preview instead |
+| A CV that is not the one that was approved | "Show the CV" takes the file out of the finished email. If that is not the email of the preview, it shows a new preview instead. A version is compared with the SHA-256 of the file that was saved |
+| An old address in the CV, the signature or Gmail | The text and the links of the attached PDF have to name the address of the profile and no other one. Google is asked whose account it is with the same key that creates the draft |
+| An address for another office or job | Words that limit an address ("for", "if", "only", "dla", "jeśli") have to be about this very listing. What is not understood means no address |
+| An update while the program runs | `install.py` opens each program file for writing before it changes anything, and stops when Windows refuses |
 | Folders of the computer in a chat | Messages name files without their folders, which often contain the student's name |
 | A trial that touches real data | `demo --telegram` has its own person, database in memory and numbers, and saves drafts only as files |
 | A key in a log | Addresses with keys are not logged, and errors are described without them. An unexpected problem is logged with its type and place, never its text |

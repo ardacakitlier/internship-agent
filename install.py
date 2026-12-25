@@ -19,6 +19,40 @@ PACKAGES = json.loads((HERE / "frontend" / "package.json").read_text(encoding="u
 NODE = PACKAGES["engines"]["node"].lstrip(">=")
 
 
+STILL_OPEN = """
+InternOS hâlâ açık, bu yüzden kurulum başlamadı ve hiçbir şey değişmedi.
+  1. Paneli ve 'internship-agent start' penceresini kapat (Ctrl+C).
+  2. Yarım dakika bekle, çünkü günlük arama da çalışıyor olabilir.
+  3. Bunu yeniden çalıştır.
+
+InternOS is still open, so nothing was installed and nothing has changed.
+  1. Close the dashboard and the window of 'internship-agent start' (Ctrl+C).
+  2. Wait half a minute, because the daily search may be running too.
+  3. Run this again.
+
+Açık dosya / File in use: """
+
+
+def file_in_use():
+    """A program of the installation that is running now, or None. Windows does not let go of its
+    files: pip would take the old version away and then fail to put the new one in its place.
+    """
+    if os.name != "nt":
+        return None
+    own = Path(sys.executable).resolve()  # This can be the Python of the installation itself.
+    for file in sorted((HERE / ".venv").rglob("*")):
+        if file.suffix.lower() not in {".exe", ".pyd", ".dll"} or file.resolve() == own:
+            continue
+        try:
+            # Writes nothing. A file that is marked as read-only refuses too, and is not in use.
+            with file.open("r+b"):
+                pass
+        except PermissionError:
+            if os.access(file, os.W_OK):
+                return file
+    return None
+
+
 def run(*command):
     print("\n> " + " ".join(str(part) for part in command), flush=True)
     subprocess.run([str(part) for part in command], cwd=HERE, check=True)
@@ -62,6 +96,8 @@ def main():
     args = parser.parse_args()
     if sys.version_info < (3, 12):  # noqa: UP036, this file also starts with an older one
         sys.exit(f"InternOS needs Python 3.12 or newer. This is {sys.version.split()[0]}.")
+    if in_use := file_in_use():
+        sys.exit(f"{STILL_OPEN}{in_use.relative_to(HERE)}")
     try:
         install_program()
         has_pages = build_pages()

@@ -7,12 +7,13 @@ Google that fails the test when anything asks it to send.
 
 import logging
 from datetime import UTC, datetime, timedelta
+from email.message import EmailMessage
 from pathlib import Path
 
 import httpx
 import pytest
 
-from fake_google import ACCESS, CLIENT, REFRESH, FakeGoogle, signed_in
+from fake_google import ACCESS, CLIENT, REFRESH, FakeGoogle, as_raw, signed_in
 from internship_agent import app as app_module
 from internship_agent.app import App, build_drafts, serve
 from internship_agent.gmail import GmailDrafts
@@ -203,6 +204,118 @@ def test_a_listing_that_changed_needs_another_yes(program) -> None:
     assert [message["To"] for message in program.google.drafts] == ["career@acme.example"]
 
 
+@pytest.mark.parametrize("has_preview", [True, False])
+@pytest.mark.parametrize(
+    ("instruction", "address"),
+    [
+        ("Send your CV to new@acme.example", "new@acme.example"),
+        ("Please apply through our website only.", None),
+        ("", None),
+        # The same address, and other tasks: that is for the student to read again too.
+        ("Java. Send your CV to jobs@acme.example", "jobs@acme.example"),
+    ],
+)
+def test_new_instructions_of_the_company_replace_the_old_ones(
+    program, instruction, address, has_preview
+) -> None:
+    """The company edits its page after the offer, and the next search reads that."""
+    if has_preview:
+        old = program.prepare()
+    else:
+        program.run()
+        old = 0
+    edited = program.listings.jobs[0].model_copy(update={"description": instruction})
+    program.listings.jobs = (edited, *program.listings.jobs[1:])
+    program.run(lambda: program.telegram.write("/search"))
+    program.run(program.press("gmail:1" if has_preview else "apply:1", old))
+    assert program.google.drafts == [], "the old button creates nothing"
+    assert "has changed this listing" in program.telegram.last
+    new = program.telegram.last_id
+    if address is None:
+        assert "gmail:1" not in program.telegram.buttons()
+        assert "@acme.example" not in program.telegram.last
+        assert edited.url in program.telegram.last
+        return
+    assert f"To: {address}" in program.telegram.last
+    if has_preview:
+        program.run(program.press("gmail:1", old))
+        assert program.google.drafts == []
+    program.run(program.press("gmail:1", new))
+    assert [message["To"] for message in program.google.drafts] == [address]
+    assert "changed or closed" not in program.telegram.last, "it was read after the change"
+
+
+@pytest.mark.parametrize("has_copy", [True, False])
+def test_a_listing_that_the_company_took_down_gets_no_draft(program, make_job, has_copy) -> None:
+    """A copy on another site proves nothing."""
+    preview = program.prepare()
+    copy = make_job(source="adzuna", provider_id="adzuna:5", url="https://example.org/copy")
+    program.store.add_search_results([copy] if has_copy else [], [("greenhouse", "Acme")])
+    program.run(program.press("gmail:1", preview))
+    assert program.google.drafts == []
+    assert "gmail:1" not in program.telegram.buttons()
+
+
+@pytest.mark.parametrize("is_closed", [True, False])
+def test_what_changes_at_the_moment_of_the_press_is_noticed(
+    program, monkeypatch, is_closed
+) -> None:
+    """Another program ends its search after the last check and before the claim."""
+    preview = program.prepare()
+    claim = program.store.claim_draft
+    edited = program.listings.jobs[0].model_copy(
+        update={"description": "Send your CV to new@acme.example"}
+    )
+
+    def search_then_claim(*args, **kwargs):
+        monkeypatch.setattr(program.store, "claim_draft", claim)
+        found = [] if is_closed else [edited]
+        program.store.add_search_results(found, [("greenhouse", "Acme")])
+        return claim(*args, **kwargs)
+
+    monkeypatch.setattr(program.store, "claim_draft", search_then_claim)
+    program.run(program.press("gmail:1", preview))
+    assert program.google.drafts == []
+    if is_closed:
+        assert "gmail:1" not in program.telegram.buttons()
+    else:
+        assert "To: new@acme.example" in program.telegram.last, "not what the check had read"
+
+
+def test_what_changes_while_the_preview_is_built_is_noticed(program, monkeypatch) -> None:
+    """Another program ends its search when the text was read and the preview is not stored yet."""
+    save = program.store.save_draft
+    edited = program.listings.jobs[0].model_copy(
+        update={"description": "Python and SQL, ten hours. Send your CV to jobs@acme.example"}
+    )
+
+    def search_then_save(*args, **kwargs):
+        monkeypatch.setattr(program.store, "save_draft", save)
+        program.store.add_search_results([edited], [("greenhouse", "Acme")])
+        return save(*args, **kwargs)
+
+    monkeypatch.setattr(program.store, "save_draft", search_then_save)
+    preview = program.prepare()
+    program.run(program.press("gmail:1", preview))
+    assert program.google.drafts == [], "the preview was of the older text"
+    assert "has changed this listing" in program.telegram.last
+    program.run(program.press("gmail:1", program.telegram.last_id))
+    assert len(program.google.drafts) == 1
+
+
+@pytest.mark.parametrize("is_closed", [True, False])
+def test_a_draft_that_the_company_overtook_is_said(program, is_closed) -> None:
+    preview = program.prepare()
+    program.run(program.press("gmail:1", preview))
+    assert "changed or closed" not in program.telegram.last
+    edited = program.listings.jobs[0].model_copy(update={"description": "Apply on our website"})
+    found = [] if is_closed else [edited]
+    program.store.add_search_results(found, [("greenhouse", "Acme")])
+    program.run(program.press("apply:1"))
+    assert len(program.google.drafts) == 1
+    assert "changed or closed" in program.telegram.last
+
+
 def test_a_recipient_that_was_changed_in_the_database_is_not_used(program) -> None:
     preview = program.prepare()
     with program.store._db as db:
@@ -219,7 +332,7 @@ def test_a_recipient_that_was_changed_in_the_database_is_not_used(program) -> No
 def test_a_draft_is_no_application(program) -> None:
     preview = program.prepare()
     program.run(program.press("gmail:1", preview))
-    assert program.google.asked == ["token", "create", "read"]
+    assert program.google.asked == ["token", "profile", "create", "read"]
     assert program.store.job(1).status == "offered" and program.store.sent_applications() == []
     assert "has NOT been sent" in program.telegram.last
     links = [button["url"] for row in program.telegram.keyboard() for button in row
@@ -277,6 +390,55 @@ def test_a_button_of_an_older_version_only_shows_a_new_preview(program) -> None:
     assert "gmail:1" in program.telegram.buttons() and program.telegram.last_id > preview
 
 
+def test_another_gmail_account_gets_no_draft(program) -> None:
+    preview = program.prepare()
+    program.google.account = "old@example.com"
+    program.run(program.press("gmail:1", preview))
+    assert program.google.asked == ["token", "profile"] and program.google.drafts == []
+    assert "internship-agent gmail status" in program.telegram.last
+    assert "old@" not in str(program.telegram.sent)
+    draft = program.store.draft(1)
+    assert (draft.status, program.store.job(1).status) == ("failed", "offered")
+    program.google.account = "alex@example.com"
+    program.run(program.press("gmail:1", preview))
+    assert len(program.google.drafts) == 1
+
+
+@pytest.mark.parametrize("cause", ["changed", "unread"])
+def test_the_warning_about_a_draft_stays(program, cause) -> None:
+    """However often it is opened again, also after a new start. It never makes a second draft."""
+    preview = program.prepare()
+    other = httpx.Response(200, json={"message": {"raw": as_raw(EmailMessage())}})
+    program.google.instead["read"] = other if cause == "changed" else httpx.Response(500)
+    program.run(program.press("gmail:1", preview))
+    warning = "could not confirm"
+    assert warning in program.telegram.last
+    program.google.instead.clear()
+    reply = {"message_id": preview}
+    for step in (
+        program.press("apply:1"),
+        program.press("gmail:1", preview),
+        lambda: program.telegram.write("shorter", reply_to_message=reply),
+    ):
+        program.run(step)
+        assert warning in program.telegram.last
+    assert len(program.google.drafts) == 1 and not program.store.draft(1).is_confirmed
+
+
+def test_a_good_draft_has_no_warning(program) -> None:
+    preview = program.prepare()
+    program.run(program.press("gmail:1", preview))
+    program.run(program.press("apply:1"))
+    assert "⚠️" not in program.telegram.last and program.store.draft(1).is_confirmed
+
+
+def test_the_link_to_the_draft_names_no_account(program) -> None:
+    preview = program.prepare()
+    program.run(program.press("gmail:1", preview))
+    assert "account for applications" in program.telegram.last
+    assert "alex@example.com" not in str(program.telegram.sent)
+
+
 def test_a_lost_answer_is_asked_about_and_never_repeated(program) -> None:
     preview = program.prepare()
     program.google.instead["create"] = httpx.ReadTimeout("slow")
@@ -306,22 +468,24 @@ def test_a_sign_in_that_ended_is_said_without_details(program) -> None:
 
 def test_the_cv_can_be_opened_before_the_yes(program) -> None:
     """The bytes that are shown are the bytes in the draft. They go to the owner only."""
-    program.cv.write_bytes(b"%PDF-1.4 one CV")
+    content = program.cv.read_bytes()
+    size = f"CV.pdf ({round(len(content) / 1024)} KB)"
     preview = program.prepare()
-    for part in ("jobs@acme.example", "CV.pdf (1 KB)", "https://example.com/1"):
+    for part in ("jobs@acme.example", size, "https://example.com/1"):
         assert part in program.telegram.last
     assert program.telegram.files == [], "the file is not shown without being asked for"
     program.run(program.press("cv:1", preview))
-    assert program.telegram.files == [(OWNER, "CV_Alex_Example.pdf", b"%PDF-1.4 one CV")]
+    assert program.telegram.files == [(OWNER, "CV_Alex_Example.pdf", content)]
     assert program.google.drafts == [] and program.store.draft(1).status == "draft"
     program.run(program.press("gmail:1", preview))
     ((attached,),) = [list(message.iter_attachments()) for message in program.google.drafts]
     assert attached.get_content() == program.telegram.files[0][2]
 
 
-def test_a_cv_that_changed_is_not_shown_as_the_old_one(program) -> None:
+def test_a_cv_that_changed_is_not_shown_as_the_old_one(program, cv_pdf) -> None:
     preview = program.prepare()
-    program.cv.write_bytes(b"%PDF-1.4 another CV")
+    another = cv_pdf(skills=["Python", "SQL", "Git"])
+    program.cv.write_bytes(another)
     program.run(program.press("cv:1", preview))
     assert program.telegram.files == []
     new = program.telegram.last_id
@@ -329,7 +493,7 @@ def test_a_cv_that_changed_is_not_shown_as_the_old_one(program) -> None:
     program.run(program.press("gmail:1", preview), program.press("cv:1", preview))
     assert program.google.drafts == [] and program.telegram.files == []
     program.run(program.press("cv:1", new))
-    assert program.telegram.files[0][2] == b"%PDF-1.4 another CV"
+    assert program.telegram.files[0][2] == another
 
 
 def test_the_cv_can_still_be_opened_after_a_test(program) -> None:

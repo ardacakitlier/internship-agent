@@ -471,11 +471,12 @@ def sent_files(message) -> list[bytes]:
     return [file.get_content() for file in message.iter_attachments()]
 
 
-def test_changed_cv_needs_a_new_preview(world, cv: Path) -> None:
+def test_changed_cv_needs_a_new_preview(world, cv: Path, cv_pdf) -> None:
     job_id = world.offer()
     world.press(f"apply:{job_id}")
     old_preview = len(world.chat.messages)
-    cv.write_bytes(b"%PDF-1.4 new version")
+    new_version = cv_pdf(skills=["Python", "SQL", "Git"])
+    cv.write_bytes(new_version)
 
     world.press(f"gmail:{job_id}", old_preview)
     assert world.drafts.made == []
@@ -489,20 +490,61 @@ def test_changed_cv_needs_a_new_preview(world, cv: Path) -> None:
     assert world.drafts.made == [], "the old button stays closed"
     world.press(f"gmail:{job_id}", new_preview)
     (message,) = world.drafts.made
-    assert sent_files(message) == [b"%PDF-1.4 new version"]
+    assert sent_files(message) == [new_version]
 
 
-def test_changed_profile_needs_a_new_preview(world, profile) -> None:
+def test_changed_profile_needs_a_new_preview(world, profile, cv: Path, cv_pdf) -> None:
     """The signature comes from the profile, which can be edited between two starts."""
     job_id = world.offer()
     world.press(f"apply:{job_id}")
+    old_preview = len(world.chat.messages)
     profile.phone = "+48 111 111 111"
-    world.press(f"gmail:{job_id}")
+    world.press(f"gmail:{job_id}", old_preview)
+    assert world.drafts.made == []
+    assert "not those of your profile: phone" in world.chat.last, "the CV has the old number"
+    cv.write_bytes(cv_pdf())
+    world.press(f"gmail:{job_id}", old_preview)
     assert world.drafts.made == []
     assert "your details" in world.chat.messages[-2][0]
-    assert "+48 111 111 111" not in world.chat.last, "Telegram does not get to know it"
+    assert not any("111 111" in text for text, *_ in world.chat.messages), "not for Telegram"
     world.press(f"gmail:{job_id}")
     assert "+48 111 111 111" in world.drafts.made[0].get_body(("plain",)).get_content()
+
+
+@pytest.mark.parametrize(
+    ("changes", "part"),
+    [
+        ({"email": "old.alex@example.com"}, "email"),
+        ({"email": "old@example.org"}, "another email address"),
+        ({"phone": "+48 999 999 999"}, "phone"),
+        ({"name": "Kim Other"}, "name"),
+    ],
+)
+def test_a_cv_with_other_contact_details_makes_no_draft(
+    world, cv: Path, cv_pdf, changes, part
+) -> None:
+    good = cv.read_bytes()
+    cv.write_bytes(cv_pdf(**changes))
+    job_id = world.offer()
+    world.press(f"apply:{job_id}")
+    assert "not those of your profile" in world.chat.last and part in world.chat.last
+    assert world.chat.actions() == [] and world.writer.languages == []
+    assert not any(value in world.chat.last for value in changes.values()), "only what it is"
+    cv.write_bytes(good)
+    world.press(f"apply:{job_id}", 1)
+    preview = len(world.chat.messages)
+    cv.write_bytes(cv_pdf(**changes))
+    world.press(f"gmail:{job_id}", preview)
+    world.press(f"cv:{job_id}", preview)
+    assert world.drafts.made == [] and "not those of your profile" in world.chat.last
+
+
+@pytest.mark.parametrize("content", [b"PK\x03\x04 a Word file", b"%PDF-1.4 broken"])
+def test_a_cv_that_is_no_readable_pdf_makes_no_draft(world, cv: Path, content: bytes) -> None:
+    cv.write_bytes(content)
+    job_id = world.offer()
+    world.press(f"apply:{job_id}")
+    assert "does not open as a PDF" in world.chat.last and world.chat.actions() == []
 
 
 def test_same_cv_saved_again_is_not_a_change(world, cv: Path) -> None:
@@ -980,6 +1022,6 @@ def test_a_damaged_version_is_not_used(world, cvs, profile, size: int, is_previe
     built.path.write_bytes(built.path.read_bytes()[:size])
     world.press(f"{'gmail' if is_previewed else 'apply'}:{job_id}")
     assert world.drafts.made == []
-    problem = "damaged" if size else "empty"
-    assert f"CV is {problem}: {built.path.name}" in world.chat.last
+    problem = "is not the file that was saved" if size else f"CV is empty: {built.path.name}"
+    assert problem in world.chat.last
     assert len(world.writer.languages) == is_previewed

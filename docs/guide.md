@@ -201,7 +201,8 @@ It has no code that sends one. You open the draft in Gmail, read it, and press S
    the address, in its own words, so you can check it at a glance. Your signature is left out of the chat. "Show the
    CV" opens the exact file that would go with it. To change the letter, reply to the message.
 2. **Create Gmail draft** puts exactly that into Drafts. The program then reads the draft back and compares it with
-   the preview. The answer has a button that opens it in Gmail.
+   the preview. If it could not, or something differs, a warning stands beside the draft from then on, however often you
+   open it. The answer has a button that opens it in Gmail: check there that the right account is open.
 3. **You send it in Gmail**, and then press **I applied**. A draft counts nowhere as an application, not in the lists, the
    dashboard or the analytics, until you say so.
 
@@ -212,6 +213,9 @@ It has no code that sends one. You open the draft in Gmail, read it, and press S
   company. "Apply" and an address in one sentence are not enough: "Apply through our portal, for more information
   contact …" gives none. Addresses for information, support, questions, accessibility or privacy do not count, and
   listings from search engines or alert emails are not enough. Nothing is ever guessed.
+- **The address is for something else.** "For the London office, send your CV to …", "for our sales team", "only for
+  full-time roles", "if you live in Germany": every word about whom or what an address is for has to fit this
+  listing. What the program does not understand counts as a doubt, and a doubt means no address.
 - **The listing contradicts itself.** It gives two addresses for applications, takes no applications by email, or asks
   you to apply on a page in another sentence. Only when it offers the choice ("or send your CV to …", "you can also …") is
   the address used. Most companies take applications only on their own page, so the page is the usual case.
@@ -230,9 +234,14 @@ It has no code that sends one. You open the draft in Gmail, read it, and press S
   any other account or from a group are dropped without an answer.
 - If the recipient, your CV or your details change after the preview, you get a new one to approve. The same
   happens when you connect Gmail in between: a preview for a file never creates a draft in Gmail.
+- **If the company changes its listing, old previews end.** The next search brings the new text, and with it a new
+  recipient or none. The score stays that of the old text, and the preview says so. A draft that is in Gmail already is
+  left alone, with a warning beside it.
 - **A lost answer is not repeated.** When Gmail takes the draft and its answer never arrives, or the program is closed in
   that second, the bot asks you to look in Drafts. Only your answer decides what happens next.
-- An empty or damaged CV is refused, both before the preview and at the press.
+- **The CV has to be yours, as it was saved.** It has to be a PDF whose text can be read, with your name, your email
+  address and your phone number as they stand in your profile, and no other email address. A version has to be the
+  same file, byte for byte, that `cv build` made. Otherwise there is no preview and no draft, and you are told what is wrong.
 - Skipping an internship closes its open preview too. A draft that is in Gmail already stays there, and you are told so.
 - The program fills in no application form, accepts no interview and answers no email. It has no code for it.
 
@@ -341,8 +350,10 @@ internship-agent cv                   # all versions, and which company got whic
 - **Every version is kept.** A new one is a new file and goes into no draft by itself, unless you made it for
   that listing. The preview on Telegram names the version, and the approval holds for exactly that
   file. What is in a draft can neither be overwritten nor removed with the program. If your own file goes
-  into a draft, a copy of it is kept as well. If the file of a version gets lost or damaged, `cv build` makes a
+  into a draft, a copy of it is kept as well. If the file of a version gets lost or changed, `cv build` makes a
   new version and leaves the old one as it is.
+- **Versions from before this check** cannot be used until you run `internship-agent cv build` once. It draws the CV
+  again and compares: if the old file is the same, the old version is confirmed, and if not, you get a new one.
 
 ## Is it working?
 

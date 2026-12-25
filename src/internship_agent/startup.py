@@ -23,6 +23,20 @@ def own_profile(settings: Settings) -> Profile:
         raise SetupProblem(f"{path}:\n{without_values(error)}") from None
 
 
+def drafts_account(settings: Settings) -> str:
+    """The Gmail account that drafts go to: the address in the profile, which the email, the
+    signature and the CV name too. An answer to any other address would be a surprise.
+    """
+    account, inbox = own_profile(settings).email, settings.gmail_address
+    if inbox and inbox.casefold() != account.casefold():
+        raise SetupProblem(
+            "GMAIL_ADDRESS (.env) ile email (private/profile.yaml) farklı adresler. Aynı yap ya da "
+            "GMAIL_ADDRESS'i boş bırak / are different addresses. Make them the same, or leave "
+            "GMAIL_ADDRESS empty"
+        )
+    return account
+
+
 def own_chat(client: httpx.Client, settings: Settings) -> TelegramChat:
     if not settings.telegram_token or not settings.telegram_chat_id:
         raise SetupProblem("Telegram ayarlı değil / is not set up: internship-agent telegram")

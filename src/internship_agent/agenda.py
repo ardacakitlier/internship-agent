@@ -24,6 +24,19 @@ _LOOK_BACK, _LOOK_AHEAD = timedelta(days=14), timedelta(days=90)
 EntryKind = Literal["class", "event", "interview"]
 
 
+def overdue_since(now: datetime, run_at: str | None, last_run: str | None) -> date | None:
+    """The day of the last daily run that was finished, when at least one whole day went by without
+    another one. None also when there is no daily search, or when it has never finished.
+    """
+    if run_at is None or last_run is None:
+        return None
+    try:
+        last = date.fromisoformat(last_run)
+    except ValueError:
+        return None
+    return last if last < now.astimezone(WARSAW).date() - timedelta(days=1) else None
+
+
 @dataclass(frozen=True)
 class CalendarEvent:
     """Something from a calendar that the student imported."""

@@ -86,6 +86,19 @@ jobs:
       - run: python install.py
       - run: test -f src/internship_agent/dashboard/static/index.html
       - run: ${{ matrix.programs }}/internship-agent demo
+      - name: An update waits until the program is closed, and changes nothing before
+        if: runner.os == 'Windows'
+        run: |
+          agent=${{ matrix.programs }}/internship-agent
+          $agent dashboard --demo --no-browser & open=$!
+          curl -fsS --retry 30 --retry-delay 1 --retry-all-errors http://127.0.0.1:8765/api/v1/health
+          python install.py 2> refused.txt && exit 1
+          grep 'InternOS is still open' refused.txt
+          $agent --help > help.txt  # The installation still works.
+          kill $open && wait $open || true
+          python install.py
+          $agent demo
+          rm refused.txt help.txt
       - name: Windows takes the daily task, starts it, and lets go of it
         if: runner.os == 'Windows'
         run: |

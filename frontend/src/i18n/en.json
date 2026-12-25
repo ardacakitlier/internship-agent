@@ -208,6 +208,7 @@
     "schedule": "Schedule",
     "scheduleValue": "Every day at {{time}} in Poland, if the daily run is on or the agent runs",
     "scheduleOff": "Off. Searches only when you ask for one",
+    "overdue": "The last daily run that finished was on {{date}}. If you did not switch it off, run internship-agent daily on your computer to see why.",
     "assessments": "Assessments",
     "assessedByAi": "The AI reads the best listings",
     "assessedByRules": "Free rules read every listing",
@@ -314,6 +315,7 @@
     "found": "Found",
     "offered": "Suggested to you",
     "notified": "In your daily summary on Telegram",
+    "edited": "The company changed the listing",
     "skipped": "Skipped",
     "drafted": "Letter prepared",
     "cancelled": "Letter cancelled",
@@ -340,6 +342,7 @@
   },
   "detail": {
     "login": "Gmail is not connected, or the sign-in has ended",
+    "account": "The connected Gmail account is not the address in your profile",
     "recipient": "Gmail refused the recipient's address",
     "refused": "Gmail refused it",
     "connection": "Gmail could not be reached",
@@ -357,6 +360,7 @@
   },
   "nextStep": {
     "login": "Run internship-agent gmail on on your computer, then press Create Gmail draft again in Telegram.",
+    "account": "Run internship-agent gmail status on your computer. If you have changed your profile, start InternOS again.",
     "recipient": "Look up the address on the original listing, or apply there yourself.",
     "refused": "Wait a while, then press Create Gmail draft again in Telegram.",
     "connection": "Check your internet connection, then press Create Gmail draft again in Telegram.",
@@ -693,7 +697,7 @@
     "ownFile": "Your own file",
     "version": "Version {{number}}",
     "versionFor": "Version {{number}}, made for this listing",
-    "fileMissing": "The file is missing, empty or damaged, so no draft can be made with it.",
+    "fileMissing": "The file is missing, empty or changed, or nobody can verify it, so no draft can be made with it. Make it again with internship-agent cv build.",
     "notTailored": "This listing has no version of its own yet, so it gets the same one as all others.",
     "outdated": "Your profile or private/cv.yaml says something else by now. A new version would differ.",
     "checksNote": "Employers’ programs differ, and none of them tells its score. These are the things that they all depend on.",
@@ -717,7 +721,7 @@
       },
       "contact": {
         "good": "Your contact details were found",
-        "bad": "Not found: {{found}}"
+        "bad": "Not the same as in your profile: {{found}}. No draft can be made with it"
       },
       "headings": {
         "good": "It has the usual headings",
@@ -740,6 +744,7 @@
       "name": "name",
       "email": "email",
       "phone": "phone number",
+      "other_email": "another email address in it",
       "education": "education",
       "experience": "experience or projects",
       "skills": "skills"
@@ -763,7 +768,7 @@
     "general": "For all listings",
     "ownCopy": "Copy of your own file",
     "inUse": "Goes with every listing that has no version of its own",
-    "versionMissing": "Its file in private/cv is missing or damaged.",
+    "versionMissing": "Its file in private/cv is missing or changed, or nobody can verify it.",
     "sent": "In the draft for this company",
     "sentTo_one": "In a draft for {{count, number}} company",
     "sentTo_other": "In drafts for {{count, number}} companies",

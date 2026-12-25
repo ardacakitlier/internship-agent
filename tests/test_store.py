@@ -92,14 +92,85 @@ def test_an_edited_listing_is_judged_again(store, make_job, make_assessment, sta
     assert stored.job.description == "Now only 12 hours per week"
 
 
-@pytest.mark.parametrize("status", ["offered", "skipped", "applied"])
-def test_a_listing_the_student_saw_is_left_alone(store, make_job, status) -> None:
+@pytest.mark.parametrize("status", ["skipped", "applied"])
+def test_a_listing_the_student_is_done_with_is_left_alone(store, make_job, status) -> None:
     store.add_job(first_party(make_job))
     store.set_status(1, status)
     store.add_job(first_party(make_job, description="Edited"))
     stored = store.job(1)
     assert stored.status == status
     assert stored.job.description != "Edited"
+
+
+@pytest.fixture
+def previewed(store, make_job, make_assessment) -> Store:
+    """Listing 1 of the company's own page is offered, and message 7 shows the preview."""
+    store.add_job(first_party(make_job))
+    store.save_evaluation(1, make_assessment(), Decision(keep=True, score=80))
+    store.set_status(1, "offered")
+    store.save_draft(1, "jobs@example.com", LETTER, "hash")
+    store.link_draft_message(1, 7)
+    return store
+
+
+@pytest.mark.parametrize("draft_status", ["draft", "failed"])
+@pytest.mark.parametrize(
+    "change",
+    [{"description": "Apply on our website"}, {"description": ""}, {"location": "London"},
+     {"title": "Java Intern"}],
+)  # fmt: skip
+def test_an_offer_that_the_company_edits_needs_a_new_preview(
+    previewed, make_job, draft_status, change
+) -> None:
+    previewed.set_draft_status(1, draft_status)
+    previewed.add_job(first_party(make_job))
+    assert previewed.draft(1).approval == "hash", "the same text changes nothing"
+    assert not previewed.was_edited_since(1, "offered")
+
+    previewed.add_job(first_party(make_job, **change))
+    stored, draft = previewed.job(1), previewed.draft(1)
+    assert stored.job == first_party(make_job, **change), "the newest text counts"
+    assert (stored.status, stored.decision.score) == ("offered", 80), "it stays an offer"
+    assert previewed.claim_draft(1, 7, "hash") == "changed"
+    assert (draft.recipient, draft.letter) == ("jobs@example.com", LETTER), "what was shown stays"
+    assert previewed.was_edited_since(1, "offered")
+
+    # The student looks at the new text and says yes to that.
+    previewed.save_draft(1, "jobs@example.com", LETTER, "new hash")
+    previewed.link_draft_message(1, 8)
+    assert previewed.claim_draft(1, 8, "new hash") == "claimed"
+    previewed.mark_created(1, "r-1", "m1")
+    assert not previewed.was_edited_since(1, "created")
+    previewed.add_job(first_party(make_job, description="Once more"))
+    assert previewed.was_edited_since(1, "created")
+    assert previewed.draft(1).status == "created", "what is in Gmail stays as it is"
+
+
+def test_an_offer_without_a_preview_follows_the_company_too(store, make_job) -> None:
+    store.add_job(first_party(make_job))
+    store.set_status(1, "offered")
+    store.add_job(first_party(make_job, description="Edited"))
+    assert store.job(1).job.description == "Edited" and store.draft(1) is None
+
+
+@pytest.mark.parametrize(
+    "sql",
+    ["closed_at = CURRENT_TIMESTAMP", "closes_on = date('now', '-1 day')",
+     "seen_at = datetime('now', '-31 days')"],
+)  # fmt: skip
+def test_a_listing_that_is_not_open_any_more_is_not_claimed(previewed, sql) -> None:
+    with previewed._db as db:
+        db.execute(f"UPDATE jobs SET {sql}")
+    assert previewed.claim_draft(1, 7, "hash") == "changed"
+    assert previewed.draft(1).status == "draft"
+
+
+def test_a_listing_that_was_closed_for_a_day_needs_a_new_preview(previewed, make_job) -> None:
+    previewed.add_search_results([], complete=[("greenhouse", "Acme")])
+    assert previewed.listing_state(1) == "closed"
+    previewed.add_job(first_party(make_job))
+    assert previewed.listing_state(1) == "listed"
+    assert previewed.claim_draft(1, 7, "hash") == "changed"
 
 
 def test_shortened_copies_do_not_count_as_edits(store, make_job, make_assessment) -> None:
@@ -158,16 +229,30 @@ def copy_on_adzuna(make_job, **changes):
     return make_job(**values | changes)
 
 
-def test_an_opening_is_back_when_another_site_lists_it(store, make_job) -> None:
-    store.add_job(first_party(make_job))
+def test_an_opening_is_back_when_the_company_lists_it(store, make_job) -> None:
+    store.add_job(copy_on_adzuna(make_job))
     store._db.execute("UPDATE events SET at = '2026-01-02 03:04:05'")
     last_seen(store, EXPIRED)
     assert store.open_jobs() == []
-    assert not store.add_job(copy_on_adzuna(make_job)), "it is not a new opening"
+    assert not store.add_job(first_party(make_job)), "it is not a new opening"
     [stored] = store.open_jobs()
-    assert (stored.id, stored.job.source) == (1, "greenhouse")
+    assert stored.id == 1
     events = store._db.execute("SELECT kind, at FROM events").fetchall()
     assert [tuple(event) for event in events] == [("found", "2026-01-02 03:04:05")]
+
+
+def test_a_copy_says_nothing_about_an_opening_that_the_company_lists_itself(
+    store, make_job
+) -> None:
+    """Search engines go on showing what is long gone."""
+    store.add_job(first_party(make_job))
+    last_seen(store, EXPIRED)
+    assert not store.add_job(copy_on_adzuna(make_job)), "it is not a new opening"
+    assert store.open_jobs() == [] and store.listing_state(1) == "unseen"
+    store.add_job(copy_on_adzuna(make_job, title="Java Intern", provider_id="adzuna:8"))
+    last_seen(store, EXPIRED, 2)
+    store.add_job(copy_on_adzuna(make_job, title="Java Intern", provider_id="adzuna:8"))
+    assert [stored.id for stored in store.open_jobs()] == [2], "this one has no other page"
 
 
 @pytest.mark.parametrize("status", ["rejected", "offered", "skipped", "applied"])

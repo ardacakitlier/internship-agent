@@ -415,7 +415,8 @@ class ReadOnlyStore(Store):
         """The newest event that says whether Gmail could be reached."""
         events = self._events(
             """WHERE (kind IN ('created', 'sent') AND detail IS NULL)
-                  OR (kind = 'failed' AND detail IN ('login', 'connection', 'recipient', 'refused'))
+                  OR (kind = 'failed' AND detail IN
+                      ('login', 'account', 'connection', 'recipient', 'refused'))
                ORDER BY events.id DESC LIMIT 1""",
             (),
         )

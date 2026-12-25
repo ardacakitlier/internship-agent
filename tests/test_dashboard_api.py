@@ -539,6 +539,17 @@ def test_the_overview_counts_stored_data(add, agent: Store, ask) -> None:
     }  # fmt: skip
 
 
+def test_a_daily_run_that_stopped_is_shown(agent: Store, ask) -> None:
+    assert ask("overview")["overdue_since"] is None, "it has never run"
+    today = NOW.astimezone(WARSAW).date()
+    agent.set_meta("last_run", (today - timedelta(days=1)).isoformat())
+    assert ask("overview")["overdue_since"] is None
+    old = (today - timedelta(days=3)).isoformat()
+    agent.set_meta("last_run", old)
+    agent.add_search(3, 0, 0, started_at=NOW, origin="panel")
+    assert ask("overview")["overdue_since"] == old, "a search by hand does not hide it"
+
+
 def last_seen(agent: Store, job_id: int, *age: str) -> None:
     """`age` is one or more SQLite modifiers such as '-31 days'."""
     marks = ", ".join("?" * len(age))
@@ -595,7 +606,7 @@ def test_an_expired_listing_and_its_application_stay_visible(add, agent: Store, 
 def test_a_listing_found_on_another_site_is_recommended_again(
     add, agent: Store, make_job, ask
 ) -> None:
-    add(95, source="greenhouse", provider_id="greenhouse:1", title="Intern")
+    add(95, source="alerts", provider_id="alerts:1", title="Intern")
     found_at = ask("jobs/1")["found_at"]
     last_seen(agent, 1, "-31 days")
     assert strong_matches(ask) == []
@@ -603,8 +614,17 @@ def test_a_listing_found_on_another_site_is_recommended_again(
     assert not agent.add_job(copy)
     assert strong_matches(ask) == [1]
     job = ask("jobs/1")
-    assert job["sources"] == ["adzuna", "greenhouse"]
+    assert job["sources"] == ["adzuna", "alerts"]
     assert job["found_at"] == found_at
+
+
+def test_a_copy_does_not_speak_for_the_companys_own_page(add, agent: Store, make_job, ask) -> None:
+    add(95, source="greenhouse", provider_id="greenhouse:1", title="Intern")
+    last_seen(agent, 1, "-31 days")
+    copy = make_job(source="adzuna", provider_id="adzuna:7", title="Intern", url="https://a.pl/7")
+    assert not agent.add_job(copy)
+    assert strong_matches(ask) == [], "the company has not shown it for a month"
+    assert ask("jobs/1")["sources"] == ["adzuna", "greenhouse"]
 
 
 def test_the_number_of_strong_matches_is_the_number_behind_it(add, agent: Store, ask) -> None:

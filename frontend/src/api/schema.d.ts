@@ -342,7 +342,7 @@ export interface components {
         /** Activity */
         Activity: {
             /** Kind */
-            kind: "search" | ("found" | "offered" | "skipped" | "drafted" | "cancelled" | "sending" | "tested" | "failed" | "unconfirmed" | "sent" | "manual" | "answered" | "interview" | "job_offer" | "rejection" | "waiting" | "planned" | "unplanned" | "notified" | "creating" | "created" | "unclear");
+            kind: "search" | ("found" | "offered" | "skipped" | "drafted" | "cancelled" | "sending" | "tested" | "failed" | "unconfirmed" | "sent" | "manual" | "answered" | "interview" | "job_offer" | "rejection" | "waiting" | "planned" | "unplanned" | "notified" | "creating" | "created" | "unclear" | "edited");
             /**
              * At
              * Format: date-time
@@ -487,7 +487,7 @@ export interface components {
              * Problem
              * @description Why there is no draft. Null for failures before this was recorded
              */
-            problem: ("login" | "refused" | "connection" | "file") | ("not_in_drafts" | "recipient" | "not_in_sent") | null;
+            problem: ("login" | "account" | "refused" | "connection" | "file") | ("not_in_drafts" | "recipient" | "not_in_sent") | null;
             /**
              * Is Retry Safe
              * @description True when there is certainly no draft, false when there may be one. Null when nothing was tried
@@ -1527,7 +1527,7 @@ export interface components {
              * Kind
              * @enum {string}
              */
-            kind: "found" | "offered" | "skipped" | "drafted" | "cancelled" | "sending" | "tested" | "failed" | "unconfirmed" | "sent" | "manual" | "answered" | "interview" | "job_offer" | "rejection" | "waiting" | "planned" | "unplanned" | "notified" | "creating" | "created" | "unclear";
+            kind: "found" | "offered" | "skipped" | "drafted" | "cancelled" | "sending" | "tested" | "failed" | "unconfirmed" | "sent" | "manual" | "answered" | "interview" | "job_offer" | "rejection" | "waiting" | "planned" | "unplanned" | "notified" | "creating" | "created" | "unclear" | "edited";
             /**
              * At
              * Format: date-time
@@ -1537,7 +1537,7 @@ export interface components {
              * Detail
              * @description Why there is no draft, how it is known that there is one, or what an answer of the company seems to say
              */
-            detail: ("login" | "refused" | "connection" | "file") | ("not_in_drafts" | "recipient" | "not_in_sent") | ("received" | "interview" | "job_offer" | "rejection" | "unclear" | "undelivered") | ("in_sent" | "in_drafts") | null;
+            detail: ("login" | "account" | "refused" | "connection" | "file") | ("not_in_drafts" | "recipient" | "not_in_sent") | ("received" | "interview" | "job_offer" | "rejection" | "unclear" | "undelivered") | ("in_sent" | "in_drafts") | null;
         };
         /** JobFilterOptions */
         JobFilterOptions: {
@@ -1857,6 +1857,11 @@ export interface components {
              * @description None: there is no daily search
              */
             run_at: string | null;
+            /**
+             * Overdue Since
+             * @description The last daily run that finished, when a whole day went by without another one
+             */
+            overdue_since: string | null;
             ai: components["schemas"]["AiSummary"];
         };
         /**
