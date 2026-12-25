@@ -5,7 +5,7 @@ What each part of InternOS does, and what it does not do. How to install and run
 
 - [Finding internships](#finding-internships)
 - [The dashboard](#the-dashboard)
-- [Sending an application](#sending-an-application)
+- [Preparing an application](#preparing-an-application)
 - [After you applied](#after-you-applied)
 - [Your calendar](#your-calendar)
 - [Your CV](#your-cv)
@@ -159,12 +159,12 @@ English and Turkish, dark and light. Ctrl+K searches and jumps, and everything w
 keyboard.
 
 A listing is **open to apply** when it is recommended, was shown by a source in the last 30 days, and
-is neither answered nor being sent. "Strong matches" counts those that reach the score without an unmet
+is neither answered nor in your Gmail as a draft. "Strong matches" counts those that reach the score without an unmet
 requirement, and opens exactly that list. Everything else stays in Discover and Applications.
 
-**Needs your attention** counts what only you can settle: emails whose delivery is unconfirmed,
-answers of companies to read, interviews without a time, emails that failed, letters to approve and
-suggestions to decide on.
+**Needs your attention** counts what only you can settle: drafts that Gmail did not confirm, answers of companies to
+read, interviews without a time, drafts that wait in Gmail for you to send them, drafts that failed, letters to approve
+and suggestions to decide on.
 Every number opens its list. The answer itself is given in Telegram.
 
 **Search for new listings.** While a search runs, the page shows how many sources have been read, and it goes
@@ -190,29 +190,46 @@ the agent's own records prove, such as "Worked 10 hours ago", and otherwise "Fil
 
 <img src="screenshots/mobile.png" width="260" alt="The overview on a phone-sized screen">
 
-## Sending an application
+## Preparing an application
 
-- **Preparing is not sending.** "Prepare application" writes the letter and shows the whole email: recipient,
-  subject, text and the name of the CV. "Show the CV" opens the exact file that would go with it.
-- **You have the last word.** An email leaves only after a button press on a preview of that same email.
-  Pressing twice sends it once, and pressing an old preview sends nothing.
-- **No answer means no.** A preview can wait for weeks. Nothing is sent because of the time, a new search or a
-  new start.
+**The program prepares, you send.** InternOS puts a finished email into your Gmail as a draft, if you ask for it.
+It has no code that sends one. You open the draft in Gmail, read it, and press Send there yourself.
+[Gmail drafts](gmail.md) shows how to connect your account. Without that, a draft is a file on your computer.
+
+1. **Prepare application** on Telegram writes the letter and shows the whole email: recipient, subject, text and the name
+   of the CV, with the link of the listing above it. Your signature is left out of the chat. "Show the CV" opens the
+   exact file that would go with it. To change the letter, reply to the message.
+2. **Create Gmail draft** puts exactly that into Drafts. The program then reads the draft back and compares it with
+   the preview. The answer has a button that opens it in Gmail.
+3. **You send it in Gmail**, and then press **I applied**. A draft counts nowhere as an application, not in the lists, the
+   dashboard or the analytics, until you say so.
+
+**When there is no draft.** The letter and the link of the listing come without a button for a draft, with the reason:
+
+- **No address that could be verified.** The company's own listing has to ask for applications at an address, and the
+  address has to be on a domain of that company. Addresses for privacy, support or questions do not count, two
+  possible addresses are none, and listings from search engines or alert emails are not enough. Most companies take
+  applications only on their own page, so this is the usual case. Nothing is ever guessed.
+- **The listing has ended**, or its source has not shown it for a while.
+- **Something does not belong together.** The letter names another company or another position from your listings, or
+  the CV was made for another one.
+
+**What a press can do, and what not**
+
+- **One listing, one draft.** Pressing twice creates one, and pressing an old preview creates none. If you delete the
+  draft in Gmail, the program still counts it as created.
+- **One yes, one application.** Each has its own preview and its own approval, also in the same minute. No setting, score
+  or time approves for you.
+- **No answer means no.** A preview can wait for weeks. Nothing happens because of a new search or a new start.
 - **Only you can press.** The bot listens to your account in your private chat with it. Messages and buttons from
   any other account or from a group are dropped without an answer.
-- **One yes, one application.** Each has its own preview and its own approval, also in the same minute and
-  also with `SEND_EMAILS=true`. There is no setting that approves for you.
+- If the recipient, your CV or your details change after the preview, you get a new one to approve. The same
+  happens when you connect Gmail in between: a preview for a file never creates a draft in Gmail.
+- **A lost answer is not repeated.** When Gmail takes the draft and its answer never arrives, or the program is closed in
+  that second, the bot asks you to look in Drafts. Only your answer decides what happens next.
+- An empty or damaged CV is refused, both before the preview and at the press.
+- Skipping an internship closes its open preview too. A draft that is in Gmail already stays there, and you are told so.
 - The program fills in no application form, accepts no interview and answers no email. It has no code for it.
-- Skipping an internship closes its open preview too.
-- If the recipient, your CV or your details change after the preview, that preview cannot be sent. You get a
-  new one to approve.
-- An email whose fate is unknown is never sent again by itself. That happens when the program is
-  closed in the middle of sending, or when Gmail takes the text and the answer never arrives. The bot
-  asks you to look in Sent, and only your answer decides what happens next.
-- Test mode is the default. Emails are saved as files until `SEND_EMAILS=true`. The preview says
-  whether Send really sends the email or only saves it, and it is approved for that alone. After you
-  switch, an old button shows a new preview and nothing else.
-- An empty or damaged CV is refused, both before the preview and when you press Send.
 
 ## After you applied
 
@@ -221,7 +238,8 @@ a rejection, and another press corrects it. The dashboard shows the stage and th
 
 ![Submitted applications: applied with an answer to read, interview, job offer and rejection](screenshots/applications.png)
 
-With `READ_REPLIES=true` in `.env`, `start` also looks for answers in your Gmail inbox, every half
+Reading your inbox is switched off, and separate from the drafts: their permission cannot do it. If you want it, it
+needs `READ_REPLIES=true` and a Gmail app password in `.env`. `start` then looks for answers in your inbox, every half
 hour and only while an application is open. It then names the application on Telegram, says what the
 email looks like, and asks you to read it in Gmail and press what is true.
 
@@ -289,20 +307,20 @@ copy.
 
 ## Your CV
 
-InternOS sends the file at `private/cv.pdf`, and that can stay all you need. Or let the program make
+InternOS puts the file at `private/cv.pdf` into the drafts, and that can stay all you need. Or let the program make
 your CV: copy [`cv.example.yaml`](../cv.example.yaml) to `private/cv.yaml`, add your jobs and
 the details of your projects, and run:
 
 ```
 internship-agent cv build --open      # the PDF for all listings
-internship-agent cv use 1             # send version 1 from now on; "cv own" goes back to your file
+internship-agent cv use 1             # use version 1 from now on; "cv own" goes back to your file
 internship-agent cv build 12 --open   # for listing 12, and only for it
 internship-agent cv check 12          # what a program can read in it, and what the listing asks for
 internship-agent cv letter 12         # the letter for listing 12 as a PDF, for a form
 internship-agent cv                   # all versions, and which company got which
 ```
 
-![The CV page: the CV in the order that a listing asks for, what the listing asks for, and the file that is sent](screenshots/cv.png)
+![The CV page: the CV in the order that a listing asks for, what the listing asks for, and the file for the drafts](screenshots/cv.png)
 
 - **It invents nothing.** The PDF contains only what stands in your two files. For a listing, rules
   change the order: skills and projects that it asks for come first. If that takes more than one
@@ -312,13 +330,13 @@ internship-agent cv                   # all versions, and which company got whic
   your CV shows it in a job or project, only lists it, uses another word for it, or does not have it.
   A letter that names a technology missing from your profile gets a warning above its preview.
 - **It checks what programs need.** Employers read CVs with programs (ATS). None of them publishes its
-  score, so InternOS does not make one up. It opens the file that will be sent and looks at what can go
+  score, so InternOS does not make one up. It opens the file that goes into the draft and looks at what can go
   wrong in any of them: text that cannot be read, missing contact details, unusual headings, too many
   pages, skills that are not named.
-- **Every version is kept.** A new one is a new file and is not sent by itself, unless you made it for
+- **Every version is kept.** A new one is a new file and goes into no draft by itself, unless you made it for
   that listing. The preview on Telegram names the version, and the approval holds for exactly that
-  file. What a company got can neither be overwritten nor removed with the program. If you send your own
-  file, a copy of it is kept as well. If the file of a version gets lost or damaged, `cv build` makes a
+  file. What is in a draft can neither be overwritten nor removed with the program. If your own file goes
+  into a draft, a copy of it is kept as well. If the file of a version gets lost or damaged, `cv build` makes a
   new version and leaves the old one as it is.
 
 ## Is it working?
@@ -344,7 +362,9 @@ by company, position and source.
 ## Limits
 
 - The dashboard is for one person on one computer. It has no accounts.
-- An answer is noticed only in the inbox of the Gmail address that sends your applications. An email
+- The program does not see what you do in Gmail. It does not know whether you sent a draft, changed it or attached another
+  file, until you press "I applied", and it records the CV that it put into the draft.
+- An answer is noticed only in the inbox of your Gmail address, and only if you switched that on. An email
   in Spam, a call, or a message on a company's site is not. Record those with `/applications`.
 - The rules can misread an answer or miss one, and an answer in a language other than English and
   Polish is only reported, not understood. They were tested on made-up emails, not on real ones.

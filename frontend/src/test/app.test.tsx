@@ -252,7 +252,9 @@ describe("overview", () => {
     const attention = {
       offered: 7,
       draft: 1,
+      created: 3,
       failed: 0,
+      unclear: 1,
       unconfirmed: 1,
       replies: 2,
       without_time: 1,
@@ -262,9 +264,11 @@ describe("overview", () => {
     const links = panel.getAllByRole("link");
     expect(links.map((link) => link.textContent)).toEqual([
       "1 unconfirmed deliveryLook in Sent in Gmail first",
+      "1 unclear draftLook in Drafts in Gmail first",
       "2 answers to readRead it in Gmail, then say what it means",
       "1 interview without a timeEnter it in Telegram with /calendar",
-      "1 letter to approveSend it or cancel it",
+      "3 drafts in GmailNot sent. Send it yourself, then say so",
+      "1 letter to approveCreate the Gmail draft or cancel",
       "7 suggestions to decide onApply or skip",
     ]);
     await app.user.click(links[0] as HTMLElement);
@@ -320,7 +324,7 @@ describe("discover", () => {
     const known = await screen.findByRole("row", { name: /Python Intern/ });
     expect(known).toHaveAccessibleName(/^87 Python Intern/); // once, and not "87 87"
     expect(within(known).getByText("87")).toBeInTheDocument();
-    expect(within(known).getByText("Draft")).toBeInTheDocument();
+    expect(within(known).getByText("Letter ready")).toBeInTheDocument();
     const unknown = screen.getByRole("row", { name: /Mystery Trainee/ });
     expect(within(unknown).getByText("Not assessed yet")).toBeInTheDocument();
     expect(within(unknown).getByText("Company not stated")).toBeInTheDocument();
@@ -601,7 +605,7 @@ describe("internship panel", () => {
     attempted_at: "2026-12-21T09:00:00Z",
   };
 
-  it("explains a failed email and what to do", async () => {
+  it("explains a failed draft and what to do", async () => {
     const at = "2026-12-21T09:00:00Z";
     openApp("/applications?job=1", {
       "jobs/1": {
@@ -609,17 +613,17 @@ describe("internship panel", () => {
         application: "failed",
         application_detail: { ...attempt, state: "failed", problem: "login", is_retry_safe: true },
         history: [
-          { kind: "sending", at, detail: null },
+          { kind: "creating", at, detail: null },
           { kind: "failed", at, detail: "login" },
         ],
         is_history_complete: false,
       },
     });
     const panel = within(await screen.findByRole("dialog", { name: /Python Intern/ }));
-    expect(panel.getAllByText("Gmail refused the sign-in")).toHaveLength(2);
-    expect(panel.getByText("Safe, because the email did not leave")).toBeInTheDocument();
-    expect(panel.getByText(/^Check GMAIL_ADDRESS and GMAIL_APP_PASSWORD/)).toBeInTheDocument();
-    expect(panel.getByText("Sending started")).toBeInTheDocument();
+    expect(panel.getAllByText("Gmail is not connected, or the sign-in has ended")).toHaveLength(2);
+    expect(panel.getByText("Safe, because there is no draft")).toBeInTheDocument();
+    expect(panel.getByText(/^Run internship-agent gmail on on your computer/)).toBeInTheDocument();
+    expect(panel.getByText("Draft requested")).toBeInTheDocument();
     expect(panel.getByText(/^Earlier steps are missing/)).toBeInTheDocument();
   });
 
@@ -632,6 +636,37 @@ describe("internship panel", () => {
     });
     const panel = within(await screen.findByRole("dialog", { name: /Python Intern/ }));
     expect(panel.getByText("Reason").nextSibling).toHaveTextContent("Not recorded");
+  });
+
+  it("never says that a draft was sent", async () => {
+    openApp("/applications?job=1", {
+      "jobs/1": {
+        ...jobDetail,
+        application: "created",
+        application_detail: { ...attempt, state: "created", problem: null, is_retry_safe: null },
+        history: [{ kind: "created", at: "2026-12-21T09:00:00Z", detail: null }],
+      },
+    });
+    const panel = within(await screen.findByRole("dialog", { name: /Python Intern/ }));
+    expect(panel.getAllByText("Draft in Gmail").length).toBeGreaterThan(0);
+    expect(panel.getByText(/has not been sent\. Send it there yourself/)).toBeInTheDocument();
+    expect(panel.getByText("Draft created in Gmail, not sent")).toBeInTheDocument();
+    expect(panel.getByRole("link", { name: /Open original listing/ })).toBeInTheDocument();
+    expect(panel.queryByText(/Application sent|^Applied$/)).not.toBeInTheDocument();
+  });
+
+  it("asks to look before an unclear draft is created again", async () => {
+    openApp("/applications?job=1", {
+      "jobs/1": {
+        ...jobDetail,
+        application: "unclear",
+        application_detail: { ...attempt, state: "unclear", problem: null, is_retry_safe: false },
+      },
+    });
+    const panel = within(await screen.findByRole("dialog", { name: /Python Intern/ }));
+    expect(panel.getAllByText("Draft unclear").length).toBeGreaterThan(0);
+    expect(panel.getByText(/^Not safe yet/)).toBeInTheDocument();
+    expect(panel.getByText(/^Look in Drafts in Gmail/)).toBeInTheDocument();
   });
 
   it("never calls an unconfirmed email failed, or safe to repeat", async () => {
@@ -1330,7 +1365,9 @@ describe("profile and settings", () => {
     expect(await (await main()).findByText("Filled in, not checked")).toBeInTheDocument();
     expect(screen.getByText("Not configured")).toBeInTheDocument();
     expect(screen.getByText("Incomplete")).toBeInTheDocument();
-    expect(screen.getByText("Test mode: saved as files, never sent")).toBeInTheDocument();
+    expect(
+      screen.getByText("Test mode: drafts are saved as files. Gmail is not connected"),
+    ).toBeInTheDocument();
     expect(screen.getByText("10 a day, 200 a month")).toBeInTheDocument();
     expect(screen.getByRole("link", { name: /API documentation/ })).toHaveAttribute(
       "href",
@@ -1488,9 +1525,9 @@ describe("CV", () => {
     expect((await region("Preview")).getByText(/^1 page\. Your contact details/)).toBeVisible();
   });
 
-  it("says which file is sent, and what a program finds in it", async () => {
+  it("says which file goes into drafts, and what a program finds in it", async () => {
     openApp("/cv");
-    const file = await region("The file that is sent");
+    const file = await region("The file for your drafts");
     expect(file.getByText("Version 2")).toBeInTheDocument();
     expect(file.getAllByRole("listitem").map((one) => one.textContent)).toEqual([
       "Good: The file opens",
@@ -1514,7 +1551,7 @@ describe("CV", () => {
       "PostgreSQLYour CV writes Postgres, the listing PostgreSQL. Use the listing’s word too",
       "Java or Kotlin (a plus)Neither in your profile nor in your CV. Add it only if you really know it",
     ]);
-    const file = await region("The file that is sent");
+    const file = await region("The file for your drafts");
     expect(file.getByText(/no version of its own yet/)).toBeInTheDocument();
     expect(file.getByText(/A new version would differ/)).toBeInTheDocument();
     expect(app.requests.every(({ method }) => method === "GET")).toBe(true);
@@ -1532,7 +1569,9 @@ describe("CV", () => {
     openApp("/cv");
     const versions = await region("Versions");
     const [second, first] = versions.getAllByRole("heading", { level: 3 });
-    expect(second?.closest("li")).toHaveTextContent("Sent to 1 companyPython Intern Quillstack");
+    expect(second?.closest("li")).toHaveTextContent(
+      "In a draft for 1 companyPython Intern Quillstack",
+    );
     expect(second?.closest("li")).toHaveTextContent("Goes with every listing");
     expect(first?.closest("li")).toHaveTextContent("Its file in private/cv is missing or damaged.");
     expect(versions.getByText(/“internship-agent cv use 2”/)).toBeInTheDocument();

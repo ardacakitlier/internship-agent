@@ -59,6 +59,21 @@ _MOST_OUTPUT_TOKENS = 21_333
 
 
 @dataclass(frozen=True)
+class AccountFiles:
+    """Both are secrets. `client` comes from Google's console, `token` from the sign-in."""
+
+    folder: Path
+
+    @property
+    def client(self) -> Path:
+        return self.folder / "client.json"
+
+    @property
+    def token(self) -> Path:
+        return self.folder / "token.json"
+
+
+@dataclass(frozen=True)
 class Settings:
     home: Path
     adzuna_app_id: str
@@ -77,7 +92,6 @@ class Settings:
     letter_max_tokens: int
     budget_timezone: ZoneInfo
     prices: dict[str, Price]
-    send_emails: bool
     read_alerts: bool
     read_replies: bool
     calendar_url: str  # whoever knows it can read the calendar
@@ -97,8 +111,18 @@ class Settings:
 
     @property
     def cvs(self) -> Path:
-        """The versions of the CV that this program made or sent."""
+        """The versions of the CV that this program made or put into a draft."""
         return self.private / "cv"
+
+    @property
+    def gmail(self) -> AccountFiles:
+        """The sign-in for drafts. A backup leaves it out."""
+        return AccountFiles(self.private / "gmail")
+
+    @property
+    def outbox(self) -> Path:
+        """Drafts of test mode, as files."""
+        return self.private / "outbox"
 
     @property
     def running(self) -> Path:
@@ -238,7 +262,6 @@ def _settings(home: Path, values: Mapping[str, str | None]) -> Settings:
         letter_max_tokens=output_tokens("LETTER_MAX_TOKENS", 8000),
         budget_timezone=_timezone(get("AI_BUDGET_TIMEZONE", "Europe/Warsaw")),
         prices=_prices(get("AI_PRICES")),
-        send_emails=_is_on(get("SEND_EMAILS")),
         read_alerts=_is_on(get("READ_JOB_ALERTS")),
         read_replies=_is_on(get("READ_REPLIES")),
         calendar_url=_calendar_url(get("CALENDAR_ICS_URL")),

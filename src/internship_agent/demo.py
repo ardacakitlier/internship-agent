@@ -16,16 +16,16 @@ from .bot import Bot
 from .cv import CvDetails
 from .cv_files import CvFiles, plan_cv
 from .cv_pdf import write_cv
-from .mailer import FileMailer
+from .drafts import FileDrafts
 from .models import Job
 from .pipeline import search
 from .profile import Profile
+from .recipient import application_address
 from .replies import find_replies
 from .rules import RuleAssistant
 from .sources import JobFilter
 from .store import Store, StoredJob
 from .telegram import Chat, Event, Keyboard, TelegramChat, TelegramError
-from .text import find_application_email
 from .texts import Language, Texts
 from .transit import RoughCommute
 
@@ -61,19 +61,19 @@ DEMO_PROFILE = Profile.model_validate(
 
 DEMO_JOBS = (
     Job(
-        source="demo",
+        source="greenhouse",
         title="Backend Internship (Python)",
         company="Made-up Maps",
         location="Warszawa",
         url="https://example.com/jobs/1",
         description="You will build backend services in Python and SQL with our data team. "
-        "12 hours per week. Office: ul. Przykładowa 5. Apply: jobs@example.com. "
-        "Data protection officer: iod@example.com",
+        "12 hours per week. Office: ul. Przykładowa 5. Send your CV to jobs@made-up-maps.example. "
+        "Data protection officer: iod@made-up-maps.example",
         lat=52.2300,
         lon=20.9840,
     ),
     Job(
-        source="demo",
+        source="greenhouse",
         title="Summer Internship: Data Tools",
         company="Invented Analytics",
         location="Warsaw",
@@ -81,7 +81,7 @@ DEMO_JOBS = (
         description="Join us in July and August. Python, SQL, Git and backend basics.",
     ),
     Job(
-        source="demo",
+        source="greenhouse",
         title="Staż w dziale IT",
         company="Zmyślona Firma",
         location="Warszawa",
@@ -89,7 +89,7 @@ DEMO_JOBS = (
         description="Python i SQL. Wymagamy: język polski biegle. 30 godzin na tydzień.",
     ),
     Job(
-        source="demo",
+        source="greenhouse",
         title="Senior Python Developer",
         company="Made-up Maps",
         location="Warszawa",
@@ -132,7 +132,7 @@ class DemoInbox:
 
     def __init__(self, mail_id: str) -> None:
         message = EmailMessage()
-        message["From"] = "Made-up Maps <jobs@example.com>"
+        message["From"] = "Made-up Maps <jobs@made-up-maps.example>"
         message["Subject"] = "Re: Backend Internship (Python)"
         message["In-Reply-To"] = mail_id
         message.set_content("Hello Alex,\n\nwe would like to invite you to a short video call.")
@@ -178,7 +178,7 @@ def print_not_offered(store: Store) -> None:
 
 
 class _Demo:
-    """The real bot with a made-up student and listings, a database in memory and no way to send."""
+    """The real bot with a made-up student, a database in memory, and drafts as files."""
 
     def __init__(self, chat: Chat, folder: Path, language: Language) -> None:
         self.profile = DEMO_PROFILE.model_copy(update={"message_language": language})
@@ -195,7 +195,7 @@ class _Demo:
             store=self.store,
             profile=self.profile,
             assistant=self._assistant,
-            mailer=FileMailer(self.outbox),
+            drafts=FileDrafts(self.outbox),
             cvs=CvFiles(self.store, self.cv, folder / "cv"),
             search=self.offer_again,
             run_at=None,
@@ -224,15 +224,15 @@ def run_demo() -> None:
         offers = demo.search()
         print_not_offered(store)
 
-        first = next(o for o in offers if find_application_email(o.job.description))
+        first = next(o for o in offers if application_address(o.job))
         print("\n=== 2. The student presses Prepare application ===")
         bot.handle(Event(message_id=0, action=f"apply:{first.id}"))
-        print("\n=== 3. The student presses Send ===")
+        print("\n=== 3. The student presses the button that saves the draft ===")
         draft = store.draft(first.id)
         assert draft is not None and draft.message_id is not None
-        bot.handle(Event(message_id=draft.message_id, action=f"send:{first.id}"))
-        print("\n=== 4. If it had been sent: an answer arrives, the student presses Interview ===")
-        store.mark_applied(first.id, "sent")
+        bot.handle(Event(message_id=draft.message_id, action=f"gmail:{first.id}"))
+        print("\n=== 4. The student sends it by hand and presses I applied. An answer arrives ===")
+        bot.handle(Event(message_id=0, action=f"manual:{first.id}"))
         show_answer(store, bot)
         bot.handle(Event(message_id=0, action=f"interview:{first.id}"))
         store.close()
@@ -259,4 +259,4 @@ def run_telegram_demo(chat: TelegramChat, language: Language) -> None:
             chat.send(text("demo_end"))
         saved = len(list(demo.outbox.glob("*.eml")))
         demo.store.close()
-    print(f"🧪 {saved} deneme maili kaydedildi, 0 mail gönderildi / test emails saved, 0 sent")
+    print(f"🧪 {saved} deneme taslağı kaydedildi, 0 mail gönderildi / trial drafts saved, 0 sent")

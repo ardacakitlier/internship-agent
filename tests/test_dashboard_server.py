@@ -211,10 +211,11 @@ def test_the_demo_shows_every_state() -> None:
         app = create_app(settings, is_demo=True, now=lambda: now)
         client = TestClient(app, base_url="http://127.0.0.1")
         overview = client.get("/api/v1/overview").json()
-        # Sending takes seconds, so nothing can stay in that state.
+        # Creating a draft takes seconds, and the other one is only in older databases.
         assert {name for name, count in overview["applications"].items() if not count} == {
-            "sending"
-        }
+            "creating", "unconfirmed"
+        }  # fmt: skip
+        assert overview["attention"].pop("unconfirmed") == 0, "only in older databases"
         assert all(overview["attention"].values()), overview["attention"]
         assert overview["ai"]["assessments_today"]["used"] > 0
         assert client.get("/api/v1/health").json()["is_demo"] is True
@@ -374,7 +375,8 @@ with demo_home() as settings:
     for path in ("overview", "jobs", "jobs/1", "applications", "usage", "profile", "settings",
                  "cv", "cv?listing=1"):
         assert client.get("/api/v1/" + path).status_code == 200
-loaded = {"anthropic", "imaplib", "internship_agent.assistant", "internship_agent.mailer",
+loaded = {"anthropic", "imaplib", "internship_agent.assistant", "internship_agent.gmail",
+          "internship_agent.drafts", "internship_agent.google_account", "internship_agent.bot",
           "internship_agent.app"} & set(sys.modules)
 print(sorted(loaded))
 """

@@ -6,8 +6,9 @@
 
 InternOS looks for internships in Warsaw every morning, drops the ones that do not fit your
 timetable or commute, and tells you about the rest on Telegram. If you press **Prepare application**, it writes the
-email, shows you exactly what will be sent, and sends it only after you press **Send**. A dashboard
-on your own computer shows what was found, why it fits, and what happened to every application.
+letter, shows you the whole email, and puts it into your Gmail as a draft if you want that. **You send it
+yourself. The program cannot.** A dashboard on your own computer shows what was found, why it fits, and what
+happened to every application.
 
 It is made for students, who have to fit an internship around classes: hours per week, required
 Polish and the trip from the university matter as much as the job itself.
@@ -49,7 +50,7 @@ when you press Ctrl+C. It never opens your own profile, database or `.env`.
 |---|---|
 | **Finds** | [52 companies' career pages](docs/sources.md), Adzuna and your job alert emails, every day or when you press a button, without duplicates |
 | **Judges** | hours per week against your classes, required languages, the trip from home and from the university, skills, and a score that explains itself |
-| **Applies with you** | a letter, an exact preview, and nothing leaves before you press Send. It can notice answers, and asks you what they mean |
+| **Applies with you** | a letter, an exact preview, and a [draft in your Gmail](docs/gmail.md) that you send yourself. It can notice answers, and asks you what they mean |
 | **Calendar** | classes from an `.ics` file, interviews, clashes, reminders, and when to leave home |
 | **Commute** | travel times to every stop in Warsaw, and remote, hybrid and office work side by side |
 | **Skills** | which technologies the listings ask for, and which of them would open the most for you |
@@ -77,7 +78,8 @@ flowchart LR
     end
     P <-.->|optional, counted first| K[Claude API]
     B <-->|you decide| T[Telegram]
-    B -->|only after Send| G[Gmail]
+    B -->|a draft, if you ask| G[Gmail]
+    G -->|you send it| C[Company]
 ```
 
 Python, SQLite, Pydantic and FastAPI. React, TypeScript, Vite, Tailwind CSS, TanStack Query and
@@ -92,9 +94,15 @@ Recharts. The [architecture](docs/architecture.md) has the details and the reaso
   page shows every point of it, but they never stop you: an internship can teach them. Hours, graduation,
   year of studies and languages are read from English and Polish listings and compared one by one, next to
   the sentence that says so ([`eligibility.py`](src/internship_agent/eligibility.py)).
-- **No email is sent twice by itself.** One `UPDATE` claims it with every condition in it. If the answer
-  of the mail server is lost, the program does not guess and does not send again: it asks you to look
+- **It cannot send an email, although Google would let it.** Google has no permission for drafts alone. So the
+  only web client that reaches Gmail has a list of the few requests that may leave, and tests check that nothing
+  else gets through ([`drafting_client` in `web.py`](src/internship_agent/web.py)).
+- **One listing, one draft.** One `UPDATE` claims it with every condition in it. If the answer of Gmail is lost, the
+  program does not guess and does not try again: it asks you to look
   ([`claim_draft` in `store.py`](src/internship_agent/store.py)).
+- **It never guesses an address.** A draft needs an address that the company's own listing gives for applications, on a
+  domain of that company. With any doubt you get the page of the listing instead
+  ([`recipient.py`](src/internship_agent/recipient.py)).
 - **A route planner without a map service.** The
   [Connection Scan Algorithm](https://arxiv.org/abs/1703.05997) runs over about 168,000 hops of
   Warsaw's timetable and gives the time to every stop in about a second
@@ -110,24 +118,27 @@ Recharts. The [architecture](docs/architecture.md) has the details and the reaso
   or a second copy lead to one search and one message a day ([`daily.py`](src/internship_agent/daily.py)).
 - **It asks before it reads.** Only public job APIs, and career pages that `robots.txt` leaves open. Sites that
   do not want programs are [left out, with the reason](docs/sources.md#what-is-not-read-and-why).
-- **Tested without the internet.** More than 1,800 Python tests, 180 tests of the pages and 67 in a real
+- **Tested without the internet.** More than 2,100 Python tests, 180 tests of the pages and 67 in a real
   browser, accessibility included. Claude, Telegram and Gmail are replaced by pretend ones. CI runs
   them on Windows and Linux, and starts the Docker image.
 
 ## Safety
 
-- **You have the last word on every application.** An email leaves only after a button press on a preview of
-  that same email, and a yes to one application is no yes to another. The CV can be opened from the preview. If
-  the recipient, your CV or your details change in between, you get a new preview. No answer means no email.
+- **You send every application yourself.** InternOS has no code that sends an email. A draft is created only after a
+  button press on a preview of that same email, and a yes to one application is no yes to another. If the
+  recipient, your CV or your details change in between, you get a new preview.
+- **A draft is not an application.** The two are kept apart everywhere, and only you say "I applied".
+- Company, position, recipient, letter and CV have to belong to the same listing, and a listing that has ended
+  gets no draft.
 - Searching sends nothing about you: no name, no CV, no address. It applies nowhere and fills in no form.
 - The daily run can only search and write one summary to you. Its way out leads to `sendMessage` of Telegram and
   nowhere else, and the summary holds what the listing says and how well it fits, but nothing about you.
-- Test mode is the default. Emails are saved as files until `SEND_EMAILS=true`. Every preview says
-  which of the two Send does, and a preview from test mode never sends a real email.
+- Without a connected Gmail account, a draft is only a file. Connecting it needs no password and no app password,
+  and the permission cannot read your inbox. You can take it back at any time.
 - The AI is off by default. If you use it, it never gets your surname, contact details, timetable, or
   where your home and university are.
-- The recipient is taken from the listing by a regular expression, never from the model, because a
-  listing is text from strangers and could contain instructions.
+- The recipient comes from fixed rules, never from the model, because a listing is text from strangers and
+  could contain instructions.
 - The bot listens to one Telegram account: the one that sent the code from your own terminal. Everybody else gets
   no answer. The dashboard answers this computer only, and no other website
   can press its button.
@@ -147,6 +158,7 @@ internship-agent demo --telegram   # made-up listings in your own bot, to try th
 internship-agent start          # talks on Telegram: search, prepare, approve, track
 internship-agent dashboard      # in a second terminal: your data in the browser
 internship-agent daily on       # Windows: a search and a short summary every morning, without a window
+internship-agent gmail on       # optional: drafts in your Gmail, see docs/gmail.md
 ```
 
 Put your CV at `private/cv.pdf`, or let the program [make one](docs/guide.md#your-cv). A Telegram bot
@@ -157,10 +169,10 @@ is needed, and everything else is optional and free, except the Claude API.
 ## Limits
 
 - It is for one person on one computer, for internships in Warsaw. The dashboard has no login.
-- Many companies accept applications only through a form on their site. For those, the bot writes the
+- Most companies accept applications only through a form on their site. For those, the bot writes the
   letter and gives the link, and you fill in the form.
 - Without Claude, matching is by keywords, so expect some odd scores.
-- It notices answers only in the Gmail inbox that sends your applications. The rules were tested on
+- It notices answers only in your Gmail inbox, and only if you allow it. The rules were tested on
   made-up emails, not on real ones.
 - CI runs the Docker setup on Linux. It was not tried with Docker Desktop on Windows or macOS.
 
@@ -173,6 +185,7 @@ The guide has [all of them](docs/guide.md#limits).
 | [Guide](docs/guide.md) | what each part does, with pictures |
 | [Sources](docs/sources.md) | which companies and sites are read, which are not and why, and how to add one |
 | [Running InternOS](docs/running.md) | installation, Docker, accounts, updates, backup and restore, problems |
+| [Gmail drafts](docs/gmail.md) | what the permission means, how to connect your account step by step, and how to take it back |
 | [AI modes and limits](docs/ai-modes.md) | what the paid API is used for, limits, settings, and a benchmark |
 | [Architecture](docs/architecture.md) | design, API, privacy and security, and what each file does |
 

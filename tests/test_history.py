@@ -31,19 +31,20 @@ def test_an_email_application_leaves_its_steps(offered: Store) -> None:
     assert offered.claim_draft(1, 7, "hash") == "claimed"
     offered.set_draft_status(1, "failed")
     assert offered.claim_draft(1, 7, "hash") == "claimed"
-    offered.mark_applied(1, "sent")
+    offered.mark_created(1, "r-1", "m1")
+    offered.mark_applied(1, "manual")
     assert kinds(offered) == [
-        "found", "offered", "drafted", "sending", "failed", "sending", "sent",
+        "found", "offered", "drafted", "creating", "failed", "creating", "created", "manual",
     ]  # fmt: skip
 
 
 def test_a_failure_keeps_its_kind_but_no_text(offered: Store) -> None:
     offered.save_draft(1, "jobs@example.com", LETTER, "hash")
     offered.set_draft_status(1, "failed", "login")
-    offered.set_draft_status(1, "unconfirmed")
-    offered.mark_applied(1, "sent", "in_sent")
+    offered.set_draft_status(1, "unclear")
+    offered.mark_created(1, None, None)
     details = [row["detail"] for row in offered._db.execute("SELECT detail FROM events")]
-    assert details == [None, None, None, "login", None, "in_sent"]
+    assert details == [None, None, None, "login", None, "in_drafts"]
 
 
 def test_other_answers_are_recorded_too(offered: Store, make_job) -> None:

@@ -40,26 +40,32 @@ from .models import (
 from .settings import CallLimits
 
 JobStatus = Literal["new", "rejected", "offered", "skipped", "applied"]
-# 'unconfirmed' is an email of which nobody knows whether it left. Only the student can tell.
-DraftStatus = Literal["draft", "sending", "unconfirmed", "sent", "failed", "manual", "cancelled"]
+# 'draft' is a letter with its preview, and 'created' a draft in the student's Gmail. That is not an
+# application: 'manual' is, and only the student says so. 'unclear' may be in Gmail or not.
+# Versions that could still send emails left 'sent', and 'unconfirmed' for one that may have left.
+DraftStatus = Literal[
+    "draft", "creating", "unclear", "created", "failed", "manual", "cancelled",
+    "unconfirmed", "sent",
+]  # fmt: skip
 Claim = Literal["claimed", "changed", "repeated", "unclear", "closed"]
-# Before the approval of an email that test mode has already saved.
+# Before the approval of a draft that test mode has already saved.
 _SAVED = "saved:"
-# 'studio' was made by this program. 'own' is a copy of the student's file, taken when it was sent.
+# 'studio' was made by this program. 'own' is a copy of the student's file, taken for a draft.
 CvKind = Literal["studio", "own"]
 Operation = Literal["assessment", "letter", "revision"]
 # 'started' stays when the program is closed in the middle of a request.
 # 'unsent' failed before leaving this computer, and 'cached' did not need a request.
 CallStatus = Literal["started", "ok", "failed", "unsent", "cached"]
-# 'sent' is an email that left, and 'manual' an application the student made on the site.
-# 'tested' is an email that test mode saved as a file instead of sending it.
+# 'manual' is an application that the student made. 'creating', 'created' and 'unclear' are about
+# the draft in Gmail, as in `DraftStatus`, and 'tested' is one that test mode saved as a file.
+# 'sending', 'unconfirmed' and 'sent' come from versions that could still send emails.
 # 'notified' is a line in the daily message, which asks for no answer, as 'offered' does.
 # 'answered' is an email from the company, and what follows is what the student said about it.
 # 'planned' is an interview that got a time, and 'unplanned' one that does not take place.
 EventKind = Literal[
     "found", "offered", "skipped", "drafted", "cancelled", "sending", "tested", "failed",
     "unconfirmed", "sent", "manual", "answered", "interview", "job_offer", "rejection", "waiting",
-    "planned", "unplanned", "notified",
+    "planned", "unplanned", "notified", "creating", "created", "unclear",
 ]  # fmt: skip
 
 # Version 0 is the first release, which did not number its databases.
@@ -70,7 +76,8 @@ EventKind = Literal[
 # Version 6 adds the calendar.
 # Version 7 adds the versions of the CV, and which one went with an application.
 # Version 8 records what a search read and found, and which listings have closed.
-SCHEMA_VERSION = 8
+# Version 9 knows the draft in Gmail. No version after it sends emails.
+SCHEMA_VERSION = 9
 
 _JOBS = """CREATE TABLE {name} (
     id INTEGER PRIMARY KEY,
@@ -204,6 +211,13 @@ _VERSION_8 = (
     "ALTER TABLE searches ADD COLUMN suitable INTEGER",
     "ALTER TABLE searches ADD COLUMN readings TEXT",
 )
+# In `drafts`: `gmail_draft` is Gmail's name for the draft, and `gmail_message` for the email in it.
+# An email that was interrupted by the last version that could send may have left.
+_VERSION_9 = (
+    "ALTER TABLE drafts ADD COLUMN gmail_draft TEXT",
+    "ALTER TABLE drafts ADD COLUMN gmail_message TEXT",
+    "UPDATE drafts SET status = 'unconfirmed' WHERE status = 'sending'",
+)
 _VERSION_7 = (_CVS, "ALTER TABLE drafts ADD COLUMN cv_id INTEGER REFERENCES cvs(id)")
 _VERSION_6 = (
     _INTERVIEWS,
@@ -251,15 +265,17 @@ LISTING_STATE = """CASE
     WHEN jobs.seen_at < datetime('now', '-30 days') THEN 'unseen'
     ELSE 'listed' END"""
 STILL_LISTED = f"({LISTING_STATE}) = 'listed'"
-# An email of which nobody knows whether it left. Sending takes seconds, so after minutes the
-# program was closed in the middle of it, and did not start again to find out.
-UNCONFIRMED = """(drafts.status = 'unconfirmed' OR
-    (drafts.status = 'sending' AND drafts.updated_at < datetime('now', '-5 minutes')))"""
+# A draft of which nobody knows whether Gmail has it. Creating one takes seconds, so after minutes
+# the program was closed in the middle of it, and did not start again to find out.
+UNCLEAR = """(drafts.status = 'unclear' OR
+    (drafts.status = 'creating' AND drafts.updated_at < datetime('now', '-5 minutes')))"""
 
-# An email that left, or may have.
-WENT_OUT = "drafts.status IN ('sending', 'unconfirmed', 'sent')"
+# In the student's Gmail, as a draft or as an email, or it may be. Its CV has to stay as it was.
+IN_GMAIL = """(drafts.gmail_draft IS NOT NULL
+    OR drafts.status IN ('creating', 'unclear', 'unconfirmed', 'sent'))"""
 
-# When an application was made: an email when it left, even if that was confirmed days later.
+# When an application was made: when the student said so. An email of an older version counts from
+# the moment it left, even if that was confirmed days later.
 APPLIED_AT = """COALESCE(
     CASE drafts.status WHEN 'sent' THEN
         (SELECT MAX(at) FROM events WHERE job_id = jobs.id AND kind = 'sending') END,
@@ -269,9 +285,9 @@ READINGS = TypeAdapter(list[Reading])
 
 # What a new state of a draft adds to the history.
 _EVENT_OF: dict[DraftStatus, EventKind] = {
-    "sending": "sending",
+    "creating": "creating",
     "failed": "failed",
-    "unconfirmed": "unconfirmed",
+    "unclear": "unclear",
 }
 
 
@@ -321,16 +337,17 @@ class Draft:
     letter: Letter
     status: DraftStatus
     message_id: int | None
-    approval: str | None  # what a press of Send agrees to, see `claim_draft`
+    approval: str | None  # what a press of "Create Gmail draft" agrees to, see `claim_draft`
+    gmail_message: str | None = None  # the email in Gmail's draft
 
     def shows(self, approval: str) -> bool:
         """Whether its preview showed exactly this, also when test mode has saved it since."""
         return self.approval is not None and self.approval.removeprefix(_SAVED) == approval
 
     @property
-    def may_be_out(self) -> bool:
-        """The bot does one thing at a time, so a draft it finds in 'sending' was interrupted."""
-        return self.status in {"sending", "unconfirmed"}
+    def is_unclear(self) -> bool:
+        """The bot does one thing at a time, so a draft it finds in 'creating' was interrupted."""
+        return self.status in {"creating", "unclear", "unconfirmed"}
 
 
 @dataclass(frozen=True)
@@ -346,7 +363,7 @@ class CvVersion:
 
 @dataclass(frozen=True)
 class CvUse:
-    """An application that a version of the CV went with, or may have."""
+    """An application that a version of the CV is in, or may be in."""
 
     cv_id: int
     job_id: int
@@ -441,10 +458,13 @@ class Store:
             if version < 7:
                 for statement in _VERSION_7:
                     self._db.execute(statement)
-            for statement in _VERSION_8:
+            if version < 8:
+                for statement in _VERSION_8:
+                    self._db.execute(statement)
+                for row in self._db.execute("SELECT id, job FROM jobs").fetchall():
+                    self._save_closing_day(row["id"], Job.model_validate_json(row["job"]))
+            for statement in _VERSION_9:
                 self._db.execute(statement)
-            for row in self._db.execute("SELECT id, job FROM jobs").fetchall():
-                self._save_closing_day(row["id"], Job.model_validate_json(row["job"]))
             if has_data and version < 3:
                 self._db.execute(
                     "INSERT OR IGNORE INTO meta VALUES (?, CURRENT_TIMESTAMP)", (HISTORY_SINCE,)
@@ -470,7 +490,7 @@ class Store:
                 "INSERT OR IGNORE INTO listings VALUES (?, ?, ?)",
                 (listing_keys(job)[0], job.source, row["id"]),
             )
-        # Left empty for old drafts, so they need a new preview before they can be sent.
+        # Left empty for old drafts, so they need a new preview before anything is done with them.
         self._db.execute("ALTER TABLE drafts ADD COLUMN content_hash TEXT")
         self._db.execute("DROP TABLE jobs")
         self._db.execute("ALTER TABLE jobs_new RENAME TO jobs")
@@ -675,6 +695,22 @@ class Store:
         rows = self._db.execute("SELECT * FROM jobs WHERE status = ? ORDER BY id", (status,))
         return [to_job(row) for row in rows]
 
+    def listing_state(self, job_id: int) -> ListingState:
+        row = self._db.execute(
+            f"SELECT {LISTING_STATE} AS state FROM jobs WHERE id = ?", (job_id,)
+        ).fetchone()
+        state: ListingState = row["state"]
+        return state
+
+    def other_jobs(self, job_id: int) -> list[tuple[str, str]]:
+        """Company and title of every other opening, whatever became of it."""
+        rows = self._db.execute(
+            """SELECT DISTINCT json_extract(job, '$.company') AS company,
+                      json_extract(job, '$.title') AS title FROM jobs WHERE id != ?""",
+            (job_id,),
+        )
+        return [(row["company"] or "", row["title"]) for row in rows]
+
     def open_jobs(self) -> list[StoredJob]:
         """Openings with no final answer yet, without those that are no longer listed."""
         rows = self._db.execute(
@@ -798,10 +834,9 @@ class Store:
     def save_draft(
         self, job_id: int, recipient: str | None, letter: Letter, content_hash: str | None
     ) -> bool:
-        """Store a new letter; False when the job is closed or an email may already be out.
+        """Store a new letter; False when the job is closed or Gmail has, or may have, a draft.
 
-        Overwriting a draft that is 'sending' or 'unconfirmed' would forget that the email may
-        have left, and the next press of Send would send a second one.
+        Overwriting that would forget the draft, and the next press would create a second one.
         """
         with self._db:
             cursor = self._db.execute(
@@ -811,7 +846,7 @@ class Store:
                        letter = excluded.letter, content_hash = excluded.content_hash,
                        status = 'draft', message_id = NULL, cv_id = NULL,
                        updated_at = CURRENT_TIMESTAMP
-                   WHERE drafts.status NOT IN ('sending', 'unconfirmed', 'sent')""",
+                   WHERE drafts.status IN ('draft', 'failed', 'cancelled')""",
                 (recipient, letter.model_dump_json(), content_hash, job_id),
             )
             if cursor.rowcount == 1:
@@ -850,19 +885,19 @@ class Store:
         return [CvVersion(**row) for row in self._db.execute("SELECT * FROM cvs ORDER BY id DESC")]
 
     def cv_uses(self) -> list[CvUse]:
-        """Not those of test mode, which sends nothing. The newest first."""
+        """Not those of test mode, which only saves files. The newest first."""
         rows = self._db.execute(
-            f"""SELECT cv_id, job_id FROM drafts WHERE cv_id IS NOT NULL AND {WENT_OUT}
+            f"""SELECT cv_id, job_id FROM drafts WHERE cv_id IS NOT NULL AND {IN_GMAIL}
                 ORDER BY updated_at DESC, job_id DESC"""
         )
         return [CvUse(**row) for row in rows]
 
     def delete_cv(self, number: int) -> bool:
-        """False when it was sent: then it is the only record of what the company got."""
+        """False when it is in Gmail: then it is the only record of what the company got."""
         with self._db:
             cursor = self._db.execute(
                 f"""DELETE FROM cvs WHERE id = ? AND NOT EXISTS
-                    (SELECT 1 FROM drafts WHERE cv_id = cvs.id AND {WENT_OUT})""",
+                    (SELECT 1 FROM drafts WHERE cv_id = cvs.id AND {IN_GMAIL})""",
                 (number,),
             )
             if cursor.rowcount == 1:
@@ -896,24 +931,23 @@ class Store:
         mail_id: str | None = None,
         cv_id: int | None = None,
     ) -> Claim:
-        """Move a draft to 'sending' exactly once. Only 'claimed' allows an email to leave.
+        """Move a draft to 'creating' exactly once. Only 'claimed' allows a request to Gmail.
 
-        `mail_id` is the Message-ID of the email. An answer names it. `cv_id` is the version of
-        the CV in it.
+        `mail_id` is the Message-ID of the email. `cv_id` is the version of the CV in it.
 
         Every condition is in one UPDATE, so nothing can change between checking and claiming:
         - the job is still offered, not skipped or applied to
-        - the draft is open, so a double tap cannot send two emails. In test mode it stays open, and
+        - the draft is open, so a double tap cannot create two. In test mode it stays open, and
           'repeated' means that this email was already saved
-        - the button belongs to the newest preview, because an older one must not send a text
+        - the button belongs to the newest preview, because an older one must not use a text
           that the student has not seen above that button
-        - the email, with its CV, is the one in that preview, and really leaves or is only saved
-          as the preview said ('changed' when only this fails, or the next one)
+        - the email, with its CV, is the one in that preview, for this listing, and goes to Gmail or
+          into a file as the preview said ('changed' when only this fails, or the next one)
         - the version of the CV was not deleted a moment ago
         """
         with self._db:
             cursor = self._db.execute(
-                """UPDATE drafts SET status = 'sending', updated_at = CURRENT_TIMESTAMP,
+                """UPDATE drafts SET status = 'creating', updated_at = CURRENT_TIMESTAMP,
                        mail_id = ?, cv_id = ?
                    WHERE job_id = ? AND message_id = ? AND status IN ('draft', 'failed')
                      AND content_hash = ?
@@ -923,10 +957,10 @@ class Store:
                 (mail_id, cv_id, job_id, message_id, content_hash, cv_id, cv_id),
             )
             if cursor.rowcount == 1:
-                self._note(job_id, "sending")
+                self._note(job_id, "creating")
                 return "claimed"
             job, draft = self.job(job_id), self.draft(job_id)
-        if draft and draft.may_be_out:
+        if draft and draft.is_unclear:
             return "unclear"
         is_open = (
             job is not None
@@ -940,7 +974,7 @@ class Store:
         return "changed" if is_open else "closed"
 
     def skip_job(self, job_id: int) -> bool:
-        """Close an offer together with its open draft, so no old preview can send it."""
+        """Close an offer together with its open letter, so no old preview can use it."""
         with self._db:
             cursor = self._db.execute(
                 "UPDATE jobs SET status = 'skipped' WHERE id = ? AND status = 'offered'", (job_id,)
@@ -967,16 +1001,34 @@ class Store:
         )
         return cursor.rowcount == 1
 
+    def mark_created(self, job_id: int, gmail_draft: str | None, gmail_message: str | None) -> None:
+        """The draft is in Gmail. The job stays open, because nobody has applied yet.
+
+        Without the names, the student has found it there after the program had lost track of it.
+        """
+        with self._db:
+            self._db.execute(
+                """UPDATE drafts SET status = 'created', gmail_draft = ?, gmail_message = ?,
+                       updated_at = CURRENT_TIMESTAMP WHERE job_id = ?""",
+                (gmail_draft or "unknown", gmail_message, job_id),
+            )
+            self._note(job_id, "created", None if gmail_draft else "in_drafts")
+
     def mark_applied(
         self,
         job_id: int,
         draft_status: Literal["sent", "manual"],
         detail: Literal["in_sent"] | None = None,
     ) -> None:
-        """Close the draft and the job together, so a crash cannot leave the job open."""
+        """Close the draft and the job together, so a crash cannot leave the job open.
+
+        A draft that may be in Gmail is probably what the student sent, so its CV is still kept.
+        """
         with self._db:
             self._db.execute(
-                "UPDATE drafts SET status = ?, updated_at = CURRENT_TIMESTAMP WHERE job_id = ?",
+                """UPDATE drafts SET status = ?, updated_at = CURRENT_TIMESTAMP,
+                       gmail_draft = CASE WHEN status IN ('creating', 'unclear')
+                           THEN 'unknown' ELSE gmail_draft END WHERE job_id = ?""",
                 (draft_status, job_id),
             )
             self._db.execute("UPDATE jobs SET status = 'applied' WHERE id = ?", (job_id,))
@@ -994,8 +1046,8 @@ class Store:
                 self._note(job_id, _EVENT_OF[status], problem)
 
     def mark_tested(self, job_id: int) -> None:
-        """The email was only saved. The draft stays open for a new preview, but not for the button
-        that saved it: a second press would look like a second email.
+        """The email was only saved. The letter stays open for a new preview, but not for the button
+        that saved it: a second press would look like a second application.
         """
         with self._db:
             self._db.execute(
@@ -1005,13 +1057,13 @@ class Store:
             )
             self._note(job_id, "tested")
 
-    def unconfirmed_sends(self) -> list[StoredJob]:
-        """For the start of the program: no email can be on its way then, only interrupted."""
-        for row in self._db.execute("SELECT job_id FROM drafts WHERE status = 'sending'"):
-            self.set_draft_status(row["job_id"], "unconfirmed")
+    def unclear_drafts(self) -> list[StoredJob]:
+        """For the start of the program: no request can be on its way then, only interrupted."""
+        for row in self._db.execute("SELECT job_id FROM drafts WHERE status = 'creating'"):
+            self.set_draft_status(row["job_id"], "unclear")
         rows = self._db.execute(
             """SELECT jobs.* FROM jobs JOIN drafts ON drafts.job_id = jobs.id
-               WHERE drafts.status = 'unconfirmed' ORDER BY jobs.id"""
+               WHERE drafts.status IN ('unclear', 'unconfirmed') ORDER BY jobs.id"""
         )
         return [to_job(row) for row in rows]
 
@@ -1456,4 +1508,5 @@ def _to_draft(row: sqlite3.Row) -> Draft:
         status=row["status"],
         message_id=row["message_id"],
         approval=row["content_hash"],
+        gmail_message=row["gmail_message"],
     )

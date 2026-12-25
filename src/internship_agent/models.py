@@ -63,8 +63,11 @@ class Letter(BaseModel):
     body: str = Field(description="Greeting and paragraphs, without a closing signature")
 
 
-# Why an email did not leave. Only this word is stored, never the answer of the mail server.
-MailProblem = Literal["login", "recipient", "refused", "connection", "file", "not_in_sent"]
+# Why there is no draft. Only this word is stored, never the answer of the server.
+DraftProblem = Literal["login", "refused", "connection", "file"]
+# 'not_in_drafts': the student looked into Gmail, and it is not there. Versions that could still
+# send emails also left 'recipient' and 'not_in_sent' in the history.
+MailProblem = DraftProblem | Literal["not_in_drafts", "recipient", "not_in_sent"]
 # What an answer to an application seems to say. 'received' only confirms that it arrived.
 # 'undelivered' comes from a mail server, and not from the company.
 ReplyKind = Literal[
@@ -72,8 +75,8 @@ ReplyKind = Literal[
 ]  # fmt: skip
 # How far a sent application got. Only the student decides that, and never the program.
 Stage = Literal["interview", "job_offer", "rejection"]
-# 'in_sent': the student found the email in Sent, after the program had lost track of it.
-EventDetail = MailProblem | ReplyKind | Literal["in_sent"]
+# The student found it in Gmail, after the program had lost track of it.
+EventDetail = MailProblem | ReplyKind | Literal["in_sent", "in_drafts"]
 
 
 # Whether the student may apply, whatever the score is. 'conditional': something has to be asked or

@@ -34,7 +34,8 @@ from ..store import CvKind, EventKind, JobStatus, ListingState, Operation
 from .positions import Position
 
 ApplicationState = Literal[
-    "offered", "draft", "sending", "unconfirmed", "failed", "cancelled", "skipped",
+    "offered", "draft", "creating", "unclear", "created", "failed", "cancelled", "skipped",
+    "unconfirmed",  # only from versions that could still send emails
     # Submitted. 'applied' waits for an answer, and the student recorded the others.
     "applied", "interview", "job_offer", "rejection",
 ]  # fmt: skip
@@ -227,7 +228,7 @@ class JobEvent(BaseModel):
     kind: EventKind
     at: datetime
     detail: EventDetail | None = Field(
-        description="Why an email did not leave, how it is known that it did, or what an answer "
+        description="Why there is no draft, how it is known that there is one, or what an answer "
         "of the company seems to say"
     )
 
@@ -237,13 +238,13 @@ class ApplicationDetail(BaseModel):
     channel: Channel | None = Field(description="Null until a letter is prepared")
     changed_at: datetime | None
     attempted_at: datetime | None = Field(
-        description="The last time an email was handed to Gmail. Null when none was, or once sent"
+        description="When a draft was last asked for. Null when none was, or once there is one"
     )
     problem: MailProblem | None = Field(
-        description="Why the last email did not leave. Null for failures before this was recorded"
+        description="Why there is no draft. Null for failures before this was recorded"
     )
     is_retry_safe: bool | None = Field(
-        description="True when the email certainly did not leave, false when it may have. "
+        description="True when there is certainly no draft, false when there may be one. "
         "Null when nothing was tried"
     )
     open_reply: ReplyKind | None = Field(
@@ -251,7 +252,7 @@ class ApplicationDetail(BaseModel):
         "Null once the student has said what it means"
     )
     cv_version: int | None = Field(
-        description="The version of the CV that was sent. Null when none was, or when that was "
+        description="The version of the CV in the draft. Null when there is none, or when that was "
         "not recorded yet"
     )
 
@@ -421,9 +422,11 @@ class Attention(BaseModel):
     """What only the student can move on. Each number is the length of that list of applications."""
 
     offered: int = Field(description="Offers without an answer")
-    draft: int = Field(description="Letters that wait for Send or Cancel")
-    failed: int = Field(description="Emails that certainly did not leave")
-    unconfirmed: int = Field(description="Emails that may have left")
+    draft: int = Field(description="Letters that wait for a draft in Gmail, or for Cancel")
+    created: int = Field(description="Drafts in Gmail that the student has not sent yet")
+    failed: int = Field(description="Drafts that certainly do not exist")
+    unclear: int = Field(description="Drafts that may be in Gmail or not")
+    unconfirmed: int = Field(description="Emails of an older version that may have left")
     replies: int = Field(description="Applications with an answer the student has not judged yet")
     without_time: int = Field(description="Interviews whose time is not in the calendar")
 
@@ -947,7 +950,7 @@ class AiSettings(BaseModel):
 
 class SettingsView(BaseModel):
     run_at: str | None = Field(description="None: there is no daily search")
-    sends_real_emails: bool = Field(description="False: test mode, emails are saved as files")
+    creates_gmail_drafts: bool = Field(description="False: test mode, drafts are saved as files")
     ai: AiSettings
     integrations: list[IntegrationView]
     version: str

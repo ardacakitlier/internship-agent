@@ -16,10 +16,11 @@ from .budget import AiBudget, open_ledger
 from .cv_files import CvFiles
 from .daily import Daily
 from .discovery import Discovery, build_sources
+from .drafts import DraftBox, FileDrafts
 from .errors import place_of
+from .gmail import GmailDrafts
 from .ics import CalendarError, download, read_calendar
 from .inbox import InboxError, open_inbox
-from .mailer import FileMailer, GmailMailer, Mailer
 from .pipeline import SearchResult
 from .profile import Profile
 from .replies import Reply, find_replies
@@ -59,10 +60,11 @@ def build_assistant(settings: Settings, budget: AiBudget) -> Assistant:
     )
 
 
-def build_mailer(settings: Settings) -> Mailer:
-    if settings.send_emails:
-        return GmailMailer(settings.gmail_address, settings.gmail_app_password)
-    return FileMailer(settings.private / "outbox")
+def build_drafts(settings: Settings) -> DraftBox:
+    """In Gmail once the student has signed in there. Nothing here or behind it can send."""
+    if settings.gmail.token.exists():
+        return GmailDrafts(settings.gmail)
+    return FileDrafts(settings.outbox)
 
 
 class App:
@@ -74,6 +76,7 @@ class App:
         store: Store,
         chat: Chat,
         cv: Path,
+        drafts: DraftBox,
     ) -> None:
         self._settings = settings
         self._profile = profile
@@ -101,7 +104,7 @@ class App:
             store=store,
             profile=profile,
             assistant=self._assistant,
-            mailer=build_mailer(settings),
+            drafts=drafts,
             cvs=CvFiles(store, cv, settings.cvs),
             search=self.search_and_offer,
             run_at=settings.run_at,
@@ -220,7 +223,7 @@ def serve(app: App, chat: TelegramChat, run_at: str | None) -> None:
         f"Search every day at {run_at} in Poland" if run_at else "No daily search (RUN_AT=off)"
     )
     log.info("Running. %s. Stop with Ctrl+C.", searches)
-    is_unclear = True  # An email may have been on its way when the program ended.
+    is_unclear = True  # A draft may have been on its way when the program ended.
     problem_told_on: date | None = None
     waiting: list[Event] = []
     next_replies = next_calendar = next_reminders = next_question = datetime.now()
@@ -230,7 +233,7 @@ def serve(app: App, chat: TelegramChat, run_at: str | None) -> None:
             if is_unclear and now >= next_question:
                 # Set first: a question that Telegram refuses must not keep the buttons waiting.
                 next_question = now + _REMINDERS_EVERY
-                app.bot.ask_about_unconfirmed()
+                app.bot.ask_about_unclear()
                 is_unclear, next_question = False, now
             if now >= next_calendar:  # first, because everything below looks at the timetable
                 next_calendar = now + _CALENDAR_EVERY
@@ -245,7 +248,7 @@ def serve(app: App, chat: TelegramChat, run_at: str | None) -> None:
                 app.check_replies()
             waiting = waiting or chat.events(_POLL_SECONDS)
             while waiting:
-                # If this fails, an email may have left without an answer here. The press is not
+                # If this fails, Gmail may have a draft without an answer here. The press is not
                 # repeated, and the ones after it still wait.
                 was_unclear, is_unclear = is_unclear, True
                 app.bot.handle(waiting.pop(0))

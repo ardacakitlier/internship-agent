@@ -10,7 +10,7 @@ import pytest
 from internship_agent import app as app_module
 from internship_agent import cli, discovery, planner
 from internship_agent.agenda import WARSAW, CalendarEvent
-from internship_agent.app import App
+from internship_agent.app import App, build_drafts
 from internship_agent.bot import Bot
 from internship_agent.models import Decision
 from internship_agent.pipeline import SearchResult
@@ -396,7 +396,8 @@ def linked(tmp_path: Path, monkeypatch, make_settings, profile, store, cv):
         def app(self, address: str = ADDRESS) -> App:
             settings = make_settings(CALENDAR_ICS_URL=address)
             transport = httpx.MockTransport(lambda _: self.answer)
-            return App(settings, profile, httpx.Client(transport=transport), store, self.chat, cv)
+            client, drafts = httpx.Client(transport=transport), build_drafts(settings)
+            return App(settings, profile, client, store, self.chat, cv, drafts)
 
     monkeypatch.setattr(app_module, "build_sources", lambda *_: [])
     return Linked()

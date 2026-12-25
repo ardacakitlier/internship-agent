@@ -327,19 +327,32 @@ export const emptyCalendar: CalendarWeek = {
 
 const quota = { used: 6, limit: 10, remaining: 4 };
 
+const nothingWaits: Overview["attention"] = {
+  offered: 0,
+  draft: 0,
+  created: 0,
+  failed: 0,
+  unclear: 0,
+  unconfirmed: 0,
+  replies: 0,
+  without_time: 0,
+};
+
 export const overview: Overview = {
   first_name: "Mira",
   discovered: { total: 1234, last_7_days: 24, per_day: [{ day: "2026-12-20", count: 3 }] },
   strong_matches: 8,
   strong_match_score: 80,
-  attention: { offered: 2, draft: 0, failed: 1, unconfirmed: 0, replies: 1, without_time: 0 },
+  attention: { ...nothingWaits, offered: 2, failed: 1, replies: 1 },
   next_interview: null,
   applied: 9,
   applied_last_7_days: 1,
   applications: {
     offered: 2,
     draft: 0,
-    sending: 0,
+    creating: 0,
+    created: 0,
+    unclear: 0,
     unconfirmed: 0,
     failed: 1,
     applied: 6,
@@ -370,13 +383,15 @@ export const emptyOverview: Overview = {
   first_name: null,
   discovered: { total: 0, last_7_days: null, per_day: [] },
   strong_matches: 0,
-  attention: { offered: 0, draft: 0, failed: 0, unconfirmed: 0, replies: 0, without_time: 0 },
+  attention: nothingWaits,
   applied: 0,
   applied_last_7_days: 0,
   applications: {
     offered: 0,
     draft: 0,
-    sending: 0,
+    creating: 0,
+    created: 0,
+    unclear: 0,
     unconfirmed: 0,
     failed: 0,
     applied: 0,
@@ -414,7 +429,9 @@ export const applications: ApplicationPage = {
   states: {
     offered: 2,
     draft: 0,
-    sending: 0,
+    creating: 0,
+    created: 0,
+    unclear: 0,
     unconfirmed: 0,
     failed: 0,
     applied: 1,
@@ -581,7 +598,7 @@ export const profile: ProfileView = {
 
 export const settings: SettingsView = {
   run_at: "08:30",
-  sends_real_emails: false,
+  creates_gmail_drafts: false,
   ai: {
     mode: "economy",
     assess_model: "claude-haiku-5-5",

@@ -9,7 +9,6 @@ from pathlib import Path
 import pytest
 
 from internship_agent.profile import Profile
-from internship_agent.settings import load_settings
 from internship_agent.telegram import TelegramChat
 from internship_agent.wizard import Wizard, write_env
 from tests_support import ANSWERS
@@ -31,17 +30,17 @@ def test_wizard_repeats_bad_answers_and_builds_a_valid_profile() -> None:
 
 
 def test_wizard_secrets_skip_empty_ones() -> None:
-    plain = iter(["", "me@example.com"])
-    hidden = iter(["", "abcd efgh", ""])
-    wizard = Wizard(lambda _: next(plain), lambda _: next(hidden), lambda _: None)
+    plain, hidden, said = iter(["my-id"]), iter(["", "abcd", ""]), []
+    wizard = Wizard(lambda _: next(plain), lambda _: next(hidden), said.append)
 
     def no_chat(*_: str) -> TelegramChat:
         raise AssertionError("without a token there is nothing to connect")
 
     assert wizard.secrets(no_chat) == {
-        "GMAIL_ADDRESS": "me@example.com",
-        "GMAIL_APP_PASSWORD": "abcd efgh",
+        "ADZUNA_APP_ID": "my-id",
+        "ADZUNA_APP_KEY": "abcd",
     }
+    assert "internship-agent gmail on" in " ".join(said), "no password is asked for"
 
 
 def test_env_file_keeps_other_lines(tmp_path: Path) -> None:
@@ -54,13 +53,6 @@ def test_env_file_keeps_other_lines(tmp_path: Path) -> None:
         "ADZUNA_APP_ID=abc",
         "GMAIL_ADDRESS=a@example.com",
     ]
-
-
-def test_emails_are_off_unless_switched_on(tmp_path: Path, monkeypatch) -> None:
-    monkeypatch.delenv("SEND_EMAILS", raising=False)
-    assert load_settings(tmp_path).send_emails is False
-    (tmp_path / ".env").write_text("SEND_EMAILS=true\n", encoding="utf-8")
-    assert load_settings(tmp_path).send_emails is True
 
 
 def run_cli(*args: str, home: Path) -> subprocess.CompletedProcess[str]:
@@ -77,8 +69,8 @@ def run_cli(*args: str, home: Path) -> subprocess.CompletedProcess[str]:
 def test_demo_runs_offline(tmp_path: Path) -> None:
     done = run_cli("demo", home=tmp_path)
     assert done.returncode == 0, done.stderr
-    assert "To: jobs@example.com" in done.stdout
-    assert "NOT sent" in done.stdout
+    assert "To: jobs@made-up-maps.example" in done.stdout
+    assert "there is no draft in Gmail" in done.stdout
     assert "invitation to an interview" in done.stdout
     assert "Senior Python Developer" not in done.stdout
 

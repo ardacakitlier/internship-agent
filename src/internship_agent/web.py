@@ -1,5 +1,7 @@
 """How this program reads the web."""
 
+import re
+
 import httpx
 
 from . import __version__
@@ -43,3 +45,40 @@ def telling_client() -> httpx.Client:
     client.follow_redirects = False
     client.event_hooks = {"request": [_only_tell]}
     return client
+
+
+# Everything that Gmail is ever asked: to open and end the sign-in, whose account it is, to keep a
+# draft, and to read that draft again. Google has no permission for drafts alone, so what the
+# student allows would also let a program send. This list does not.
+_DRAFTING = re.compile(
+    r"POST https://oauth2\.googleapis\.com/(?:token|revoke)"
+    r"|GET https://gmail\.googleapis\.com/gmail/v1/users/me/profile"
+    r"|POST https://gmail\.googleapis\.com/gmail/v1/users/me/drafts"
+    r"|GET https://gmail\.googleapis\.com/gmail/v1/users/me/drafts/[A-Za-z0-9_-]+\?format=raw"
+)
+
+
+class OnlyDrafts(Exception):
+    """Something asked Google for more than a draft. That is a mistake in the program."""
+
+
+def _only_draft(request: httpx.Request) -> None:
+    # Google can take another method than the real one from this header.
+    is_disguised = "x-http-method-override" in request.headers
+    if is_disguised or not _DRAFTING.fullmatch(f"{request.method} {request.url}"):
+        # Without the rest of the address, because a draft or a key can stand in it.
+        raise OnlyDrafts(f"only drafts, not {request.method} to {request.url.host}")
+
+
+def drafting_client(transport: httpx.BaseTransport | None = None) -> httpx.Client:
+    """The only way to Google's servers. It can put a draft into Gmail, and it cannot send one.
+
+    `transport` is for tests, and the list above holds for them too.
+    """
+    return httpx.Client(
+        timeout=30,
+        follow_redirects=False,
+        headers={"User-Agent": USER_AGENT},
+        event_hooks={"request": [_only_draft]},
+        transport=transport,
+    )

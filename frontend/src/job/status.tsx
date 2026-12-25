@@ -12,6 +12,7 @@ import {
   type LucideIcon,
   MailOpen,
   MailQuestionMark,
+  Mails,
   MessagesSquare,
   Undo2,
 } from "lucide-react";
@@ -26,7 +27,9 @@ const LOOKS: Record<AnyStatus | "answered", { icon: LucideIcon; color: string }>
   new: { icon: CircleDashed, color: "text-muted" },
   offered: { icon: CircleDot, color: "text-accent-text" },
   draft: { icon: FilePen, color: "text-accent-text" },
-  sending: { icon: Clock3, color: "text-accent-text" },
+  creating: { icon: Clock3, color: "text-accent-text" },
+  unclear: { icon: MailQuestionMark, color: "text-warning" },
+  created: { icon: Mails, color: "text-accent-text" },
   unconfirmed: { icon: MailQuestionMark, color: "text-warning" },
   failed: { icon: CircleAlert, color: "text-error" },
   applied: { icon: CircleCheck, color: "text-success" },

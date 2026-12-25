@@ -1,4 +1,4 @@
-"""The rules that protect against sending, checked in the database itself."""
+"""The rules that protect against a second draft, checked in the database itself."""
 
 import pytest
 
@@ -18,12 +18,15 @@ def open_draft(store, make_job) -> Store:
     return store
 
 
-def test_an_email_is_claimed_once(open_draft: Store) -> None:
+def test_a_draft_is_claimed_once(open_draft: Store) -> None:
     assert open_draft.claim_draft(1, 7, "hash") == "claimed"
     assert open_draft.claim_draft(1, 7, "hash") == "unclear"
-    open_draft.mark_applied(1, "sent")
+    open_draft.mark_created(1, "r-1", "m1")
     assert open_draft.claim_draft(1, 7, "hash") == "closed"
-    assert open_draft.job(1).status == "applied"
+    assert open_draft.job(1).status == "offered", "a draft is no application"
+    open_draft.mark_applied(1, "manual")
+    assert open_draft.claim_draft(1, 7, "hash") == "closed"
+    assert (open_draft.job(1).status, open_draft.draft(1).status) == ("applied", "manual")
 
 
 @pytest.mark.parametrize(
@@ -49,8 +52,10 @@ def test_skipping_closes_job_and_draft_together(open_draft: Store) -> None:
     assert not open_draft.skip_job(1)
 
 
-@pytest.mark.parametrize("status", ["sending", "sent"])
-def test_a_draft_that_may_be_out_is_never_replaced(open_draft, status) -> None:
+@pytest.mark.parametrize(
+    "status", ["creating", "unclear", "created", "unconfirmed", "sent", "manual"]
+)
+def test_a_draft_that_may_be_in_gmail_is_never_replaced(open_draft, status) -> None:
     open_draft.set_draft_status(1, status)
     assert not open_draft.save_draft(1, "jobs@example.com", LETTER, "new hash")
     assert not open_draft.cancel_draft(1, 7)

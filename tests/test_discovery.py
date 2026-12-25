@@ -44,7 +44,8 @@ def test_a_search_loads_nothing_that_can_act_for_the_student() -> None:
     """Applying, emails, messages and the paid AI are permissions of other modules."""
     code = (
         "import sys, internship_agent.discovery;"
-        "bad = {'assistant', 'bot', 'mailer', 'telegram', 'app', 'letters'};"
+        "bad = {'assistant', 'bot', 'drafts', 'gmail', 'google_account', 'telegram', 'app', "
+        "'letters'};"
         "print(sorted(m for m in sys.modules if m.split('.')[0] in {'anthropic', 'smtplib'}"
         " or (m.startswith('internship_agent.') and m.split('.')[-1] in bad)))"
     )

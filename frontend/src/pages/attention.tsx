@@ -4,11 +4,13 @@ import type { Overview } from "@/api/client";
 import { Panel } from "@/components/panel";
 import { JobStatusIcon } from "@/job/status";
 
-/** The most pressing first: an email that may have left comes before everything else. */
+/** The most pressing first: what may be in Gmail or not comes before everything else. */
 const PARTS = [
   { name: "unconfirmed", icon: "unconfirmed", to: "/applications?state=unconfirmed" },
+  { name: "unclear", icon: "unclear", to: "/applications?state=unclear" },
   { name: "replies", icon: "answered", to: "/applications?group=open_reply" },
   { name: "without_time", icon: "interview", to: "/calendar" },
+  { name: "created", icon: "created", to: "/applications?state=created" },
   { name: "failed", icon: "failed", to: "/applications?state=failed" },
   { name: "draft", icon: "draft", to: "/applications?state=draft" },
   { name: "offered", icon: "offered", to: "/applications?state=offered" },

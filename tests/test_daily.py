@@ -561,7 +561,8 @@ def test_a_damaged_note_about_the_day_is_replaced(computer) -> None:
 def test_it_loads_nothing_that_prepares_or_sends() -> None:
     code = (
         "import sys, internship_agent.daily;"
-        "bad = {'assistant', 'bot', 'mailer', 'app', 'letters', 'cv_files', 'inbox', 'planner'};"
+        "bad = {'assistant', 'bot', 'drafts', 'gmail', 'google_account', 'app', "
+        "'letters', 'cv_files', 'inbox', 'planner'};"
         "print(sorted(m for m in sys.modules if m.split('.')[0] in {'anthropic', 'smtplib', "
         "'imaplib'} or (m.startswith('internship_agent.') and m.split('.')[-1] in bad)))"
     )
@@ -600,6 +601,7 @@ def test_no_email_and_no_paid_ai_whatever_the_settings_say(computer, monkeypatch
         "https://api.telegram.org/bot1:secret/sendDocument",
         "https://api.telegram.org/bot1:secret/getUpdates",
         "https://gmail.googleapis.com/gmail/v1/users/me/messages/send",
+        "https://gmail.googleapis.com/gmail/v1/users/me/drafts",
         "https://jobs.example.com/apply/sendMessage",
     ],
 )

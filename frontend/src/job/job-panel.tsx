@@ -233,13 +233,16 @@ function Assessment({ job }: { job: JobDetail }) {
   );
 }
 
-/** Whether the last email left, why not, and what helps. */
+/** Whether there is a draft, why not, and what helps. */
 function Attempt({ application }: { application: ApplicationDetail }) {
   const { t } = useTranslation();
   const format = useFormat();
   const { state, problem, attempted_at: at, is_retry_safe: isSafe } = application;
   if (isSafe === null) return null;
-  const next = state === "sending" || state === "unconfirmed" ? state : (problem ?? "unknown");
+  const next =
+    state === "creating" || state === "unclear" || state === "unconfirmed"
+      ? state
+      : (problem ?? "unknown");
   const rows: [string, ReactNode][] = [
     [t("job.lastAttempt"), at ? format.dateTime(at) : t("common.notRecorded")],
   ];

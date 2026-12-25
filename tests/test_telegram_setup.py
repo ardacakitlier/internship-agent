@@ -163,7 +163,7 @@ def test_the_trial_uses_nothing_of_the_student(telegram, run, profile, tmp_path)
         first = next(one for one in telegram.sent if "Made-up Maps" in one["text"])
         telegram.press(_buttons(first)[0])
 
-    telegram.script = [prepare, press("cv"), press("send"), press("send")]
+    telegram.script = [prepare, press("cv"), press("gmail"), press("gmail")]
     shown = run("demo", "--telegram")
 
     assert telegram.hosts == {"api.telegram.org"}
@@ -172,8 +172,11 @@ def test_the_trial_uses_nothing_of_the_student(telegram, run, profile, tmp_path)
     assert (chat, name, content[:4]) == (OWNER, "CV_Alex_Example.pdf", b"%PDF")
     texts = " ".join(one["text"] for one in telegram.sent)
     assert "Real Student" not in texts and "my own CV" not in str(content)
-    assert texts.count("GÖNDERİLMEDİ") == 1 and "zaten kaydettim" in texts
-    assert "1 deneme maili kaydedildi, 0 mail gönderildi" in shown
+    assert (
+        texts.count("Gmail'de taslak yok, hiçbir şey gönderilmedi") == 1
+        and "zaten kaydettim" in texts
+    )
+    assert "1 deneme taslağı kaydedildi, 0 mail gönderildi" in shown
     left = [path for path in sorted(tmp_path.rglob("*")) if path not in before]
     assert [path.name for path in left] == ["run", "bot.lock"], "only the empty file of the lock"
     assert left[1].read_bytes() == b""

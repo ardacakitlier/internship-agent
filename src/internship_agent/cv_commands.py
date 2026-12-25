@@ -12,7 +12,7 @@ from .cv import Advice, CvDetails, advise, compose, load_details, not_in_profile
 from .cv_check import Check, check_cv
 from .cv_files import CvFiles, plan_cv
 from .cv_pdf import write_letter
-from .mailer import closing_in, letter_language
+from .message import closing_in, letter_language
 from .profile import Profile, without_values
 from .settings import Settings
 from .skills import StudentSkills
@@ -68,17 +68,17 @@ class CvCommands:
 
     def show(self) -> None:
         chosen = self._files.chosen_for(None)
-        sent: dict[int, list[str]] = {}
+        used: dict[int, list[str]] = {}
         for use in self._store.cv_uses():
-            sent.setdefault(use.cv_id, []).append(self._name_of(use.job_id))
+            used.setdefault(use.cv_id, []).append(self._name_of(use.job_id))
         for version in self._store.cvs():
             mark = "▶" if chosen.version == version else " "
             about = self._name_of(version.job_id) if version.job_id else "genel / general"
             if version.kind == "own":
                 about = "kendi dosyanın kopyası / copy of your own file"
             print(f"{mark} {version.id}: {about}, {version.saved_at} UTC, {version.file}")
-            for name in sent.get(version.id, []):
-                print(f"     gönderildi / sent: {name}")
+            for name in used.get(version.id, []):
+                print(f"     taslakta ya da gönderildi / in a draft or sent: {name}")
         if not chosen.version:
             print(f"▶ kendi dosyan / your own file: {chosen.path}")
 
@@ -93,10 +93,10 @@ class CvCommands:
         if built.pdf.unprintable:
             print(f"⚠️ Yazı tipinde yok / Not in the font: {built.pdf.unprintable}")
         if stored:
-            print("Bu ilanın mailine eklenecek / It will go with the email for this listing.")
+            print("Bu ilanın taslağına eklenecek / It will go into the draft for this listing.")
         elif self._files.chosen_for(None).version != built.version:
             print(
-                f"Başvurulara eklemek için / To send it: internship-agent cv use {built.version.id}"
+                f"Taslaklara eklemek için / To use it: internship-agent cv use {built.version.id}"
             )
         return built.path
 
@@ -154,13 +154,13 @@ class CvCommands:
                 "Yenisi için / For a new one: internship-agent cv build"
             )
         self._store.set_meta(CV_IN_USE, str(version.id))
-        print(f"✅ Artık bu eklenecek / From now on this one is sent: {version.file}")
+        print(f"✅ Artık bu eklenecek / From now on this one goes into drafts: {version.file}")
 
     def remove(self, version: CvVersion) -> None:
         if not self._files.remove(version):
             raise CvProblem(
-                f"{version.id}: bir şirkete gönderildi, bu yüzden kalıyor / "
-                "it was sent to a company, so it stays"
+                f"{version.id}: bir taslakta ya da gönderildi, bu yüzden kalıyor / "
+                "it is in a draft or was sent, so it stays"
             )
         print(f"✅ {version.file}: silindi / removed")
 

@@ -78,7 +78,7 @@ function Automation({ data }: { data: SettingsView }) {
             : t("settings.scheduleOff")}
         </Fact>
         <Fact name={t("settings.emails")}>
-          {t(data.sends_real_emails ? "settings.emailsReal" : "settings.emailsTest")}
+          {t(data.creates_gmail_drafts ? "settings.emailsGmail" : "settings.emailsTest")}
         </Fact>
       </Facts>
     </Panel>

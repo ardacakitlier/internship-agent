@@ -111,7 +111,7 @@ def test_the_numbers_are_those_of_the_other_pages(add, apply, note, agent: Store
     agent.skip_job(add(status="offered"))
     unknown = add(status="offered")
     agent.save_draft(unknown, "jobs@example.com", LETTER, "hash")
-    agent.set_draft_status(unknown, "unconfirmed")
+    agent.set_draft_status(unknown, "unclear")
     agent.skip_job(unknown)
     note(apply(), "rejection")
     asked = apply()

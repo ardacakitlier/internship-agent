@@ -63,9 +63,9 @@ test("clears filters and moves between pages", async ({ page }) => {
 });
 
 test("lists as many strong matches as the overview counts", async ({ page, request }) => {
-  // The demo has a strong match whose email may have left, so it is no longer open.
-  const unconfirmed = await request.get("/api/v1/applications?state=unconfirmed");
-  const { items } = (await unconfirmed.json()) as { items: { title: string; match: object }[] };
+  // The demo has a strong match whose draft may be in Gmail, so it is no longer open.
+  const unclear = await request.get("/api/v1/applications?state=unclear");
+  const { items } = (await unclear.json()) as { items: { title: string; match: object }[] };
   expect(items).toEqual([
     expect.objectContaining({ match: expect.objectContaining({ level: "strong" }) }),
   ]);
@@ -108,7 +108,7 @@ test("counts what waits for the student, and opens exactly those lists", async (
   await visit(page, "/");
   const panel = page.getByRole("region", { name: "Needs your attention" });
   const parts = await panel.getByRole("link").allInnerTexts();
-  expect(parts).toHaveLength(6);
+  expect(parts).toHaveLength(7);
   for (const part of parts) {
     const count = /^\d+/.exec(part)?.[0] ?? "none";
     await panel.getByRole("link", { name: part.split("\n")[0] ?? "" }).click();
@@ -123,17 +123,19 @@ test("counts what waits for the student, and opens exactly those lists", async (
   }
 });
 
-test("explains an email that may have left, without a way to send it again", async ({ page }) => {
-  await visit(page, `/applications?job=${await jobIn(page, "unconfirmed")}`);
+test("explains a draft that may be in Gmail, without a way to create it again", async ({
+  page,
+}) => {
+  await visit(page, `/applications?job=${await jobIn(page, "unclear")}`);
   const panel = page.getByRole("dialog");
-  await expect(panel.getByText("Delivery unconfirmed").first()).toBeVisible();
+  await expect(panel.getByText("Draft unclear").first()).toBeVisible();
   await expect(panel.getByText(/^Not safe yet/)).toBeVisible();
   await expect(panel.getByRole("button")).toHaveText([""]); // only the cross that closes it
   const steps = await panel.getByRole("listitem").allInnerTexts();
-  const order = ["Found", "Suggested to you", "Letter prepared", "Sending started"];
+  const order = ["Found", "Suggested to you", "Letter prepared", "Draft requested"];
   expect(
     steps.filter((step) => /\n.*2\d{3}/.test(step)).map((step) => step.split("\n")[0]),
-  ).toEqual([...order, "Delivery not confirmed"]);
+  ).toEqual([...order, "Draft not confirmed"]);
 });
 
 test("says what an answer seems to mean, and leaves the decision to the student", async ({
@@ -155,7 +157,7 @@ test("shows the way of an application to a job offer", async ({ page }) => {
   await visit(page, `/applications?job=${await jobIn(page, "job_offer")}`);
   const steps = await page.getByRole("dialog").getByRole("listitem").allInnerTexts();
   expect(steps.map((step) => step.split("\n")[0]).slice(-5)).toEqual([
-    "Application sent",
+    "You said that you applied",
     "An answer arrived",
     "You recorded an interview",
     "An answer arrived",
@@ -257,7 +259,7 @@ test("compares the CV with a listing, and copies the command for it", async ({ p
   await expect(advice.getByRole("listitem").filter({ hasText: "React" })).toContainText(
     "Neither in your profile nor in your CV",
   );
-  const file = page.getByRole("region", { name: "The file that is sent" });
+  const file = page.getByRole("region", { name: "The file for your drafts" });
   await expect(file.getByText(/^Version \d+, made for this listing$/)).toBeVisible();
   await expect(file.getByText("It has the usual headings")).toBeVisible();
   await expect(page.getByRole("article").getByText("Mira Halden")).toBeVisible();
@@ -324,7 +326,7 @@ test.describe("on a touch screen", () => {
     await visit(page, "/applications");
     const card = page.getByRole("listitem").filter({ hasText: "Data Engineering Intern" });
     await expect(card).toContainText("92");
-    await expect(card).toContainText("Delivery unconfirmed");
+    await expect(card).toContainText("Draft unclear");
     await expect(card).toContainText(/[2-4] days ago/);
   });
 

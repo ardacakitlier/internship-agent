@@ -1,6 +1,7 @@
 """One file with everything in `private/` that cannot be made again, and the way back.
 
-The keys in `.env` are left out, because whoever finds a lost backup could use them. Restoring only
+The keys in `.env` and the sign-in to Gmail are left out, because whoever finds a lost backup could
+use them. Restoring only
 fills an empty place, so it can never replace newer data. The database names versions of the CV, and
 both ways only succeed when the file of each one is there.
 """
@@ -26,8 +27,8 @@ _MANIFEST = "internos-backup.json"
 _FOLDER = "private"
 _BACKUPS = "backups"
 # The timetable is downloaded again, a backup does not hold the ones before it, and `run` belongs to
-# the programs that run now.
-_LEFT_OUT = {"transit", _BACKUPS, "run"}
+# the programs that run now. `gmail` holds a key.
+_LEFT_OUT = {"transit", _BACKUPS, "run", "gmail"}
 _UNREADABLE = (zipfile.BadZipFile, zlib.error, RuntimeError, EOFError, OSError)
 _TRIES = 3
 
