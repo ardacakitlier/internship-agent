@@ -1,7 +1,7 @@
 import { render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { createMemoryRouter, RouterProvider } from "react-router";
-import { vi } from "vitest";
+import { createBrowserRouter, RouterProvider } from "react-router";
+import { onTestFinished, vi } from "vitest";
 import { createQueryClient } from "@/api/queries";
 import "@/i18n";
 import { Providers } from "@/providers";
@@ -52,7 +52,11 @@ export function openApp(address: string, changed: Record<string, Answer> = {}) {
     return Promise.resolve(Response.json(answer));
   });
 
-  const router = createMemoryRouter(routes, { initialEntries: [address] });
+  window.history.replaceState(null, "", address);
+  const router = createBrowserRouter(routes);
+  onTestFinished(() => {
+    router.dispose();
+  });
   const view = render(
     <Providers client={createQueryClient()}>
       <RouterProvider router={router} />

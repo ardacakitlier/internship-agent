@@ -467,6 +467,23 @@ describe("internship panel", () => {
     expect(screen.getByRole("dialog", { name: /Python Intern/ })).toBeInTheDocument();
   });
 
+  it("stays open when the search is reported before the listing is drawn", async () => {
+    const app = openApp("/discover");
+    const row = await screen.findByRole("link", { name: "Python Intern" });
+    await app.user.type(screen.getByRole("searchbox"), "py");
+    // Without `act`, as on a slow computer: the address has the listing, and the page not yet.
+    row.click();
+    while (!app.address().includes("job=1")) await Promise.resolve();
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+    const start = performance.now();
+    while (performance.now() - start < 300); // The time of the search is over when React goes on.
+    await waitFor(() => {
+      expect(app.address()).toContain("q=py");
+    });
+    expect(app.address()).toContain("job=1");
+    expect(await screen.findByRole("dialog", { name: /Python Intern/ })).toBeInTheDocument();
+  });
+
   it("opens from the list, keeps the filters, and closes with Escape", async () => {
     const app = openApp("/discover?q=python");
     await app.user.click(await screen.findByRole("link", { name: "Python Intern" }));

@@ -1,5 +1,6 @@
 import { useCallback } from "react";
 import { useSearchParams } from "react-router";
+import { newestParams } from "./newest-params";
 
 type Change = Record<string, string | string[] | null>;
 
@@ -10,13 +11,14 @@ export function useAddressFilters() {
   const change = useCallback(
     (changes: Change) => {
       setParams(
-        (current) => {
-          if (!("page" in changes)) current.delete("page"); // Page 7 of other results may not exist.
+        () => {
+          const next = newestParams();
+          if (!("page" in changes)) next.delete("page"); // Page 7 of other results may not exist.
           for (const [name, value] of Object.entries(changes)) {
-            current.delete(name);
-            for (const one of [value ?? []].flat()) if (one) current.append(name, one);
+            next.delete(name);
+            for (const one of [value ?? []].flat()) if (one) next.append(name, one);
           }
-          return current;
+          return next;
         },
         { replace: true, preventScrollReset: !("page" in changes) },
       );

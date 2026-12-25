@@ -14,11 +14,6 @@ export function SearchField({ label, value, onChange, className }: Props) {
   const [text, setText] = useState(value);
   const [reported, setReported] = useState(value);
   const timer = useRef<ReturnType<typeof setTimeout>>(undefined);
-  // The one of the newest render. An older one would undo what changed in the address since then.
-  const report = useRef(onChange);
-  useEffect(() => {
-    report.current = onChange;
-  }, [onChange]);
 
   // The value changed somewhere else, for example with "clear filters" or the back button.
   if (value !== reported) {
@@ -38,7 +33,7 @@ export function SearchField({ label, value, onChange, className }: Props) {
     clearTimeout(timer.current);
     timer.current = setTimeout(() => {
       setReported(next.trim());
-      report.current(next.trim());
+      onChange(next.trim());
     }, 250);
   }
 
