@@ -10,6 +10,7 @@ import yaml
 from internship_agent import app as app_module
 from internship_agent import wizard
 from internship_agent.app import App, serve
+from internship_agent.drafts import FileDrafts
 from internship_agent.models import Letter
 from internship_agent.profile import load_profile
 from internship_agent.settings import load_settings
@@ -77,16 +78,26 @@ class OneJob:
         return [self.job]
 
 
-def test_a_whole_day(tmp_path: Path, monkeypatch, profile, make_job, store, cv) -> None:
+def with_address(make_job):
+    text = "Python and SQL. Send your CV to jobs@acme.example"
+    return make_job(source="greenhouse", description=text)
+
+
+@pytest.fixture
+def drafts(tmp_path: Path) -> FileDrafts:
+    """Nobody has connected Gmail."""
+    return FileDrafts(tmp_path / "private" / "outbox")
+
+
+def test_a_whole_day(tmp_path: Path, monkeypatch, profile, make_job, store, cv, drafts) -> None:
     """The daily search tells of the listing. Only the student's own search brings the buttons."""
-    monkeypatch.setattr(app_module, "build_sources", lambda *_: [OneJob(make_job())])
+    monkeypatch.setattr(app_module, "build_sources", lambda *_: [OneJob(with_address(make_job))])
     monkeypatch.setattr(app_module, "_RETRY_SECONDS", 0)
-    monkeypatch.setenv("SEND_EMAILS", "false")
     monkeypatch.setenv("USE_CLAUDE", "false")
     telegram = PretendTelegram()
     client = httpx.Client(transport=httpx.MockTransport(telegram))
     chat = TelegramChat(client, "1:token", "42")
-    app = App(load_settings(tmp_path), profile, client, store, chat, cv)
+    app = App(load_settings(tmp_path), profile, client, store, chat, cv, drafts)
 
     with pytest.raises(KeyboardInterrupt):
         serve(app, chat, run_at="00:00")
@@ -97,12 +108,12 @@ def test_a_whole_day(tmp_path: Path, monkeypatch, profile, make_job, store, cv) 
     telegram.write("/search")
     with pytest.raises(KeyboardInterrupt):
         serve(app, chat, run_at="00:00")
-    assert telegram.pressed == ["apply:1", "send:1"]
+    assert telegram.pressed == ["apply:1", "gmail:1"]
     assert len(list((tmp_path / "private" / "outbox").glob("*.eml"))) == 1
 
 
-def test_an_interrupted_email_is_asked_about_when_the_program_starts(
-    tmp_path: Path, monkeypatch, profile, make_job, store, cv
+def test_an_interrupted_draft_is_asked_about_when_the_program_starts(
+    tmp_path: Path, monkeypatch, profile, make_job, store, cv, drafts
 ) -> None:
     monkeypatch.setattr(app_module, "build_sources", lambda *_: [])
     monkeypatch.setattr(app_module, "_RETRY_SECONDS", 0)
@@ -110,36 +121,36 @@ def test_an_interrupted_email_is_asked_about_when_the_program_starts(
     store.add_job(make_job())
     store.set_status(1, "offered")
     store.save_draft(1, "jobs@example.com", Letter(subject="Hello", body="Text"), "hash")
-    store.set_draft_status(1, "sending")
+    store.set_draft_status(1, "creating")
     telegram = PretendTelegram()
     client = httpx.Client(transport=httpx.MockTransport(telegram))
     chat = TelegramChat(client, "1:token", "42")
 
     with pytest.raises(KeyboardInterrupt):
-        serve(App(load_settings(tmp_path), profile, client, store, chat, cv), chat, "00:00")
+        serve(App(load_settings(tmp_path), profile, client, store, chat, cv, drafts), chat, "00:00")
 
-    assert telegram.pressed == ["insent:1"], "asked once, and nothing was sent"
+    assert telegram.pressed == ["indrafts:1", "manual:1"], "asked once, and none was created"
     assert store.job(1).status == "applied"
 
 
 def test_an_unexpected_problem_does_not_end_the_program(
-    tmp_path: Path, monkeypatch, caplog, profile, make_job, store, cv
+    tmp_path: Path, monkeypatch, caplog, profile, make_job, store, cv, drafts
 ) -> None:
-    """The first press fails while an email could be on its way, and so does every reminder."""
-    monkeypatch.setattr(app_module, "build_sources", lambda *_: [OneJob(make_job())])
+    """The first press fails while a draft could be on its way, and so does every reminder."""
+    monkeypatch.setattr(app_module, "build_sources", lambda *_: [OneJob(with_address(make_job))])
     monkeypatch.setattr(app_module, "_RETRY_SECONDS", 0)
     monkeypatch.setenv("USE_CLAUDE", "false")
     telegram = PretendTelegram()
     client = httpx.Client(transport=httpx.MockTransport(telegram))
     chat = TelegramChat(client, "1:token", "42")
-    app = App(load_settings(tmp_path), profile, client, store, chat, cv)
+    app = App(load_settings(tmp_path), profile, client, store, chat, cv, drafts)
     handle, handled = app.bot.handle, []
 
     def fail_once(event) -> None:
         handled.extend([event.action] if event.action else [])
         if len(handled) == 1:
             store.save_draft(1, "jobs@example.com", Letter(subject="Hi", body="Text"), "hash")
-            store.set_draft_status(1, "sending")
+            store.set_draft_status(1, "creating")
             raise ValueError("private text of an email")
         handle(event)
 
@@ -152,7 +163,7 @@ def test_an_unexpected_problem_does_not_end_the_program(
     with pytest.raises(KeyboardInterrupt):
         serve(app, chat, run_at="00:00")
 
-    assert telegram.pressed == ["apply:1", "insent:1"], "asked again whether it was sent"
+    assert telegram.pressed == ["apply:1", "indrafts:1", "manual:1"], "asked whether it is there"
     assert store.job(1).status == "applied"
     told = Texts(profile.message_language)("unexpected")
     assert telegram.sent.count(told) == 1, "once a day is enough"
@@ -160,7 +171,7 @@ def test_an_unexpected_problem_does_not_end_the_program(
 
 
 def test_a_failure_loses_no_other_press_and_no_poll(
-    tmp_path: Path, monkeypatch, profile, make_job, store, cv
+    tmp_path: Path, monkeypatch, profile, make_job, store, cv, drafts
 ) -> None:
     """Telegram gives several presses at once. The first one fails, and so does every question."""
     monkeypatch.setattr(app_module, "build_sources", lambda *_: [])
@@ -174,7 +185,7 @@ def test_a_failure_loses_no_other_press_and_no_poll(
         telegram.waiting.append({"update_id": number, "callback_query": query})
     client = httpx.Client(transport=httpx.MockTransport(telegram))
     chat = TelegramChat(client, "1:token", "42")
-    app = App(load_settings(tmp_path), profile, client, store, chat, cv)
+    app = App(load_settings(tmp_path), profile, client, store, chat, cv, drafts)
     handled, asked = [], []
 
     def handle(event) -> None:
@@ -189,7 +200,7 @@ def test_a_failure_loses_no_other_press_and_no_poll(
         raise TelegramError("Bad Request")
 
     monkeypatch.setattr(app.bot, "handle", handle)
-    monkeypatch.setattr(app.bot, "ask_about_unconfirmed", ask)
+    monkeypatch.setattr(app.bot, "ask_about_unclear", ask)
     with pytest.raises(KeyboardInterrupt):
         serve(app, chat, run_at="23:59")
 

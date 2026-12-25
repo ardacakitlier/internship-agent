@@ -198,12 +198,28 @@ def test_a_version_that_was_sent_stays(cvs, store, student, offered) -> None:
     stored = offered()
     built = cvs.build(plan_cv(student, CvDetails(), stored.job), stored, NOW)
     sent_with(store, stored.id, built.version.id)
-    for status in ("sending", "unconfirmed"):
+    for status in ("creating", "unclear", "unconfirmed"):
         store.set_draft_status(stored.id, status)
         assert not cvs.remove(built.version)
-    store.mark_applied(stored.id, "sent")
+    store.mark_created(stored.id, "r-1", "m1")
+    assert not cvs.remove(built.version)
+    store.mark_applied(stored.id, "manual")
     assert not cvs.remove(built.version)
     assert built.path.is_file()
+    assert [(use.cv_id, use.job_id) for use in store.cv_uses()] == [(1, stored.id)]
+
+
+@pytest.mark.parametrize("status", ["creating", "unclear"])
+def test_a_version_in_a_draft_that_was_lost_track_of_stays(
+    cvs, store, student, offered, status
+) -> None:
+    """The student says 'I applied' before anybody has found out whether Gmail has the draft."""
+    stored = offered()
+    built = cvs.build(plan_cv(student, CvDetails(), stored.job), stored, NOW)
+    sent_with(store, stored.id, built.version.id)
+    store.set_draft_status(stored.id, status)
+    store.mark_applied(stored.id, "manual")
+    assert not cvs.remove(built.version)
     assert [(use.cv_id, use.job_id) for use in store.cv_uses()] == [(1, stored.id)]
 
 
@@ -252,7 +268,7 @@ def test_from_a_new_version_to_the_one_that_is_sent(command, tmp_path: Path) -> 
     assert "0001-general.pdf" in command("use", "1")
     assert "▶ 1: genel / general" in command()
     assert "unchanged" in command("build")
-    assert "It will go with the email for this listing" in command("build", "1")
+    assert "It will go into the draft for this listing" in command("build", "1")
     assert "Python Intern, Acme" in command("list")
     assert "✅ 0001-general.pdf: silindi / removed" in command("remove", "1")
     assert str(tmp_path / "private" / "cv.pdf") in command("own")
@@ -347,7 +363,7 @@ def test_a_damaged_version_that_was_sent_is_not_touched(cvs, store, student, off
     plan = plan_cv(student, CvDetails(), stored.job)
     built = cvs.build(plan, stored, NOW)
     sent_with(store, stored.id, built.version.id)
-    store.mark_applied(stored.id, "sent")
+    store.mark_created(stored.id, "r-1", "m1")
     built.path.write_bytes(cut(built.pdf.content))
     again = cvs.build(plan, stored, NOW)
     assert again.is_new

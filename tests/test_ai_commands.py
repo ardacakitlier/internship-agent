@@ -8,7 +8,7 @@ import yaml
 
 from internship_agent import app as app_module
 from internship_agent import cli
-from internship_agent.app import App
+from internship_agent.app import App, build_drafts
 from internship_agent.demo import ConsoleChat
 from internship_agent.store import Store
 from internship_agent.telegram import Event
@@ -35,7 +35,6 @@ def home(tmp_path, monkeypatch, profile, make_job, cv):
     offline = httpx.MockTransport(lambda _: httpx.Response(503))
     monkeypatch.setattr(cli, "http_client", lambda: httpx.Client(transport=offline))
     monkeypatch.setenv("INTERNSHIP_AGENT_HOME", str(tmp_path))
-    monkeypatch.setenv("SEND_EMAILS", "false")
     return tmp_path
 
 
@@ -68,7 +67,9 @@ def test_start_uses_what_a_preview_paid_for(
     assert len(fake.requests) == 14
     settings = make_settings()
     store = Store(settings.database)
-    app = App(settings, profile, cli.http_client(), store, ConsoleChat(), cv)
+    app = App(
+        settings, profile, cli.http_client(), store, ConsoleChat(), cv, build_drafts(settings)
+    )
     app.search_and_offer()
     assert len(fake.requests) == 14
     assert len(store.jobs("offered")) == profile.max_offers_per_day
@@ -82,7 +83,9 @@ def test_repeated_searches_and_restarts_share_the_budget(
     settings = make_settings(AI_MODE="economy", AI_ASSESSMENTS_PER_DAY=5)
     for _ in range(2):  # the program is started twice, and /search is used twice each time
         store = Store(settings.database)
-        app = App(settings, profile, cli.http_client(), store, ConsoleChat(), cv)
+        app = App(
+            settings, profile, cli.http_client(), store, ConsoleChat(), cv, build_drafts(settings)
+        )
         for _ in range(2):
             app.bot.handle(Event(message_id=1, text="/search"))
         app.close()
@@ -100,7 +103,9 @@ def test_free_mode_makes_no_requests_at_all(
     command("preview", ANTHROPIC_API_KEY="key", USE_CLAUDE="false")
     settings = make_settings()
     store = Store(settings.database)
-    app = App(settings, profile, cli.http_client(), store, ConsoleChat(), cv)
+    app = App(
+        settings, profile, cli.http_client(), store, ConsoleChat(), cv, build_drafts(settings)
+    )
     app.search_and_offer()
     first = store.jobs("offered")[0].id
     app.bot.handle(Event(message_id=0, action=f"apply:{first}"))

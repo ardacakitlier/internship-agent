@@ -314,12 +314,14 @@ class Wizard:
         if app_id:
             values["ADZUNA_APP_ID"] = app_id
             values["ADZUNA_APP_KEY"] = self._ask_secret("Adzuna app key: ").strip()
-        gmail = self._ask(t("Başvuru gönderecek Gmail adresin: ", "Gmail address to send from: "))
-        if gmail := gmail.strip():
-            values["GMAIL_ADDRESS"] = gmail
-            values["GMAIL_APP_PASSWORD"] = self._ask_secret(
-                t("Gmail uygulama şifresi (normal şifren değil): ", "Gmail app password: ")
-            ).strip()
+        self._say(
+            t(
+                "Gmail için şifre sormuyorum. Taslakları Gmail'e koymak için sonra şunu çalıştır: "
+                "internship-agent gmail on",
+                "There is no password to give for Gmail. To get drafts there, run this later: "
+                "internship-agent gmail on",
+            )
+        )
         self._say(
             t(
                 "Yapay zekâ isteğe bağlı ve ücretlidir. Boş geçersen ilanları kurallar okur, "

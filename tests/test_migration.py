@@ -15,6 +15,7 @@ from tests_support import (
     WITHOUT_VERSION_5,
     WITHOUT_VERSION_6,
     WITHOUT_VERSION_7,
+    WITHOUT_VERSION_9,
     content,
     lost,
 )
@@ -304,3 +305,39 @@ def test_two_commands_can_update_the_database_at_once(old_database: Path) -> Non
     store = Store(old_database)
     assert store.job(10).status == "offered"
     store.close()
+
+
+def test_a_version_8_database_keeps_what_was_sent_and_asks_about_the_rest(
+    tmp_path: Path, make_job
+) -> None:
+    """Emails of older versions stay what they were: sent, or nobody knows. None is a draft."""
+    path, letter = tmp_path / "agent.db", Letter(subject="Hello", body="Text")
+    store = Store(path)
+    states = ("draft", "failed", "sending", "unconfirmed", "sent", "manual", "cancelled")
+    for number, state in enumerate(states, 1):
+        store.add_job(make_job(title=f"Intern {state}", url=f"https://example.com/{state}"))
+        store.set_status(number, "offered")
+        store.save_draft(number, "jobs@example.com", letter, "real:hash")
+        if state in {"sent", "manual"}:
+            store.mark_applied(number, state)
+    store.close()
+    db = sqlite3.connect(path)
+    db.executescript(f"{WITHOUT_VERSION_9} PRAGMA user_version = 8")
+    db.executemany("UPDATE drafts SET status = ? WHERE job_id = ?",
+                   [(state, number) for number, state in enumerate(states, 1)])  # fmt: skip
+    db.commit()
+    before, dump = content(db), list(db.iterdump())
+    db.close()
+
+    store = Store(path)
+    after = [store.draft(number).status for number in range(1, len(states) + 1)]
+    assert after == ["unconfirmed" if state == "sending" else state for state in states]
+    assert [stored.id for stored in store.unclear_drafts()] == [3, 4]
+    assert [one.job_id for one in store.sent_applications()] == [5, 6]
+    assert all(store.draft(number).gmail_message is None for number in range(1, len(states) + 1))
+    assert {table for table, _, name in lost(before, content(store._db))} <= {"drafts"}
+    assert {name for _, _, name in lost(before, content(store._db))} == {"status"}
+    store.close()
+    backup = sqlite3.connect(tmp_path / "agent.db.v8.bak")
+    assert list(backup.iterdump()) == dump
+    backup.close()

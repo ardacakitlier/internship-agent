@@ -4,9 +4,11 @@ import type { ApplicationState } from "@/api/client";
 export const APPLICATION_STATES: ApplicationState[] = [
   "offered",
   "draft",
-  "sending",
+  "creating",
+  "unclear",
   "unconfirmed",
   "failed",
+  "created",
   "applied",
   "interview",
   "job_offer",

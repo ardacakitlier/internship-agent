@@ -13,6 +13,7 @@ from ..store import (
     APPLIED_AT,
     CALENDAR_FAILED_AT,
     HISTORY_SINCE,
+    IN_GMAIL,
     LINKED_CALENDAR,
     LISTING_STATE,
     READINGS,
@@ -20,8 +21,7 @@ from ..store import (
     REPLIES_READ_AT,
     SCHEMA_VERSION,
     STILL_LISTED,
-    UNCONFIRMED,
-    WENT_OUT,
+    UNCLEAR,
     EventKind,
     JobStatus,
     ListingState,
@@ -38,10 +38,10 @@ JobSort = Literal["score", "found", "posted", "company"]
 ApplicationSort = Literal["changed", "score", "company"]
 Order = Literal["asc", "desc"]
 
-# An email that may have left comes first, even if the job was skipped after that.
+# What may be in Gmail comes first, even if the job was skipped after that.
 _STATE = f"""CASE
-    WHEN {UNCONFIRMED} THEN 'unconfirmed'
-    WHEN drafts.status = 'sending' THEN 'sending'
+    WHEN {UNCLEAR} THEN 'unclear'
+    WHEN drafts.status IN ('creating', 'unconfirmed') THEN drafts.status
     WHEN jobs.status = 'applied' THEN COALESCE(jobs.stage, 'applied')
     WHEN jobs.status = 'skipped' THEN 'skipped'
     WHEN jobs.status != 'offered' THEN NULL
@@ -56,10 +56,11 @@ _FOUND_AT = "(SELECT MIN(at) FROM events WHERE job_id = jobs.id AND kind = 'foun
 _CHANGED_AT = """MAX(
     COALESCE((SELECT MAX(at) FROM events WHERE job_id = jobs.id AND kind != 'found'), ''),
     COALESCE(drafts.updated_at, ''))"""
-# Without an event, a draft still knows when it was claimed for sending, or when that failed.
+# Without an event, a draft still knows when it was claimed, or when that failed.
 _ATTEMPTED_AT = """COALESCE(
-    (SELECT MAX(at) FROM events WHERE job_id = jobs.id AND kind = 'sending'),
-    CASE WHEN drafts.status IN ('sending', 'unconfirmed', 'failed') THEN drafts.updated_at END)"""
+    (SELECT MAX(at) FROM events WHERE job_id = jobs.id AND kind IN ('creating', 'sending')),
+    CASE WHEN drafts.status IN ('creating', 'unclear', 'unconfirmed', 'failed')
+        THEN drafts.updated_at END)"""
 _PROBLEM = """(SELECT detail FROM events WHERE job_id = jobs.id AND kind = 'failed'
     ORDER BY id DESC LIMIT 1)"""
 # What the newest answer seems to say, as long as the student has not said what it means.
@@ -73,10 +74,10 @@ _COLUMNS = f"""jobs.*, {LISTING_STATE} AS listing, {_STATE} AS state,
     {_FOUND_AT} AS found_at, {_CHANGED_AT} AS changed_at,
     {_ATTEMPTED_AT} AS attempted_at, {_PROBLEM} AS problem, {_OPEN_REPLY} AS open_reply,
     drafts.job_id IS NOT NULL AS has_draft, drafts.recipient IS NOT NULL AS has_recipient,
-    CASE WHEN {WENT_OUT} THEN drafts.cv_id END AS cv_id"""
+    CASE WHEN {IN_GMAIL} THEN drafts.cv_id END AS cv_id"""
 # Still possible, and recommended: listed, and neither answered nor ruled out.
 _OPEN_MATCH = f"""jobs.status IN ('new', 'offered') 
-    AND COALESCE(drafts.status, '') NOT IN ('sending', 'unconfirmed')
+    AND COALESCE(drafts.status, '') NOT IN ('creating', 'unclear', 'unconfirmed')
     AND json_extract(jobs.decision, '$.keep') = 1 AND {STILL_LISTED}"""
 _POSSIBLE = f"""jobs.status != 'skipped' AND jobs.decision IS NOT NULL
     AND {_HAS_CONFLICT} = 0 AND {STILL_LISTED}"""
@@ -112,7 +113,7 @@ class JobRow:
     open_reply: ReplyKind | None
     has_draft: bool
     has_recipient: bool
-    cv_id: int | None  # the version of the CV in the email, once it was sent
+    cv_id: int | None  # the version of the CV in the draft, once there is one
 
 
 class Moment(NamedTuple):
@@ -413,7 +414,7 @@ class ReadOnlyStore(Store):
     def last_mail_result(self) -> EventRow | None:
         """The newest event that says whether Gmail could be reached."""
         events = self._events(
-            """WHERE (kind = 'sent' AND detail IS NULL)
+            """WHERE (kind IN ('created', 'sent') AND detail IS NULL)
                   OR (kind = 'failed' AND detail IN ('login', 'connection', 'recipient', 'refused'))
                ORDER BY events.id DESC LIMIT 1""",
             (),

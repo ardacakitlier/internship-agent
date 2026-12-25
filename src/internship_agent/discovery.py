@@ -1,9 +1,9 @@
 """A search for listings from start to finish: the daily one, and the one of the dashboard's button.
 
 It reads the web, compares what it finds with the profile on this computer, and writes that into the
-local database. That is all it can do. Applying, sending an email or a message, and asking a paid AI
-are other permissions. They stand in `bot.py`, `mailer.py`, `telegram.py` and `assistant.py`, which
-this module never loads.
+local database. That is all it can do. Creating a draft in Gmail, writing on Telegram and asking a
+paid AI are other permissions. They stand in `bot.py`, `gmail.py`, `telegram.py` and `assistant.py`,
+which this module never loads.
 """
 
 import logging

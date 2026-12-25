@@ -42,27 +42,38 @@ _TEXTS: dict[str, tuple[str, str]] = {
     "open": ("İlanı aç", "Open listing"),
     "apply": ("📝 Başvuruyu hazırla", "📝 Prepare application"),
     "skip": ("⏭ Geç", "⏭ Skip"),
-    "send": ("📤 Gönder", "📤 Send"),
+    "create_draft": ("✉️ Gmail taslağı oluştur", "✉️ Create Gmail draft"),
+    "save_trial": ("🧪 Deneme taslağını kaydet", "🧪 Save as a trial file"),
+    "open_draft": ("✉️ Taslağı Gmail'de aç", "✉️ Open the draft in Gmail"),
     "cancel": ("Vazgeç", "Cancel"),
     "applied_myself": ("✅ Başvurdum", "✅ I applied"),
     "skipped": ("Geçildi.", "Skipped."),
-    "cancelled": ("Vazgeçildi, mail gönderilmedi.", "Cancelled, nothing was sent."),
+    "skipped_with_draft": (
+        "Geçildi. Gmail'deki taslak hâlâ orada, istemiyorsan Gmail'de sil.",
+        "Skipped. The draft is still in Gmail. Delete it there if you do not want it.",
+    ),
+    "cancelled": ("Vazgeçildi, taslak oluşturulmadı.", "Cancelled, no draft was created."),
     "writing": ("Mektubu yazıyorum…", "Writing the letter…"),
-    "preview_real": (
-        "📨 Gerçek mail: Gönder'e basınca bu adrese gider",
-        "📨 Real email: Send delivers it to this address",
+    "preview_gmail": (
+        "✉️ Düğmeye basınca Gmail hesabında bu taslak oluşur. Kimseye gönderilmez.",
+        "✉️ The button puts this draft into your Gmail. It is not sent to anybody.",
     ),
     "preview_test": (
-        "🧪 Deneme modu: Gönder'e basınca mail gitmez, dosyaya kaydedilir",
-        "🧪 Test mode: Send only saves this email to a file",
+        "🧪 Deneme modu: Gmail bağlı değil, düğme taslağı yalnızca bir dosyaya kaydeder",
+        "🧪 Test mode: Gmail is not connected, and the button only saves a file",
+    ),
+    "signature_hidden": (
+        "(Adın ve iletişim bilgilerin mailin sonunda yer alır, burada göstermiyorum.)",
+        "(Your name and contact details stand at the end of the email. They are not shown here.)",
     ),
     "to": ("Kime", "To"),
+    "recipient_source": ("Bu adresin ilandaki cümlesi", "The listing says"),
     "subject": ("Konu", "Subject"),
     "attachment": ("Ek", "Attached"),
     "show_cv": ("📄 CV'yi göster", "📄 Show the CV"),
     "cv_shown": (
-        "📄 Bu maile eklenecek dosya. Hiçbir yere gönderilmedi.",
-        "📄 The file that goes with this email. It was not sent to anybody.",
+        "📄 Taslağa eklenecek dosya. Şirkete gönderilmedi.",
+        "📄 The file that goes into the draft. It was not sent to the company.",
     ),
     "cv_version": ("CV sürümü {number}", "CV version {number}"),
     "cv_for_listing": (
@@ -70,8 +81,8 @@ _TEXTS: dict[str, tuple[str, str]] = {
         "CV version {number}, made for this listing",
     ),
     "letter_claims": (
-        "⚠️ Mektupta geçiyor, profilinde yok: {names}. Doğru değilse gönderme.",
-        "⚠️ The letter names this, and your profile does not: {names}. Do not send it unless it "
+        "⚠️ Mektupta geçiyor, profilinde yok: {names}. Doğru değilse kullanma.",
+        "⚠️ The letter names this, and your profile does not: {names}. Do not use it unless it "
         "is true.",
     ),
     "revise_hint": (
@@ -91,53 +102,120 @@ _TEXTS: dict[str, tuple[str, str]] = {
         "⚠️ Mektup DEĞİŞMEDİ: {error}\nAşağıdaki, önceki hali.",
         "⚠️ The letter was NOT changed: {error}\nBelow is the previous version.",
     ),
-    "form_only": (
-        "Bu ilanda başvuru maili yok, başvuru sitedeki formdan yapılıyor. "
-        "Formda kullanabileceğin mektup:",
-        "This listing gives no application address, so it goes through the form on the site. "
-        "A letter you can paste there:",
+    # Why there is no button for a draft, next to the letter that could go into a form
+    "no_draft_no_address": (
+        "ℹ️ Şirketin kendi ilanında doğrulayabildiğim bir başvuru e-postası yok, bu yüzden taslak "
+        "hazırlamıyorum. Başvuruyu şirketin sayfasından yap. Formda kullanabileceğin mektup:",
+        "ℹ️ The company's own listing gives no address for applications that I could verify, so "
+        "there will be no draft. Apply on the company's page. A letter you can paste there:",
     ),
-    "sent": ("📨 Gönderildi: {recipient}", "📨 Sent to {recipient}"),
+    "no_draft_closed": (
+        "⛔ Şirket bu ilanı kapatmış. Taslak hazırlamıyorum.",
+        "⛔ The company has closed this listing. There will be no draft.",
+    ),
+    "no_draft_expired": (
+        "⛔ Bu ilanın son başvuru günü geçmiş. Taslak hazırlamıyorum.",
+        "⛔ The last day to apply has passed. There will be no draft.",
+    ),
+    "no_draft_unseen": (
+        "⛔ Bu ilanı 30 gündür hiçbir kaynakta görmedim, büyük olasılıkla kapandı. Taslak "
+        "hazırlamıyorum. İlan hâlâ açıksa kendi sayfasından başvurabilirsin.",
+        "⛔ No source has shown this listing for 30 days, so it has probably closed. There will be "
+        "no draft. If it is still open, you can apply on its own page.",
+    ),
+    "no_draft_other_cv": (
+        "⛔ Seçili CV başka bir ilan için hazırlanmış. Taslak hazırlamıyorum. Mektup:",
+        "⛔ The chosen CV was made for another listing. There will be no draft. The letter:",
+    ),
+    "no_draft_other_company": (
+        "⛔ Mektupta başka bir şirketin adı geçiyor: {name}. Bu haliyle taslak hazırlamıyorum:",
+        "⛔ The letter names another company: {name}. There will be no draft of it like this:",
+    ),
+    "no_draft_other_position": (
+        "⛔ Mektup aynı şirketin başka bir ilanını anlatıyor: {name}. Bu haliyle taslak "
+        "hazırlamıyorum:",
+        "⛔ The letter is about another listing of this company: {name}. There will be no draft "
+        "of it like this:",
+    ),
+    "no_draft_unrelated_letter": (
+        "⛔ Mektupta ne bu şirketin ne de bu pozisyonun adı geçiyor. Bu haliyle taslak "
+        "hazırlamıyorum:",
+        "⛔ The letter names neither this company nor this position. There will be no draft of it "
+        "like this:",
+    ),
+    "draft_created": (
+        "✅ <b>Taslak Gmail'inde hazır. Başvuru henüz GÖNDERİLMEDİ.</b>\n"
+        "Taslağı aç; alıcıyı, metni ve CV'yi kontrol et, sonra Gmail'den kendin gönder. "
+        "Gönderdikten sonra buradan Başvurdum'a bas.",
+        "✅ <b>The draft is in your Gmail. The application has NOT been sent.</b>\n"
+        "Open it, check the recipient, the text and the CV, then send it yourself in Gmail. "
+        "After that, press I applied here.",
+    ),
+    "draft_not_checked": (
+        "⚠️ Gmail'deki taslağın önizlemeyle aynı olduğunu doğrulayamadım. Göndermeden önce her "
+        "satırını kontrol et.",
+        "⚠️ I could not confirm that the draft in Gmail equals the preview. Check every line "
+        "before you send it.",
+    ),
     "dry_run": (
-        "🧪 Deneme modu: mail GÖNDERİLMEDİ, şuraya kaydedildi: {path}",
-        "🧪 Test mode: the email was NOT sent, it was saved to {path}",
+        "🧪 Deneme modu: Gmail'de taslak yok, hiçbir şey gönderilmedi. Dosya: {path}",
+        "🧪 Test mode: there is no draft in Gmail, and nothing was sent. The file: {path}",
     ),
     "saved_already": (
-        "🧪 Bu maili zaten kaydettim, ikinci kopyayı oluşturmadım. Hiçbir şey gönderilmedi.",
-        "🧪 This email is already saved, and I made no second copy. Nothing was sent.",
+        "🧪 Bu taslağı zaten kaydettim, ikinci kopyayı oluşturmadım. Hiçbir şey gönderilmedi.",
+        "🧪 This draft is already saved, and I made no second copy. Nothing was sent.",
     ),
-    "send_failed": (
-        "⚠️ Gönderilemedi: {error}\nTekrar denemek için Gönder'e bas.",
-        "⚠️ Could not send: {error}\nPress Send to try again.",
+    "create_failed": (
+        "⚠️ Taslak oluşturulamadı: {error}\nHiçbir şey gönderilmedi. Tekrar denemek için aynı "
+        "düğmeye bas.",
+        "⚠️ Could not create the draft: {error}\nNothing was sent. Press the same button to try "
+        "again.",
     ),
+    "draft_login": (
+        "Gmail bağlantısı yok ya da süresi dolmuş. Bilgisayarında şunu çalıştır: "
+        "internship-agent gmail on",
+        "Gmail is not connected, or the sign-in has ended. Run this on your computer: "
+        "internship-agent gmail on",
+    ),
+    "draft_refused": ("Gmail taslağı kabul etmedi.", "Gmail refused the draft."),
+    "draft_connection": ("Gmail'e ulaşılamadı.", "Gmail could not be reached."),
+    "draft_file": ("Dosya kaydedilemedi.", "The file could not be saved."),
     "cv_problem": (
         "⚠️ Önizleme hazırlanamadı: {error}\nDüzeltip Başvuruyu hazırla'ya tekrar bas.",
         "⚠️ Could not prepare the preview: {error}\nFix it and press Prepare application again.",
     ),
     "content_changed": (
-        "⚠️ Bu önizlemeden sonra alıcı, CV'n, bilgilerin ya da gönderme modu (deneme ya da "
-        "gerçek) değişmiş. Hiçbir şey göndermedim. Yenisi aşağıda, uygunsa oradan gönder.",
-        "⚠️ The recipient, your CV, your details or the way of sending (test or real) have "
-        "changed since this preview. Nothing was sent. Check the new one below and send it from "
+        "⚠️ Bu önizlemeden sonra ilan, alıcı, CV'n, bilgilerin ya da Gmail bağlantın değişmiş. "
+        "Taslak oluşturmadım. Güncel hali aşağıda, uygunsa oradan devam et.",
+        "⚠️ The listing, the recipient, your CV, your details or the connection to Gmail have "
+        "changed since this preview. No draft was created. Check the new one below and go on from "
         "there.",
     ),
     "already_handled": ("Bu zaten işlendi.", "This was already handled."),
-    "send_unclear": (
-        "⚠️ <b>{title}</b> başvurusunun {recipient} adresine gidip gitmediğini bilmiyorum, "
-        "gönderim yarıda kaldı. Kendiliğimden tekrar göndermem. Gmail'de Gönderilenler'e bak:",
-        "⚠️ I cannot tell whether the application for <b>{title}</b> to {recipient} went out, "
-        "because sending was interrupted. I will not send it again by myself. "
-        "Check Sent in Gmail:",
+    "draft_unclear": (
+        "⚠️ Taslağın Gmail'de oluşup oluşmadığını bilmiyorum, bağlantı yarıda kesildi. İkinci bir "
+        "taslak oluşmasın diye tekrar denemiyorum. Hiçbir şey gönderilmedi. Gmail'de Taslaklar'a "
+        "bak:",
+        "⚠️ I cannot tell whether the draft is in Gmail, because the connection was interrupted. "
+        "I will not try again, so that there is no second one. Nothing was sent. Check Drafts in "
+        "Gmail:",
     ),
-    "is_in_sent": ("✅ Gönderilenler'de var", "✅ It is in Sent"),
-    "not_in_sent": ("❌ Orada yok", "❌ It is not there"),
+    "send_unclear": (
+        "⚠️ InternOS'un eski bir sürümü bu başvuruyu göndermeye çalışırken yarıda kaldı. Mailin "
+        "gidip gitmediğini bilmiyorum. Bu sürüm mail göndermez. Gmail'de Gönderilenler'e bak:",
+        "⚠️ An older version of InternOS was interrupted while it sent this application. I cannot "
+        "tell whether the email went out. This version sends none. Check Sent in Gmail:",
+    ),
+    "is_indrafts": ("✅ Taslaklar'da var", "✅ It is in Drafts"),
+    "is_insent": ("✅ Gönderilenler'de var", "✅ It is in Sent"),
+    "not_there": ("❌ Orada yok", "❌ It is not there"),
     "confirmed_sent": ("Gönderildi olarak kaydettim.", "Recorded as sent."),
-    "confirmed_unsent": (
-        "Gitmediğini kaydettim. Aşağıdaki önizleme uygunsa yeniden gönderebilirsin.",
-        "Recorded as not sent. If the preview below is right, you can send it.",
+    "confirmed_missing": (
+        "Orada olmadığını kaydettim. Aşağıdaki önizleme uygunsa taslağı yeniden oluşturabilirsin.",
+        "Recorded as missing. If the preview below is right, you can create the draft again.",
     ),
     "letter_failed": ("⚠️ Mektup yazılamadı: {error}", "⚠️ Could not write the letter: {error}"),
-    "marked_applied": ("Başvuruldu olarak kaydettim.", "Marked as applied."),
+    "marked_applied": ("✅ Başvuruldu olarak kaydettim.", "✅ Marked as applied."),
     "searching": ("İlanlara bakıyorum…", "Looking for internships…"),
     "search_failed": ("⚠️ Arama yarıda kaldı: {error}", "⚠️ The search stopped: {error}"),
     "daily_head": ("📋 <b>Günlük özet, {date}</b>", "📋 <b>Daily summary, {date}</b>"),

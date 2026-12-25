@@ -4,12 +4,11 @@ import argparse
 import imaplib
 import logging
 import signal
-import smtplib
 import sqlite3
 import sys
+import webbrowser
 from collections.abc import Callable, Iterator
 from contextlib import closing, contextmanager, suppress
-from dataclasses import replace
 from datetime import UTC, datetime
 from pathlib import Path
 
@@ -18,13 +17,15 @@ import httpx
 
 from . import windows_task
 from .agenda import regular_blocks
-from .app import App, serve
+from .app import App, build_drafts, serve
 from .backup import Backup, BackupError, restore_backup, write_backup
 from .budget import AiBudget, open_ledger
 from .cv_commands import CvCommands, CvProblem, read_details
 from .daily import run_today
 from .demo import ConsoleChat, print_not_offered, run_demo, run_telegram_demo
+from .drafts import FileDrafts
 from .filters import passes
+from .google_account import AccountError, check_account, sign_in, sign_out
 from .ics import CalendarError, download, read_calendar, write_calendar
 from .inbox import InboxError, open_inbox
 from .locks import only_one
@@ -37,6 +38,8 @@ from .telegram import TelegramChat, TelegramError
 from .texts import Language, Texts
 from .web import http_client
 from .wizard import connect_telegram, run_wizard
+
+NEVER_SENDS = "InternOS e-posta göndermez, sen gönderirsin / InternOS sends no email, only you do"
 
 
 def _language(settings: Settings) -> Language:
@@ -90,7 +93,7 @@ def check(settings: Settings) -> None:
             CvProblem,
             anthropic.AnthropicError,
             imaplib.IMAP4.error,
-            smtplib.SMTPException,
+            AccountError,
             OSError,
         ) as error:
             print(f"❌ {name}: {error}")
@@ -110,10 +113,6 @@ def check(settings: Settings) -> None:
         except TypeError as error:  # what the library raises without credentials
             raise SetupProblem("giriş ya da anahtar yok / no sign-in or key") from error
 
-    def log_in_to_gmail() -> None:
-        with smtplib.SMTP_SSL("smtp.gmail.com", 465, timeout=30) as server:
-            server.login(settings.gmail_address, settings.gmail_app_password)
-
     def read_inbox() -> None:
         with open_inbox(settings.gmail_address, settings.gmail_app_password):
             pass
@@ -129,7 +128,11 @@ def check(settings: Settings) -> None:
             bool(settings.telegram_token),
             lambda: own_chat(client, settings).call("getMe", {}),
         )
-        show("Gmail", bool(settings.gmail_app_password), log_in_to_gmail)
+        show(
+            "Gmail: taslaklar / drafts",
+            settings.gmail.token.exists(),
+            lambda: check_account(settings.gmail),
+        )
         show(
             "Gmail: gelen kutusu / inbox", settings.read_alerts or settings.read_replies, read_inbox
         )
@@ -150,8 +153,7 @@ def check(settings: Settings) -> None:
                 lambda model=model: find_model(model),  # type: ignore[misc]
             )
     print(f"AI: {settings.ai_mode}")
-    mode = "GERÇEK / REAL" if settings.send_emails else "deneme / test (SEND_EMAILS=false)"
-    print(f"Mail: {mode}")
+    print(NEVER_SENDS)
 
 
 def preview(settings: Settings) -> None:
@@ -165,12 +167,13 @@ def preview(settings: Settings) -> None:
         store = Store(":memory:")
         chat = ConsoleChat()
         app = App(
-            replace(settings, send_emails=False),
+            settings,
             profile,
             client,
             store,
             chat,
             settings.home / profile.cv_path,
+            FileDrafts(settings.outbox),
         )
         try:
             app.search_and_offer()
@@ -194,12 +197,11 @@ def usage(settings: Settings) -> None:
 
 def start(settings: Settings) -> None:
     profile = own_profile(settings)
-    if settings.send_emails and not (settings.gmail_address and settings.gmail_app_password):
-        raise SetupProblem("SEND_EMAILS=true, ama Gmail ayarlı değil / but Gmail is not set up")
     with _only_bot(settings), http_client() as client:
         chat = own_chat(client, settings)
         store = Store(settings.database)
-        app = App(settings, profile, client, store, chat, settings.home / profile.cv_path)
+        cv, drafts = settings.home / profile.cv_path, build_drafts(settings)
+        app = App(settings, profile, client, store, chat, cv, drafts)
         try:
             serve(app, chat, settings.run_at)
         finally:
@@ -244,6 +246,57 @@ def _show_daily(settings: Settings) -> None:
     else:
         print("Bugün / Today: henüz aranmadı / no search yet")
     print("Aç, kapat / On, off: internship-agent daily on | off")
+
+
+def gmail(settings: Settings, action: str) -> None:
+    """Whether drafts go into the student's Gmail. Without it, they are only files."""
+    files = settings.gmail
+    if action == "off":
+        if not files.token.exists():
+            print("➖ Zaten bağlı değil / Was not connected")
+            return
+        is_revoked = sign_out(files)
+        print("✅ Bağlantı kaldırıldı / Disconnected")
+        if not is_revoked:
+            print(
+                "⚠️ Google izni geri aldığını doğrulamadı. Buradan kaldır / Google did not confirm "
+                "it. Remove the access here: https://myaccount.google.com/permissions"
+            )
+        return
+    if action == "on":
+        _connect_gmail(settings)
+    if not files.token.exists():
+        print("➖ Gmail bağlı değil, taslaklar dosya olur / Not connected, drafts are files")
+        print("Bağla / Connect: internship-agent gmail on")
+        return
+    check_account(files)
+    print("✅ Gmail bağlı, taslak oluşturabilirim / Connected, drafts can be created")
+    print(NEVER_SENDS)
+
+
+def _connect_gmail(settings: Settings) -> None:
+    account = settings.gmail_address or own_profile(settings).email
+    if not settings.gmail.client.exists():
+        raise SetupProblem(
+            f"Önce Google'dan inen dosyayı buraya koy / First put the file from Google here:\n"
+            f"{settings.gmail.client}\n"
+            "Adım adım / Step by step: docs/gmail.md"
+        )
+
+    def open_page(address: str) -> None:
+        print(
+            "Tarayıcıda Google açılıyor. Şifreni yalnızca orada yaz, buraya değil.\n"
+            "Google'ın taslaklar için ayrı bir izni yok, bu yüzden 'taslakları yönetme ve e-posta "
+            "gönderme' yazar. InternOS'ta gönderen bir kod yok.\n"
+            "Google opens in your browser. Type your password only there, never here.\n"
+            "Google has no permission for drafts alone, so it says 'manage drafts and send "
+            "emails'. InternOS has no code that sends."
+        )
+        if not webbrowser.open(address):
+            print(f"Bu adresi aç / Open this address:\n{address}")
+
+    sign_in(settings.gmail, account, open_page)
+    print("`start` çalışıyorsa yeniden başlat / Restart `start` if it is running")
 
 
 def demo(settings_of: Callable[[], Settings], on_telegram: bool) -> None:
@@ -346,7 +399,10 @@ def backup(settings: Settings, target: Path | None, allow_missing: bool = False)
     made = write_backup(settings, target, datetime.now(UTC), allow_missing)
     print(f"{'⚠️' if made.missing else '✅'} {made.path}: {made.files} dosya / files")
     _print_missing(made)
-    print("Anahtarların (.env) içinde değil. / Your keys (.env) are not in it.")
+    print(
+        "Anahtarların (.env) ve Gmail bağlantın içinde değil. / "
+        "Your keys (.env) and the sign-in to Gmail are not in it."
+    )
     print(
         "⚠️ Bu dosya şifreli değil ve kişisel verilerini içeriyor: CV'n, mektupların, takvimin. "
         "Kimseyle paylaşma, internete yükleme. Bu bilgisayarda ya da kendi diskinde sakla.\n"
@@ -375,8 +431,9 @@ def restore(settings: Settings, path: Path, allow_missing: bool = False) -> None
     )
     _print_missing(made)
     print(
-        "O günden sonra yaptıkların burada yok. Yeniden başvurmadan önce Gmail'de Gönderilenler'e "
-        "bak.\nWhat happened after that day is not here. Look into Sent before you apply again."
+        "O günden sonra yaptıkların burada yok. Yeniden başvurmadan önce Gmail'de Taslaklar'a ve "
+        "Gönderilenler'e bak.\nWhat happened after that day is not here. Look into Drafts and Sent "
+        "before you apply again."
     )
     if not (settings.home / ".env").exists():
         print("Anahtarların için / For your keys: internship-agent setup")
@@ -446,6 +503,10 @@ def main() -> None:
         "daily", help="Windows: search every day without `start`, and tell you on Telegram"
     )
     alone.add_argument("action", nargs="?", default="status", choices=("on", "off", "status"))
+    mail = commands.add_parser(
+        "gmail", help="connect your Gmail for drafts, which only you can send"
+    )
+    mail.add_argument("action", nargs="?", default="status", choices=("on", "off", "status"))
     papers = commands.add_parser("cv", help="make, check and choose versions of your CV")
     papers.add_argument(
         "action",
@@ -474,12 +535,17 @@ def main() -> None:
             calendar(load_settings(), args.action, args.name)
         elif args.command == "daily":
             daily(load_settings(), args.action)
+        elif args.command == "gmail":
+            gmail(load_settings(), args.action)
         elif args.command == "cv":
             cv(load_settings(), args.action, args.number, args.open)
         else:
             _COMMANDS[args.command][0](load_settings())
     except (SetupProblem, SettingsError, StoreError, CvProblem, BackupError) as problem:
         sys.exit(str(problem))
+    except AccountError as problem:
+        again = "\nYeniden bağla / Connect again: internship-agent gmail on"
+        sys.exit(f"Gmail: {problem}{again if problem.problem == 'expired' else ''}")
     except TelegramError as problem:  # in the trial, `start` goes on after one
         sys.exit(f"Telegram: {problem}")
     except sqlite3.Error as error:

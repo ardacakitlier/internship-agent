@@ -9,6 +9,7 @@ import pytest
 import yaml
 from fastapi.testclient import TestClient
 
+from fake_google import signed_in
 from internship_agent.agenda import WARSAW, CalendarEvent
 from internship_agent.budget import AiBudget, Attempt
 from internship_agent.cv import load_details
@@ -336,7 +337,9 @@ def test_a_normal_link_is_kept() -> None:
     [
         ("offered", None, "offered"), ("offered", "draft", "draft"),
         ("offered", "failed", "failed"), ("offered", "cancelled", "cancelled"),
-        ("offered", "sending", "sending"), ("skipped", "sending", "sending"),
+        ("offered", "creating", "creating"), ("skipped", "creating", "creating"),
+        ("offered", "unclear", "unclear"), ("skipped", "unclear", "unclear"),
+        ("offered", "created", "created"), ("skipped", "created", "skipped"),
         ("offered", "unconfirmed", "unconfirmed"), ("skipped", "unconfirmed", "unconfirmed"),
         ("skipped", "cancelled", "skipped"), ("skipped", None, "skipped"),
         ("applied", "sent", "applied"), ("applied", "manual", "applied"),
@@ -357,7 +360,7 @@ def test_the_state_of_an_application(add, agent, ask, job_status, draft_status, 
     assert sum(page["states"].values()) == (1 if state else 0)
 
 
-def test_an_email_that_is_sent_for_too_long_is_unconfirmed(add, agent: Store, ask) -> None:
+def test_a_draft_that_is_created_for_too_long_is_unclear(add, agent: Store, ask) -> None:
     """Without any change by the program, because it may have been closed in the middle."""
     add(status="offered", title="Fresh")
     add(status="offered", title="Old")
@@ -369,14 +372,14 @@ def test_an_email_that_is_sent_for_too_long_is_unconfirmed(add, agent: Store, as
         agent._db.execute(
             "UPDATE drafts SET updated_at = datetime('now', '-3 days') WHERE job_id = 2"
         )
-    assert [ask(f"jobs/{job}")["application"] for job in (1, 2)] == ["sending", "unconfirmed"]
-    assert titles(ask("applications", state="unconfirmed")) == ["Old"]
+    assert [ask(f"jobs/{job}")["application"] for job in (1, 2)] == ["creating", "unclear"]
+    assert titles(ask("applications", state="unclear")) == ["Old"]
     assert ask("overview")["attention"] == {
-        "offered": 0, "draft": 0, "failed": 0, "unconfirmed": 1, "replies": 0,
-        "without_time": 0,
+        "offered": 0, "draft": 0, "created": 0, "failed": 0, "unclear": 1, "unconfirmed": 0,
+        "replies": 0, "without_time": 0,
     }  # fmt: skip
     assert ask("jobs", open_match=True)["total"] == 0, "neither may be recommended again"
-    assert agent.draft(2).status == "sending", "looking changed nothing"
+    assert agent.draft(2).status == "creating", "looking changed nothing"
 
 
 def test_a_failure_says_why_and_whether_a_retry_is_safe(add, agent: Store, ask) -> None:
@@ -391,14 +394,15 @@ def test_a_failure_says_why_and_whether_a_retry_is_safe(add, agent: Store, ask) 
         "failed", "login", True,
     )  # fmt: skip
     assert detail["attempted_at"]
-    agent.set_draft_status(1, "unconfirmed")
+    agent.set_draft_status(1, "unclear")
     detail = ask("jobs/1")["application_detail"]
     assert (detail["problem"], detail["is_retry_safe"]) == (None, False)
-    agent.mark_applied(1, "sent", "in_sent")
+    agent.mark_created(1, None, None)
+    agent.mark_applied(1, "manual")
     job = ask("jobs/1")
     assert job["application_detail"]["attempted_at"] is None
     assert [event["kind"] for event in job["history"]] == [
-        "found", "offered", "drafted", "sending", "failed", "unconfirmed", "sent",
+        "found", "offered", "drafted", "creating", "failed", "unclear", "created", "manual",
     ]  # fmt: skip
     assert job["history"][4]["detail"] == "login"
     assert job["is_history_complete"] is True
@@ -423,13 +427,16 @@ def test_an_old_failure_has_a_time_but_no_reason(add, agent: Store, ask) -> None
 def test_every_number_that_asks_for_attention_is_the_length_of_its_list(
     add, agent: Store, ask
 ) -> None:
-    states = ["offered"] * 4 + ["draft"] * 3 + ["failed"] * 2 + ["unconfirmed", "sent", "manual"]
+    states = ["offered"] * 4 + ["draft"] * 3 + ["failed"] * 2
+    states += ["unclear"] * 3 + ["created"] * 5 + ["unconfirmed", "sent", "manual"]
     for state in states:
         job = add(status="offered")
         if state != "offered":
             agent.save_draft(job, "jobs@example.com", LETTER, "hash")
-        if state in {"failed", "unconfirmed"}:
+        if state in {"failed", "unclear", "unconfirmed"}:
             agent.set_draft_status(job, state)
+        elif state == "created":
+            agent.mark_created(job, "r-1", "m1")
         elif state in {"sent", "manual"}:
             agent.mark_applied(job, state)
     agent.set_stage(job - 1, "interview", 0)
@@ -440,7 +447,9 @@ def test_every_number_that_asks_for_attention_is_the_length_of_its_list(
     assert attention.pop("replies") == 1, "applications, not emails, and nothing to say about 3"
     assert attention.pop("without_time") == len(ask("calendar")["without_time"]) == 1
     assert ask("applications", group="open_reply")["total"] == 1
-    assert attention == {"offered": 4, "draft": 3, "failed": 2, "unconfirmed": 1}
+    assert attention == {
+        "offered": 4, "draft": 3, "created": 5, "failed": 2, "unclear": 3, "unconfirmed": 1,
+    }  # fmt: skip
     for state, count in attention.items():
         assert ask("applications", state=state)["total"] == count
     assert ask("applications", state="applied")["total"] == 1
@@ -776,6 +785,7 @@ def test_no_answer_contains_private_data(home: Path, add, agent: Store, profile,
     transit.mkdir()
     write_table(table_path(transit, "home"), (52.18765, 21.18765), [(52.18765, 21.18765, 0)])
     ask.env = SECRETS
+    signed_in(home / "private").token.write_text('{"refresh_token": "SECRET-REFRESH"}')
     for read in (*READS, "openapi.json"):
         text = str(ask(read))
         if read.startswith("cv"):  # The preview shows what the student wrote for companies.
@@ -789,6 +799,20 @@ def test_no_answer_contains_private_data(home: Path, add, agent: Store, profile,
         "calendar": "configured",
     }  # fmt: skip
     assert ask("profile")["has_cv"] is True
+
+
+def test_gmail_is_connected_by_signing_in_and_not_by_a_setting(home: Path, ask) -> None:
+    def gmail() -> tuple[str, bool]:
+        view = ask("settings")
+        states = {item["name"]: item["state"] for item in view["integrations"]}
+        return states["gmail"], view["creates_gmail_drafts"]
+
+    ask.env = {"SEND_EMAILS": "true", "GMAIL_ADDRESS": "x", "GMAIL_APP_PASSWORD": "x"}
+    assert gmail() == ("not_configured", False)
+    files = signed_in(home / "private")
+    assert gmail() == ("configured", True)
+    files.token.unlink()
+    assert gmail() == ("incomplete", False)
 
 
 def test_integrations_that_are_half_ready(ask) -> None:
@@ -1015,8 +1039,9 @@ READY = {
 }  # fmt: skip
 
 
-def test_a_filled_in_key_is_not_a_working_connection(ask) -> None:
+def test_a_filled_in_key_is_not_a_working_connection(home: Path, ask) -> None:
     ask.env = READY
+    signed_in(home / "private")
     states = {item["state"] for item in ask("settings")["integrations"]}
     assert states == {"configured"}
     assert set(uses(ask).values()) == {None}
@@ -1066,10 +1091,11 @@ def test_the_settings_say_whether_the_linked_calendar_could_be_read(agent: Store
     [("login", False), ("connection", False), ("recipient", True), ("refused", True),
      ("file", None), ("not_in_sent", None), (None, None)],
 )  # fmt: skip
-def test_a_failed_email_says_whether_gmail_answered(
-    add, agent: Store, ask, problem, worked
+def test_a_failed_draft_says_whether_gmail_answered(
+    home: Path, add, agent: Store, ask, problem, worked
 ) -> None:
     ask.env = READY
+    signed_in(home / "private")
     add(status="offered")
     agent.save_draft(1, "jobs@example.com", LETTER, "hash")
     agent.set_draft_status(1, "failed", problem)

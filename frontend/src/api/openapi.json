@@ -641,11 +641,13 @@
                 "enum": [
                   "offered",
                   "draft",
-                  "sending",
-                  "unconfirmed",
+                  "creating",
+                  "unclear",
+                  "created",
                   "failed",
                   "cancelled",
                   "skipped",
+                  "unconfirmed",
                   "applied",
                   "interview",
                   "job_offer",
@@ -1378,7 +1380,10 @@
                   "waiting",
                   "planned",
                   "unplanned",
-                  "notified"
+                  "notified",
+                  "creating",
+                  "created",
+                  "unclear"
                 ]
               }
             ],
@@ -1738,11 +1743,13 @@
             "enum": [
               "offered",
               "draft",
-              "sending",
-              "unconfirmed",
+              "creating",
+              "unclear",
+              "created",
               "failed",
               "cancelled",
               "skipped",
+              "unconfirmed",
               "applied",
               "interview",
               "job_offer",
@@ -1789,7 +1796,7 @@
               }
             ],
             "title": "Attempted At",
-            "description": "The last time an email was handed to Gmail. Null when none was, or once sent"
+            "description": "When a draft was last asked for. Null when none was, or once there is one"
           },
           "problem": {
             "anyOf": [
@@ -1797,10 +1804,16 @@
                 "type": "string",
                 "enum": [
                   "login",
-                  "recipient",
                   "refused",
                   "connection",
-                  "file",
+                  "file"
+                ]
+              },
+              {
+                "type": "string",
+                "enum": [
+                  "not_in_drafts",
+                  "recipient",
                   "not_in_sent"
                 ]
               },
@@ -1809,7 +1822,7 @@
               }
             ],
             "title": "Problem",
-            "description": "Why the last email did not leave. Null for failures before this was recorded"
+            "description": "Why there is no draft. Null for failures before this was recorded"
           },
           "is_retry_safe": {
             "anyOf": [
@@ -1821,7 +1834,7 @@
               }
             ],
             "title": "Is Retry Safe",
-            "description": "True when the email certainly did not leave, false when it may have. Null when nothing was tried"
+            "description": "True when there is certainly no draft, false when there may be one. Null when nothing was tried"
           },
           "open_reply": {
             "anyOf": [
@@ -1853,7 +1866,7 @@
               }
             ],
             "title": "Cv Version",
-            "description": "The version of the CV that was sent. Null when none was, or when that was not recorded yet"
+            "description": "The version of the CV in the draft. Null when there is none, or when that was not recorded yet"
           }
         },
         "type": "object",
@@ -1902,11 +1915,13 @@
               "enum": [
                 "offered",
                 "draft",
-                "sending",
-                "unconfirmed",
+                "creating",
+                "unclear",
+                "created",
                 "failed",
                 "cancelled",
                 "skipped",
+                "unconfirmed",
                 "applied",
                 "interview",
                 "job_offer",
@@ -1952,11 +1967,13 @@
             "enum": [
               "offered",
               "draft",
-              "sending",
-              "unconfirmed",
+              "creating",
+              "unclear",
+              "created",
               "failed",
               "cancelled",
               "skipped",
+              "unconfirmed",
               "applied",
               "interview",
               "job_offer",
@@ -2047,17 +2064,27 @@
           "draft": {
             "type": "integer",
             "title": "Draft",
-            "description": "Letters that wait for Send or Cancel"
+            "description": "Letters that wait for a draft in Gmail, or for Cancel"
+          },
+          "created": {
+            "type": "integer",
+            "title": "Created",
+            "description": "Drafts in Gmail that the student has not sent yet"
           },
           "failed": {
             "type": "integer",
             "title": "Failed",
-            "description": "Emails that certainly did not leave"
+            "description": "Drafts that certainly do not exist"
+          },
+          "unclear": {
+            "type": "integer",
+            "title": "Unclear",
+            "description": "Drafts that may be in Gmail or not"
           },
           "unconfirmed": {
             "type": "integer",
             "title": "Unconfirmed",
-            "description": "Emails that may have left"
+            "description": "Emails of an older version that may have left"
           },
           "replies": {
             "type": "integer",
@@ -2074,7 +2101,9 @@
         "required": [
           "offered",
           "draft",
+          "created",
           "failed",
+          "unclear",
           "unconfirmed",
           "replies",
           "without_time"
@@ -3134,11 +3163,13 @@
                 "enum": [
                   "offered",
                   "draft",
-                  "sending",
-                  "unconfirmed",
+                  "creating",
+                  "unclear",
+                  "created",
                   "failed",
                   "cancelled",
                   "skipped",
+                  "unconfirmed",
                   "applied",
                   "interview",
                   "job_offer",
@@ -4140,11 +4171,13 @@
                 "enum": [
                   "offered",
                   "draft",
-                  "sending",
-                  "unconfirmed",
+                  "creating",
+                  "unclear",
+                  "created",
                   "failed",
                   "cancelled",
                   "skipped",
+                  "unconfirmed",
                   "applied",
                   "interview",
                   "job_offer",
@@ -4441,7 +4474,10 @@
               "waiting",
               "planned",
               "unplanned",
-              "notified"
+              "notified",
+              "creating",
+              "created",
+              "unclear"
             ],
             "title": "Kind"
           },
@@ -4456,10 +4492,16 @@
                 "type": "string",
                 "enum": [
                   "login",
-                  "recipient",
                   "refused",
                   "connection",
-                  "file",
+                  "file"
+                ]
+              },
+              {
+                "type": "string",
+                "enum": [
+                  "not_in_drafts",
+                  "recipient",
                   "not_in_sent"
                 ]
               },
@@ -4476,14 +4518,17 @@
               },
               {
                 "type": "string",
-                "const": "in_sent"
+                "enum": [
+                  "in_sent",
+                  "in_drafts"
+                ]
               },
               {
                 "type": "null"
               }
             ],
             "title": "Detail",
-            "description": "Why an email did not leave, how it is known that it did, or what an answer of the company seems to say"
+            "description": "Why there is no draft, how it is known that there is one, or what an answer of the company seems to say"
           }
         },
         "type": "object",
@@ -4679,11 +4724,13 @@
                 "enum": [
                   "offered",
                   "draft",
-                  "sending",
-                  "unconfirmed",
+                  "creating",
+                  "unclear",
+                  "created",
                   "failed",
                   "cancelled",
                   "skipped",
+                  "unconfirmed",
                   "applied",
                   "interview",
                   "job_offer",
@@ -5272,11 +5319,13 @@
               "enum": [
                 "offered",
                 "draft",
-                "sending",
-                "unconfirmed",
+                "creating",
+                "unclear",
+                "created",
                 "failed",
                 "cancelled",
                 "skipped",
+                "unconfirmed",
                 "applied",
                 "interview",
                 "job_offer",
@@ -6033,10 +6082,10 @@
             "title": "Run At",
             "description": "None: there is no daily search"
           },
-          "sends_real_emails": {
+          "creates_gmail_drafts": {
             "type": "boolean",
-            "title": "Sends Real Emails",
-            "description": "False: test mode, emails are saved as files"
+            "title": "Creates Gmail Drafts",
+            "description": "False: test mode, drafts are saved as files"
           },
           "ai": {
             "$ref": "#/components/schemas/AiSettings"
@@ -6060,7 +6109,7 @@
         "type": "object",
         "required": [
           "run_at",
-          "sends_real_emails",
+          "creates_gmail_drafts",
           "ai",
           "integrations",
           "version",

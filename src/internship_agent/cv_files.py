@@ -1,7 +1,7 @@
 """The versions of the CV: which file goes with an application, and which one a company got.
 
-A version is never changed. A new one is another file in `private/cv`, so what was sent stays as it
-was. The student's own file (`cv_path` in the profile) is only read, never written.
+A version is never changed. A new one is another file in `private/cv`, so what is in a draft stays
+as it was. The student's own file (`cv_path` in the profile) is only read, never written.
 """
 
 import hashlib
@@ -100,7 +100,7 @@ class CvFiles:
         return Built(version, self.path_of(version), pdf, is_new=True)
 
     def keep_own(self, content: bytes) -> CvVersion:
-        """A copy of the student's own file, because that file may change after it was sent."""
+        """A copy of the student's own file, because that file may change after the draft."""
         key = hashlib.sha256(content).hexdigest()
         for version in self._store.cvs():
             # Read again, because the file could have been changed or damaged since.
@@ -126,7 +126,7 @@ class CvFiles:
             return b""
 
     def remove(self, version: CvVersion) -> bool:
-        """False when it was sent with an application."""
+        """False when it is in a draft or was sent."""
         if not self._store.delete_cv(version.id):
             return False
         self.path_of(version).unlink(missing_ok=True)

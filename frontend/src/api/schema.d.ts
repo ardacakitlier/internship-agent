@@ -342,7 +342,7 @@ export interface components {
         /** Activity */
         Activity: {
             /** Kind */
-            kind: "search" | ("found" | "offered" | "skipped" | "drafted" | "cancelled" | "sending" | "tested" | "failed" | "unconfirmed" | "sent" | "manual" | "answered" | "interview" | "job_offer" | "rejection" | "waiting" | "planned" | "unplanned" | "notified");
+            kind: "search" | ("found" | "offered" | "skipped" | "drafted" | "cancelled" | "sending" | "tested" | "failed" | "unconfirmed" | "sent" | "manual" | "answered" | "interview" | "job_offer" | "rejection" | "waiting" | "planned" | "unplanned" | "notified" | "creating" | "created" | "unclear");
             /**
              * At
              * Format: date-time
@@ -470,7 +470,7 @@ export interface components {
              * State
              * @enum {string}
              */
-            state: "offered" | "draft" | "sending" | "unconfirmed" | "failed" | "cancelled" | "skipped" | "applied" | "interview" | "job_offer" | "rejection";
+            state: "offered" | "draft" | "creating" | "unclear" | "created" | "failed" | "cancelled" | "skipped" | "unconfirmed" | "applied" | "interview" | "job_offer" | "rejection";
             /**
              * Channel
              * @description Null until a letter is prepared
@@ -480,17 +480,17 @@ export interface components {
             changed_at: string | null;
             /**
              * Attempted At
-             * @description The last time an email was handed to Gmail. Null when none was, or once sent
+             * @description When a draft was last asked for. Null when none was, or once there is one
              */
             attempted_at: string | null;
             /**
              * Problem
-             * @description Why the last email did not leave. Null for failures before this was recorded
+             * @description Why there is no draft. Null for failures before this was recorded
              */
-            problem: ("login" | "recipient" | "refused" | "connection" | "file" | "not_in_sent") | null;
+            problem: ("login" | "refused" | "connection" | "file") | ("not_in_drafts" | "recipient" | "not_in_sent") | null;
             /**
              * Is Retry Safe
-             * @description True when the email certainly did not leave, false when it may have. Null when nothing was tried
+             * @description True when there is certainly no draft, false when there may be one. Null when nothing was tried
              */
             is_retry_safe: boolean | null;
             /**
@@ -500,7 +500,7 @@ export interface components {
             open_reply: ("received" | "interview" | "job_offer" | "rejection" | "unclear" | "undelivered") | null;
             /**
              * Cv Version
-             * @description The version of the CV that was sent. Null when none was, or when that was not recorded yet
+             * @description The version of the CV in the draft. Null when there is none, or when that was not recorded yet
              */
             cv_version: number | null;
         };
@@ -538,7 +538,7 @@ export interface components {
              * State
              * @enum {string}
              */
-            state: "offered" | "draft" | "sending" | "unconfirmed" | "failed" | "cancelled" | "skipped" | "applied" | "interview" | "job_offer" | "rejection";
+            state: "offered" | "draft" | "creating" | "unclear" | "created" | "failed" | "cancelled" | "skipped" | "unconfirmed" | "applied" | "interview" | "job_offer" | "rejection";
             /** Channel */
             channel: ("email" | "form") | null;
             match: components["schemas"]["Match"] | null;
@@ -565,17 +565,27 @@ export interface components {
             offered: number;
             /**
              * Draft
-             * @description Letters that wait for Send or Cancel
+             * @description Letters that wait for a draft in Gmail, or for Cancel
              */
             draft: number;
             /**
+             * Created
+             * @description Drafts in Gmail that the student has not sent yet
+             */
+            created: number;
+            /**
              * Failed
-             * @description Emails that certainly did not leave
+             * @description Drafts that certainly do not exist
              */
             failed: number;
             /**
+             * Unclear
+             * @description Drafts that may be in Gmail or not
+             */
+            unclear: number;
+            /**
              * Unconfirmed
-             * @description Emails that may have left
+             * @description Emails of an older version that may have left
              */
             unconfirmed: number;
             /**
@@ -1040,7 +1050,7 @@ export interface components {
         CvLetter: {
             listing: components["schemas"]["NamedListing"];
             /** State */
-            state: ("offered" | "draft" | "sending" | "unconfirmed" | "failed" | "cancelled" | "skipped" | "applied" | "interview" | "job_offer" | "rejection") | null;
+            state: ("offered" | "draft" | "creating" | "unclear" | "created" | "failed" | "cancelled" | "skipped" | "unconfirmed" | "applied" | "interview" | "job_offer" | "rejection") | null;
             /** Changed At */
             changed_at: string | null;
             /** Cv Version */
@@ -1439,7 +1449,7 @@ export interface components {
              */
             beginners: ("first_year" | "no_experience") | null;
             /** Application */
-            application: ("offered" | "draft" | "sending" | "unconfirmed" | "failed" | "cancelled" | "skipped" | "applied" | "interview" | "job_offer" | "rejection") | null;
+            application: ("offered" | "draft" | "creating" | "unclear" | "created" | "failed" | "cancelled" | "skipped" | "unconfirmed" | "applied" | "interview" | "job_offer" | "rejection") | null;
             /** @description Null until the listing is assessed */
             match: components["schemas"]["Match"] | null;
             commute: components["schemas"]["Commute"] | null;
@@ -1517,7 +1527,7 @@ export interface components {
              * Kind
              * @enum {string}
              */
-            kind: "found" | "offered" | "skipped" | "drafted" | "cancelled" | "sending" | "tested" | "failed" | "unconfirmed" | "sent" | "manual" | "answered" | "interview" | "job_offer" | "rejection" | "waiting" | "planned" | "unplanned" | "notified";
+            kind: "found" | "offered" | "skipped" | "drafted" | "cancelled" | "sending" | "tested" | "failed" | "unconfirmed" | "sent" | "manual" | "answered" | "interview" | "job_offer" | "rejection" | "waiting" | "planned" | "unplanned" | "notified" | "creating" | "created" | "unclear";
             /**
              * At
              * Format: date-time
@@ -1525,9 +1535,9 @@ export interface components {
             at: string;
             /**
              * Detail
-             * @description Why an email did not leave, how it is known that it did, or what an answer of the company seems to say
+             * @description Why there is no draft, how it is known that there is one, or what an answer of the company seems to say
              */
-            detail: ("login" | "recipient" | "refused" | "connection" | "file" | "not_in_sent") | ("received" | "interview" | "job_offer" | "rejection" | "unclear" | "undelivered") | "in_sent" | null;
+            detail: ("login" | "refused" | "connection" | "file") | ("not_in_drafts" | "recipient" | "not_in_sent") | ("received" | "interview" | "job_offer" | "rejection" | "unclear" | "undelivered") | ("in_sent" | "in_drafts") | null;
         };
         /** JobFilterOptions */
         JobFilterOptions: {
@@ -1598,7 +1608,7 @@ export interface components {
              */
             beginners: ("first_year" | "no_experience") | null;
             /** Application */
-            application: ("offered" | "draft" | "sending" | "unconfirmed" | "failed" | "cancelled" | "skipped" | "applied" | "interview" | "job_offer" | "rejection") | null;
+            application: ("offered" | "draft" | "creating" | "unclear" | "created" | "failed" | "cancelled" | "skipped" | "unconfirmed" | "applied" | "interview" | "job_offer" | "rejection") | null;
             /** @description Null until the listing is assessed */
             match: components["schemas"]["Match"] | null;
             commute: components["schemas"]["Commute"] | null;
@@ -2139,10 +2149,10 @@ export interface components {
              */
             run_at: string | null;
             /**
-             * Sends Real Emails
-             * @description False: test mode, emails are saved as files
+             * Creates Gmail Drafts
+             * @description False: test mode, drafts are saved as files
              */
-            sends_real_emails: boolean;
+            creates_gmail_drafts: boolean;
             ai: components["schemas"]["AiSettings"];
             /** Integrations */
             integrations: components["schemas"]["IntegrationView"][];
@@ -2709,7 +2719,7 @@ export interface operations {
             query?: {
                 /** @description Words in the title or company, any accents */
                 q?: string;
-                state?: ("offered" | "draft" | "sending" | "unconfirmed" | "failed" | "cancelled" | "skipped" | "applied" | "interview" | "job_offer" | "rejection")[];
+                state?: ("offered" | "draft" | "creating" | "unclear" | "created" | "failed" | "cancelled" | "skipped" | "unconfirmed" | "applied" | "interview" | "job_offer" | "rejection")[];
                 group?: ("submitted" | "open_reply") | null;
                 sort?: "changed" | "score" | "company";
                 order?: "asc" | "desc";

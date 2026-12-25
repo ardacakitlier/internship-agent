@@ -24,6 +24,7 @@ internship-agent check          # tests every connection
 internship-agent start          # talks on Telegram: search, prepare, approve, track
 internship-agent dashboard      # in a second terminal: your data in the browser
 internship-agent daily on       # Windows: a search and a short summary every morning
+internship-agent gmail on       # optional: drafts in your Gmail, see gmail.md
 ```
 
 `install.py` writes only into this folder: the environment `.venv`, `frontend/node_modules` and the
@@ -97,14 +98,16 @@ Desktop on Windows or macOS.
 |---|---|---|
 | [Telegram bot](#telegram) | `start` | free |
 | [Adzuna API](https://developer.adzuna.com/) | more listings | free key |
-| [Gmail app password](https://myaccount.google.com/apppasswords) | sending, job alerts, noticing answers | free, needs 2-Step Verification |
+| [Gmail drafts](gmail.md) | finished applications in your own Drafts | free, no password for InternOS |
+| [Gmail app password](https://myaccount.google.com/apppasswords) | only for reading the inbox: job alerts, noticing answers. Off by default | free, needs 2-Step Verification |
 | Claude API | better reading and letters | paid, [prices](https://claude.com/pricing#api) |
 
 The Claude API is optional. Without it, everything works in free mode. See
 [AI modes and limits](ai-modes.md). `setup` asks for the keys and writes them to `.env`, where
 [`.env.example`](../.env.example) explains all settings.
 
-Emails are saved to `private/outbox/` as files until you set `SEND_EMAILS=true`.
+InternOS never sends an email. It creates a draft in your Gmail once you have [connected it](gmail.md), and until then it
+saves drafts as files in `private/outbox/`. The setting `SEND_EMAILS` of older versions has no effect any more.
 
 ## Telegram
 
@@ -117,14 +120,14 @@ Emails are saved to `private/outbox/` as files until you set `SEND_EMAILS=true`.
    computer. The program then shows a code. Send it to your bot: the account that knows the code becomes the
    owner. Anybody can find a bot and write to it, so the first person who writes is not enough.
 5. Run `internship-agent demo --telegram`. It sends made-up listings to your bot, with a made-up person and CV, and
-   has no way to send an email. Stop it with Ctrl+C.
+   has no way to reach Gmail. Stop it with Ctrl+C.
 6. Run `internship-agent start` when you are ready for your own listings.
 
 **What Telegram gets.** The bot writes to you through Telegram's servers, and chats with bots are not end-to-end
 encrypted. The daily summary holds the company, the position, whether you may apply, the score and the link, and
 nothing about you. A listing that you ask for with `/search` also shows your travel time and the reasons, which can
-name your free hours. A preview shows the whole email, with your name,
-address and phone number. Your CV goes there only when you press "Show the CV". You can also look at it on this
+name your free hours. A preview shows the email without your signature, so your surname, address and phone number
+stay out of it. Your CV goes there only when you press "Show the CV". You can also look at it on this
 computer, on the CV page of the dashboard. The trial in step 5 sends nothing about you.
 
 **Without a search of its own.** With `RUN_AT=off` in `.env`, `start` only talks to you, and searches when you send
@@ -199,7 +202,7 @@ that, and only one can run at a time. It also makes the daily search with its su
 - After a problem that it does not know, it goes on and tells you so on Telegram, at most once a day. The
   window in which it runs then shows the kind of problem and the place in the program, but never the
   text of an email or a listing.
-- If it was stopped while an email was on its way, it does not send again. It asks you to look in Sent.
+- If it was stopped while a draft was being created, it does not try again. It asks you to look in Drafts.
 
 ## Backup and restore
 
@@ -217,7 +220,7 @@ docker compose run --rm agent restore internos-2026-12-24-180000.zip
 ```
 
 **What is in it.** Everything in `private/`: your profile, the database, every version of your CV and the
-emails of test mode. You can make a backup while `start` runs.
+drafts that were saved as files. You can make a backup while `start` runs.
 
 **Do not share it.** It is not encrypted, and holds personal data: your CV, letters and calendar. Keep
 it on this computer or on your own disk, and do not upload it.
@@ -226,7 +229,8 @@ it on this computer or on your own disk, and do not upload it.
 missing or empty, neither `backup` nor `restore` goes on: they name it and change nothing. If the file
 is lost for good, add `--allow-missing` to go on without it.
 
-**What is not in it.** Your keys in `.env`, because whoever finds the file could use them. The
+**What is not in it.** Your keys in `.env` and the sign-in to Gmail in `private/gmail`, because whoever finds the file
+could use them. The
 timetable, which is downloaded again. And a CV that `cv_path` in your profile names outside
 `private/`: `backup` says so.
 
@@ -237,10 +241,11 @@ brought up to date. If restoring is interrupted, there is no profile yet, and th
 start: rename the folder and restore again.
 
 **Afterwards, the program knows nothing that happened later than the backup.** Before you apply again,
-look in Sent. Open letters have to be approved again. New listings, interviews and versions of the CV
+look in Drafts and in Sent. Open letters have to be approved again. New listings, interviews and versions of the CV
 get long numbers from a place that each restore leaves to chance, so that an old button on Telegram
 cannot decide about a new listing, however often you restore. If the keys are gone too, run
-`internship-agent setup`. It keeps the profile unless you want to fill it in again.
+`internship-agent setup`. It keeps the profile unless you want to fill it in again. Gmail is connected again with
+`internship-agent gmail on`, and needs the file from Google again.
 
 ## Updating
 

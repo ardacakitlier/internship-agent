@@ -243,7 +243,7 @@ class Jobs:
         if row.application is None:
             return None
         state = row.application
-        was_tried = state in {"sending", "unconfirmed", "failed"}
+        was_tried = state in {"creating", "unclear", "unconfirmed", "failed"}
         return schemas.ApplicationDetail(
             state=state,
             channel=_channel(row),
@@ -307,7 +307,9 @@ def overview(
         attention=schemas.Attention(
             offered=states["offered"],
             draft=states["draft"],
+            created=states["created"],
             failed=states["failed"],
+            unclear=states["unclear"],
             unconfirmed=states["unconfirmed"],
             replies=open_replies,
             without_time=len(store.interviews_without_time()),
@@ -530,7 +532,7 @@ def _last_uses(store: ReadOnlyStore) -> dict[schemas.Integration, schemas.Integr
     ):  # Noted after Telegram accepted the message.
         uses["telegram"] = schemas.IntegrationUse(worked=True, at=as_time(offer.at))
     if mail := store.last_mail_result():
-        # A refused recipient still means that Gmail accepted the sign-in.
+        # A refused draft still means that Gmail accepted the sign-in.
         worked = mail.detail not in {"login", "connection"}
         uses["gmail"] = schemas.IntegrationUse(worked=worked, at=as_time(mail.at))
     if inbox := store.last_inbox_result():
@@ -548,13 +550,16 @@ def settings_view(
     store: ReadOnlyStore, settings: Settings, version: str, is_demo: bool
 ) -> schemas.SettingsView:
     """Says whether something is set up, never what the key, address or chat is."""
-    uses = _last_uses(store)
-    gmail = _state_of(settings.gmail_address, settings.gmail_app_password)
+    uses, files = _last_uses(store), settings.gmail
+    gmail = _state_of(
+        *(path.name if path.is_file() else "" for path in (files.client, files.token))
+    )
+    mailbox = _state_of(settings.gmail_address, settings.gmail_app_password)
     claude: schemas.IntegrationState = "off"
     if settings.use_claude:
         # Without a key, the student may still be signed in through the `ant` program.
         claude = "configured" if settings.has_claude_key else "unverified"
-    inbox: schemas.IntegrationState = "configured" if gmail == "configured" else "incomplete"
+    inbox: schemas.IntegrationState = "configured" if mailbox == "configured" else "incomplete"
     states: dict[schemas.Integration, schemas.IntegrationState] = {
         "claude": claude,
         "telegram": _state_of(settings.telegram_token, settings.telegram_chat_id),
@@ -570,7 +575,7 @@ def settings_view(
 
     return schemas.SettingsView(
         run_at=settings.run_at,
-        sends_real_emails=settings.send_emails,
+        creates_gmail_drafts=files.token.is_file(),
         ai=schemas.AiSettings(
             mode=settings.ai_mode,
             assess_model=settings.assess_model,

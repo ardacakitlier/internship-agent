@@ -1,8 +1,8 @@
 """The daily run: one search a day, and one short message about what is new.
 
-It finds and it tells. Preparing or sending an application, filling in a form and asking a paid AI
-are other permissions. They stand in `bot.py`, `mailer.py` and `assistant.py`, which this module
-never loads, and the message has no button that leads there.
+It finds and it tells. Preparing an application, creating a draft in Gmail and asking a paid AI are
+other permissions. They stand in `bot.py`, `gmail.py` and `assistant.py`, which this module never
+loads, and the message has no button that leads there.
 
 `python -m internship_agent.daily` does what is due and ends. Windows starts it again and again
 (`windows_task.py`), so nothing has to run in between. How far a day is stands in the database. A

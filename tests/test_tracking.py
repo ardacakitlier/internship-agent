@@ -11,7 +11,7 @@ import httpx
 import pytest
 
 from internship_agent import app as app_module
-from internship_agent.app import App, first_day, serve
+from internship_agent.app import App, build_drafts, first_day, serve
 from internship_agent.inbox import Inbox, InboxError, open_inbox
 from internship_agent.models import Letter
 from internship_agent.settings import load_settings
@@ -104,7 +104,9 @@ def world(tmp_path: Path, monkeypatch, profile, make_job, store: Store, cv):
         def app(self) -> App:
             client = httpx.Client(transport=httpx.MockTransport(self.telegram))
             self.chat = TelegramChat(client, "1:token", "42")
-            return App(load_settings(tmp_path), profile, client, store, self.chat, cv)
+            settings = load_settings(tmp_path)
+            drafts = build_drafts(settings)
+            return App(settings, profile, client, store, self.chat, cv, drafts)
 
     return World()
 

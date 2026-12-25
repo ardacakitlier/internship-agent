@@ -233,7 +233,7 @@ class _DemoStore(Store):
         self._set_time_of_last_cv(self._at(days_ago, 15))
         return number
 
-    def _cv_that_is_sent(self, job_id: int) -> int:
+    def _cv_for_draft(self, job_id: int) -> int:
         chosen = self._cvs.chosen_for(job_id)
         return (chosen.version or self._cvs.keep_own(chosen.path.read_bytes())).id
 
@@ -303,30 +303,37 @@ class _DemoStore(Store):
         if outcome == "skipped":
             self.skip_job(job_id)
             return {"skipped": reaction}
-        recipient = None if outcome == "manual" else "jobs@example.com"
+        # As the bot does it: an address only from the company's own page.
+        has_address = listing.source in FIRST_PARTY and outcome != "manual"
+        recipient = "jobs@example.com" if has_address else None
         letter = Letter(subject="Demo application", body="This letter is made up.")
         self.save_draft(job_id, recipient, letter, "demo")
         self.link_draft_message(job_id, job_id)
         steps = {"drafted": reaction}
         answer = reaction + self._random.uniform(4, 40)
-        if outcome in {"unconfirmed", "failed", "sent"}:
+        if outcome in {"unclear", "failed", "created", "by_draft"}:
             known = len(self.cvs())
-            version = self._cv_that_is_sent(job_id)
+            version = self._cv_for_draft(job_id)
             if len(self.cvs()) > known:
                 self._set_time_of_last_cv(self._at(listing.days_ago, answer))
             self.claim_draft(job_id, job_id, "demo", cv_id=version)
-            steps["sending"] = answer
+            steps["creating"] = answer
             answer += 0.5
-        if outcome == "sent" or outcome == "manual":
-            self.mark_applied(job_id, outcome)
-        elif outcome == "unconfirmed":
-            self.set_draft_status(job_id, "unconfirmed")
+        if outcome in {"created", "by_draft"}:
+            self.mark_created(job_id, f"demo-{job_id}", f"demo-{job_id}")
+        if outcome == "by_draft":
+            steps["created"] = answer
+            answer += self._random.uniform(5, 60)
+        if outcome in {"by_draft", "manual"}:
+            self.mark_applied(job_id, "manual")
+        elif outcome == "unclear":
+            self.set_draft_status(job_id, "unclear")
         elif outcome == "failed":
             self.set_draft_status(job_id, "failed", "connection")
         elif outcome == "cancelled":
             self.cancel_draft(job_id, job_id)
         if outcome != "draft":
-            steps[outcome] = answer
+            steps["manual" if outcome == "by_draft" else outcome] = answer
         return steps
 
     def _job(self, listing: Listing) -> Job:

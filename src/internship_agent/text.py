@@ -8,21 +8,6 @@ from typing import NamedTuple
 
 _BLOCK_TAGS = re.compile(r"</?(p|div|li|ul|ol|br|h[1-6]|tr|td)\b[^>]*>", re.IGNORECASE)
 _TAGS = re.compile(r"<[^>]+>")
-_EMAIL = re.compile(r"[\w.+-]+@[\w-]+(?:\.[\w-]+)+")
-
-# Polish listings nearly always include a data protection officer's address (IOD / RODO).
-# Applications must never go there.
-_NOT_FOR_APPLICATIONS = re.compile(
-    r"^(iod|iodo|rodo|gdpr|dpo|privacy|dane|odo|daneosobowe|no-?reply|donotreply|"
-    r"accommodations?|accessibility|support|help|press|abuse|legal)\b|"
-    r"(iod|rodo|gdpr|privacy|ochronadanych|noreply|accommodation)",
-    re.IGNORECASE,
-)
-_FOR_APPLICATIONS = re.compile(
-    r"(^|[._+-])(praca|rekrutacj|karier|staz|praktyk|jobs?\b|career|recruit|talent|intern|hr\b)",
-    re.IGNORECASE,
-)
-
 
 # Statements that are the same in every listing and say nothing about the job.
 _LEGAL_NOTICE = re.compile(
@@ -128,13 +113,3 @@ def without_legal_notices(text: str) -> str:
         return bool(_LEGAL_NOTICE.search(plain)) and not _ABOUT_THE_JOB.search(plain)
 
     return "\n".join(line for line in text.splitlines() if not is_notice(line))
-
-
-def find_application_email(text: str) -> str | None:
-    """The address to apply to, or None when the listing does not clearly give one."""
-    found: set[str] = {match.rstrip(".").lower() for match in _EMAIL.findall(text)}
-    candidates = sorted(e for e in found if not _NOT_FOR_APPLICATIONS.search(e.split("@")[0]))
-    preferred = [e for e in candidates if _FOR_APPLICATIONS.search(e.split("@")[0])]
-    if preferred:
-        return preferred[0]
-    return candidates[0] if len(candidates) == 1 else None

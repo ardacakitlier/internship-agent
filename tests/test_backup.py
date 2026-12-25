@@ -15,6 +15,7 @@ from pathlib import Path
 
 import pytest
 
+from fake_google import CLIENT, REFRESH, signed_in
 from internship_agent import backup, cli
 from internship_agent.backup import BackupError, restore_backup, write_backup
 from internship_agent.bot import Bot
@@ -25,7 +26,7 @@ from internship_agent.models import Decision, Letter
 from internship_agent.settings import Settings, demo_settings
 from internship_agent.store import SCHEMA_VERSION, Store
 from internship_agent.telegram import Event
-from test_bot import Chat, Mailer, Writer
+from test_bot import Chat, Drafts, Writer
 from tests_support import NOW, WITHOUT_VERSION_7, content
 
 MANIFEST = "internos-backup.json"
@@ -61,6 +62,18 @@ def test_the_files_of_running_programs_stay_out_of_it(old_home, new_home) -> Non
     with only_one(new_home.bot_lock):  # They are no data that a restore could replace.
         restore_backup(new_home, made.path)
     assert (new_home.private / "profile.yaml").read_text(encoding="utf-8") == "name: Ada"
+
+
+def test_the_sign_in_to_gmail_stays_out_of_it(old_home, new_home) -> None:
+    """Whoever finds a backup must not be able to use the student's Gmail."""
+    signed_in(old_home.private)
+    path = write_backup(old_home, None, NOW).path
+    with zipfile.ZipFile(path) as archive:
+        assert not [name for name in archive.namelist() if "gmail" in name]
+        everything = b"".join(archive.read(name) for name in archive.namelist())
+    assert REFRESH.encode() not in everything and CLIENT["client_secret"].encode() not in everything
+    restore_backup(new_home, path)
+    assert not (new_home.private / "gmail").exists()
 
 
 def rows(path: Path) -> dict[str, list[dict]]:
@@ -333,7 +346,7 @@ def test_numbers_from_after_the_backup_are_not_used_again(
 
 
 def test_an_open_letter_has_to_be_approved_again(old_home: Settings, new_home: Settings) -> None:
-    """It may have been sent after the backup, and its Send button can still be there."""
+    """It may be in Gmail since the backup, and its button can still be there."""
     with closing(Store(old_home.database)) as store:
         store.save_draft(1, "jobs@example.com", Letter(subject="Hello", body="Text"), "hash")
         store.link_draft_message(1, 7)
@@ -361,9 +374,15 @@ def test_the_commands(old_home, new_home: Settings, tmp_path, monkeypatch, capsy
     assert "another disk" in run(old_home, "backup")
     path = tmp_path / "mine.zip"
     said = run(old_home, "backup", str(path))
-    assert "Your keys (.env) are not in it" in said and "another disk" not in said
+    assert (
+        "Your keys (.env) and the sign-in to Gmail are not in it" in said
+        and "another disk" not in said
+    )
     said = run(new_home, "restore", str(path))
-    assert "Look into Sent before you apply again" in said and "internship-agent setup" in said
+    assert (
+        "Look into Drafts and Sent before you apply again" in said
+        and "internship-agent setup" in said
+    )
     assert datetime.now(UTC).astimezone().strftime("%Y-%m-%d") in said
     with pytest.raises(SystemExit, match="is not empty"):
         run(new_home, "restore", str(path))
@@ -422,17 +441,18 @@ def test_old_buttons_cannot_touch_what_came_after_a_restore(
 ) -> None:
     """Every button that Telegram still shows is pressed again after each restore."""
     made = write_backup(old_home, None, NOW)
-    chat, mailer = Chat(), Mailer()
+    chat, drafts = Chat(), Drafts()
     own = tmp_path / "own.pdf"
     own.write_bytes(b"%PDF-1.4")
-    names = ("apply", "skip", "send", "cancel", "manual", "insent", "notsent", "track", "noted",
-             "interview", "joboffer", "rejection", "waiting", "plan", "unplan")  # fmt: skip
+    names = ("apply", "skip", "send", "gmail", "cancel", "manual", "insent", "notsent",
+             "indrafts", "notindrafts", "track", "noted", "interview", "joboffer", "rejection",
+             "waiting", "plan", "unplan")  # fmt: skip
     old: set[int] = set()
 
     def live(settings: Settings, life: str) -> None:
         with closing(Store(settings.database)) as store:
             cvs = CvFiles(store, own, settings.cvs)
-            bot = Bot(chat, store, profile, Writer(), mailer, cvs, lambda: None, "08:00")
+            bot = Bot(chat, store, profile, Writer(), drafts, cvs, lambda: None, "08:00")
             jobs = [
                 make_job(title=f"{life} {n}", url=f"https://example.com/{life}/{n}")
                 for n in range(3)
@@ -450,7 +470,7 @@ def test_old_buttons_cannot_touch_what_came_after_a_restore(
                 for message, name in product(range(1, shown + 1), names):
                     bot.handle(Event(message, action=f"{name}:{number}"))
             assert content(store._db) == before, life
-            assert mailer.sent == []
+            assert drafts.made == []
             old.update(new)
 
     live(old_home, "before")

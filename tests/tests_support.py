@@ -19,8 +19,11 @@ ASSESSMENT_FIELDS = {
 }  # fmt: skip
 
 # Turns a new database into one from before that version.
+WITHOUT_VERSION_9 = """ALTER TABLE drafts DROP COLUMN gmail_draft;
+ALTER TABLE drafts DROP COLUMN gmail_message;"""
 WITHOUT_VERSION_8 = "\n".join(
     [
+        WITHOUT_VERSION_9,
         "ALTER TABLE jobs DROP COLUMN closes_on;",
         "ALTER TABLE jobs DROP COLUMN closed_at;",
         *(
@@ -167,8 +170,14 @@ class FakeTelegram:
         return self._messages
 
     def buttons(self) -> list[str]:
-        rows = self.sent[-1].get("reply_markup", {}).get("inline_keyboard", [])
+        rows = self.keyboard()
         return [button["callback_data"] for row in rows for button in row if "url" not in button]
+
+    def keyboard(self) -> list[list[dict[str, str]]]:
+        rows: list[list[dict[str, str]]] = (
+            self.sent[-1].get("reply_markup", {}).get("inline_keyboard", [])
+        )
+        return rows
 
     def write(self, text: str, sender: int = OWNER, chat: int | None = None, **more) -> None:
         self._add("message", self._message(5, sender, chat) | {"text": text, **more})

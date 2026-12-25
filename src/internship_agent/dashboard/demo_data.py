@@ -9,8 +9,9 @@ from typing import Literal
 
 from ..models import Cefr, ReplyKind
 
+# 'manual' was filled in on the company's page, 'by_draft' sent by hand from a draft in Gmail.
 Outcome = Literal[
-    "new", "rejected", "offered", "draft", "unconfirmed", "failed", "cancelled", "sent",
+    "new", "rejected", "offered", "draft", "unclear", "failed", "created", "cancelled", "by_draft",
     "manual", "skipped",
 ]  # fmt: skip
 
@@ -361,9 +362,9 @@ LISTINGS: tuple[Listing, ...] = (
     Listing("Frontend Intern (React)", "Fernweh Mobility", "Żoliborz", "frontend", "adzuna", 2, 74,
             20, "skipped", closes_in=-1),
     Listing("Security Engineering Intern", "Owlgate Security", "Wola", "security", "ashby", 3, 82,
-            20, "sent", answers=(("received", 1), ("interview", 2)), has_own_cv=True),
+            20, "by_draft", answers=(("received", 1), ("interview", 2)), has_own_cv=True),
     Listing("Data Engineering Intern", "Kestrelway", "Śródmieście", "data", "greenhouse", 3, 92, 20,
-            "unconfirmed"),
+            "unclear"),
     Listing("QA Automation Intern", "Vistulane", "Ochota", "qa", "smartrecruiters", 3, 66, 20,
             "skipped", is_closed=True),
     Listing("Warehouse Systems Intern", "Oakthread", "Piaseczno", "backend", "adzuna", 3, 77, 20,
@@ -377,21 +378,21 @@ LISTINGS: tuple[Listing, ...] = (
     Listing("Web Platform Intern", "Quillstack", "remote", "frontend", "lever", 5, 73, 16,
             "manual"),
     Listing("Backend Intern, Search", "Paperkite Software", "Mokotów", "backend", "ashby", 5, 90,
-            20, "sent", also_on="linkedin.com alert", answers=(("interview", 4),),
+            20, "by_draft", also_on="linkedin.com alert", answers=(("interview", 4),),
             is_judged=False, office_days=2),
     Listing("Stażysta w dziale analiz", "Blue Samovar Analytics", "Śródmieście", "analytics",
             "pracuj.pl alert", 5, 61, 40, "rejected", _PL),
     # Last week
     Listing("Cloud Infrastructure Intern", "Mazurka Cloud", "Śródmieście", "devops", "lever", 7, 81,
-            20, "sent", answers=(("rejection", 4),)),
+            20, "by_draft", answers=(("rejection", 4),)),
     Listing("Summer Internship: Data and Tools", "Lumenleaf", "Wola", "data", "ashby", 7, 86, 40,
-            "offered", is_summer=True),
+            "created", is_summer=True),
     Listing("Mobile QA Intern", "Fernweh Mobility", "Żoliborz", "qa", "adzuna", 8, 59, 20, "new",
             by_rules=True),
     Listing("Research Engineering Intern", "Nimbrook Health", "Mokotów", "ml", "greenhouse", 8, 71,
             32, "rejected"),
     Listing("Internal Tools Intern", "Kestrelway", "Śródmieście", "tools", "greenhouse", 9, 88, 16,
-            "sent", answers=(("received", 1), ("interview", 6)),
+            "by_draft", answers=(("received", 1), ("interview", 6)),
             interview=Meeting(_WITH_CLASSES, "11:00", "12:00", "ul. Przykładowa 20, Śródmieście"),
             has_own_cv=True),
     Listing("Junior SOC Intern", "Owlgate Security", "Wola", "security", "ashby", 9, 68, 30,
@@ -408,7 +409,7 @@ LISTINGS: tuple[Listing, ...] = (
             "olx.pl alert", 12, 15, 20, "rejected", _PL),
     # Earlier
     Listing("API Engineering Intern", "Tramline Labs", "Śródmieście", "backend", "greenhouse", 15,
-            89, 20, "sent", answers=(("rejection", 9),)),
+            89, 20, "by_draft", answers=(("rejection", 9),)),
     Listing("Analytics Engineering Intern", "Lumenleaf", "Wola", "data", "ashby", 17, 83, 20,
             "skipped"),
     Listing("Test Engineering Trainee", "Northlight Grid", "Wilanów", "qa", "smartrecruiters", 19,
@@ -418,15 +419,15 @@ LISTINGS: tuple[Listing, ...] = (
     Listing("Computer Vision Intern", "Bursztyn Robotics", "Włochy", "ml", "adzuna", 24, 57, 40,
             "rejected"),
     Listing("Platform Engineering Intern", "Amberline Payments", "Wola", "backend", "greenhouse",
-            27, 86, 20, "sent", answers=(("interview", 6), ("job_offer", 16))),
+            27, 86, 20, "by_draft", answers=(("interview", 6), ("job_offer", 16))),
     Listing("Open Source Tooling Intern", "Quillstack", "remote", "tools", "lever", 31, 90, 16,
             "manual", answers=(("rejection", 12),)),
     Listing("Backend Intern, Bookings", "Fernweh Mobility", "Żoliborz", "backend", "adzuna", 34,
-            82, 20, "sent"),
+            82, 20, "manual"),
     Listing("Data Migration Intern", "Oakthread", "Ochota", "data", "adzuna", 36, 75, 20,
             "skipped"),
     Listing("Python Developer Intern", "Vistulane", "Ochota", "backend", "smartrecruiters", 39, 84,
             20, "manual"),
     Listing("Data Analyst Intern", "Blue Samovar Analytics", "Śródmieście", "analytics",
-            "linkedin.com alert", 41, 72, 20, "sent", answers=(("rejection", 19),)),
+            "linkedin.com alert", 41, 72, 20, "manual", answers=(("rejection", 19),)),
 )  # fmt: skip
