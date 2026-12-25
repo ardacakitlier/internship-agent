@@ -4,6 +4,8 @@ import type {
   CalendarWeek,
   CommuteView,
   CvView,
+  FinishedSearch,
+  SearchView,
   SkillsView,
   JobDetail,
   JobPage,
@@ -24,6 +26,9 @@ export const job: JobSummary = {
   office_days: null,
   source: "linkedin alert",
   status: "offered",
+  position: "software",
+  listing: "listed",
+  beginners: null,
   application: "draft",
   match: { score: 87, level: "strong", eligibility: "conditional", assessed_by: "ai" },
   commute: {
@@ -37,6 +42,7 @@ export const job: JobSummary = {
   weekly_hours: 20,
   found_at: "2026-12-20T08:00:00Z",
   posted_at: null,
+  closes_on: null,
 };
 
 /** As little as the API can say about a listing. */
@@ -164,8 +170,66 @@ export function jobPage(items: JobSummary[], total = items.length): JobPage {
   return { items, total, page: 1, page_size: 25, pages: Math.ceil(total / 25) };
 }
 
+export const finishedSearch: FinishedSearch = {
+  id: 7,
+  origin: "panel",
+  started_at: "2026-12-21T08:00:00Z",
+  finished_at: "2026-12-21T08:01:00Z",
+  listings: 26,
+  new: 4,
+  known: 22,
+  suitable: 19,
+  failed_sources: 2,
+  readings: [
+    { provider: "greenhouse", name: "Quillstack", listings: 24, problem: null },
+    { provider: "lever", name: "Oakthread", listings: 0, problem: null },
+    { provider: "workable", name: "Copperpine", listings: 2, problem: "partial" },
+    { provider: "adzuna", name: "Adzuna", listings: 0, problem: "settings" },
+    { provider: "email alerts", name: "email alerts", listings: 0, problem: null },
+  ],
+};
+
+/** From a version that did not count everything. */
+export const oldSearch: FinishedSearch = {
+  id: 6,
+  origin: null,
+  started_at: null,
+  finished_at: "2026-12-20T08:01:00Z",
+  listings: null,
+  new: 11,
+  known: null,
+  suitable: null,
+  failed_sources: 0,
+  readings: null,
+};
+
+export const search: SearchView = {
+  blocked: null,
+  next_at: null,
+  sources: 52,
+  progress: null,
+  history: [finishedSearch, oldSearch],
+};
+
+export const runningSearch: SearchView = {
+  ...search,
+  blocked: "running",
+  progress: {
+    is_running: true,
+    stage: "sources",
+    origin: "panel",
+    started_at: "2026-12-22T08:00:00Z",
+    total: 5,
+    readings: finishedSearch.readings?.slice(0, 3) ?? [],
+  },
+};
+
 export const filterOptions = {
   locations: [{ value: "Warszawa, Wola", count: 3 }],
+  positions: [
+    { value: "testing", count: 2 },
+    { value: "other", count: 1 },
+  ],
   statuses: { new: 4, offered: 1, applied: 0, skipped: 2, rejected: 5 },
 };
 

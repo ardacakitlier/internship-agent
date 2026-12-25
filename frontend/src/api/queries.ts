@@ -1,5 +1,12 @@
-import { keepPreviousData, QueryClient, useQuery } from "@tanstack/react-query";
-import { ApiError, get } from "./client";
+import {
+  keepPreviousData,
+  QueryClient,
+  useMutation,
+  useQuery,
+  useQueryClient,
+} from "@tanstack/react-query";
+import { useEffect, useRef } from "react";
+import { ApiError, get, startSearch } from "./client";
 import type { paths } from "./schema";
 
 type JobFilters = NonNullable<paths["/api/v1/jobs"]["get"]["parameters"]["query"]>;
@@ -7,6 +14,8 @@ type ApplicationFilters = NonNullable<paths["/api/v1/applications"]["get"]["para
 
 /** The agent writes to the database on its own, so a page that stays open asks again. */
 const REFRESH = 60_000;
+/** While a search runs, its progress changes about once a second. */
+const REFRESH_PROGRESS = 1_000;
 
 export function createQueryClient(): QueryClient {
   return new QueryClient({
@@ -33,6 +42,34 @@ export const useOverview = () =>
     queryFn: ({ signal }) => get("/api/v1/overview", { signal }),
     refetchInterval: REFRESH,
   });
+
+/** How the search goes. When one has ended, all other answers are asked for again. */
+export function useSearch() {
+  const client = useQueryClient();
+  const search = useQuery({
+    queryKey: ["search"],
+    queryFn: ({ signal }) => get("/api/v1/search", { signal }),
+    refetchInterval: ({ state }) => (state.data?.progress?.is_running ? REFRESH_PROGRESS : REFRESH),
+  });
+  const newest = search.data ? (search.data.history[0]?.id ?? 0) : null;
+  const seen = useRef(newest);
+  useEffect(() => {
+    if (seen.current !== null && seen.current !== newest) {
+      void client.invalidateQueries({ predicate: ({ queryKey }) => queryKey[0] !== "search" });
+    }
+    seen.current = newest;
+  }, [client, newest]);
+  return search;
+}
+
+export function useStartSearch() {
+  const client = useQueryClient();
+  return useMutation({
+    mutationFn: startSearch,
+    // Also after a refusal: another search may be running, or have ended a moment ago.
+    onSettled: () => client.invalidateQueries({ queryKey: ["search"] }),
+  });
+}
 
 export const useJobs = (query: JobFilters, enabled = true) =>
   useQuery({

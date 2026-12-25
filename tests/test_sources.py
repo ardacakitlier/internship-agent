@@ -190,6 +190,7 @@ def test_adzuna_errors_never_contain_the_keys(failure: str) -> None:
     with pytest.raises(SourceError) as caught:
         Adzuna(client, "id-123", "SECRET").fetch(wanted)
     assert "SECRET" not in str(caught.value)
+    assert caught.value.problem == ("settings" if failure == "status" else "unreachable")
     assert caught.value.__cause__ is None
 
 

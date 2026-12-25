@@ -11,7 +11,6 @@ from datetime import UTC, datetime, timedelta
 from pathlib import Path
 
 import pytest
-from fastapi.routing import APIRoute
 from fastapi.testclient import TestClient
 
 from internship_agent import cli
@@ -79,12 +78,45 @@ def test_every_answer_has_the_security_headers(client: TestClient) -> None:
     assert client.get("/api/v1/health").headers["cache-control"] == "no-store"
 
 
-def test_the_api_can_only_be_read(client: TestClient) -> None:
+def test_the_api_can_only_be_read_apart_from_starting_a_search(client: TestClient) -> None:
     for path in ("/api/v1/jobs", "/api/v1/settings", "/api/v1/applications"):
         for method in ("POST", "PUT", "PATCH", "DELETE"):
-            assert client.request(method, path).status_code == 405
-    routes = [route for route in client.app.routes if isinstance(route, APIRoute)]  # type: ignore[attr-defined]
-    assert all(route.methods == {"GET"} for route in routes)
+            assert client.request(method, path, headers={"x-internos": "1"}).status_code == 405
+    paths = client.get("/api/v1/openapi.json").json()["paths"]
+    assert len(paths) > 10
+    others = [
+        (path, method) for path, methods in paths.items() for method in methods if method != "get"
+    ]
+    assert others == [("/api/v1/search", "post")]
+
+
+@pytest.mark.parametrize(
+    "headers",
+    [
+        {},
+        {"content-type": "application/x-www-form-urlencoded"},
+        {"sec-fetch-site": "cross-site", "sec-fetch-mode": "navigate"},
+        {"sec-fetch-site": "cross-site", "sec-fetch-mode": "cors", "x-internos": "1"},
+        {"sec-fetch-site": "same-site", "sec-fetch-mode": "cors", "x-internos": "1"},
+        {"sec-fetch-site": "none", "sec-fetch-mode": "navigate", "x-internos": "1"},
+        {"sec-fetch-site": "same-origin", "sec-fetch-mode": "cors"},
+    ],
+)
+def test_no_other_website_can_start_a_search(client: TestClient, headers) -> None:
+    answer = client.post("/api/v1/search", headers=headers)
+    assert (answer.status_code, answer.json()["error"]["code"]) == (403, "other_site")
+
+
+def test_a_browser_that_asks_first_is_not_encouraged(client: TestClient) -> None:
+    """Before it sends a header of its own to another site, a browser asks with OPTIONS."""
+    asks = {
+        "origin": "https://evil.example",
+        "access-control-request-method": "POST",
+        "access-control-request-headers": "x-internos",
+    }
+    answer = client.options("/api/v1/search", headers=asks)
+    assert answer.status_code in {403, 405}
+    assert not [name for name in answer.headers if name.startswith("access-control-")]
 
 
 def test_the_api_describes_itself(client: TestClient) -> None:

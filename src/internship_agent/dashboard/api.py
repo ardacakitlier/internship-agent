@@ -1,4 +1,6 @@
-"""The web application: a read-only REST API under /api/v1, and the built pages."""
+"""The web application: a REST API under /api/v1, and the built pages.
+
+Every address only reads, except the one that starts a search for listings."""
 
 import logging
 import mimetypes
@@ -32,7 +34,9 @@ from .analytics import analytics_view
 from .calendar import Calendar
 from .commute import commute_view
 from .cv import cv_view
+from .positions import Position
 from .queries import ApplicationSort, JobRow, JobSort, Order, Page, ReadOnlyStore
+from .search import Searches, SearchRunning, next_search_at, search_view
 from .security import error, protect
 from .skills import skills_view
 
@@ -116,7 +120,9 @@ class _Data:
             return None
 
 
-def _router(settings: Settings, is_demo: bool, now: Callable[[], datetime]) -> APIRouter:
+def _router(
+    settings: Settings, is_demo: bool, now: Callable[[], datetime], searches: Searches
+) -> APIRouter:
     router = APIRouter(
         prefix="/api/v1",
         responses={
@@ -169,6 +175,7 @@ def _router(settings: Settings, is_demo: bool, now: Callable[[], datetime]) -> A
         workplace: Workplace | None = None,
         location: Annotated[str | None, Query(max_length=200)] = None,
         min_score: Annotated[int | None, Query(ge=0, le=100)] = None,
+        position: Position | None = None,
         open_match: Annotated[
             bool,
             Query(
@@ -189,6 +196,7 @@ def _router(settings: Settings, is_demo: bool, now: Callable[[], datetime]) -> A
             workplace,
             location,
             min_score,
+            position,
             sort,
             order,
             only_open_matches=open_match,
@@ -211,6 +219,10 @@ def _router(settings: Settings, is_demo: bool, now: Callable[[], datetime]) -> A
             locations=[
                 schemas.Counted(value=name, count=count) for name, count in data.store.locations()
             ],
+            positions=[
+                schemas.CountedPosition(value=name, count=count)
+                for name, count in data.store.positions()
+            ],
             statuses={status: counts.get(status, 0) for status in statuses},
         )
 
@@ -219,6 +231,39 @@ def _router(settings: Settings, is_demo: bool, now: Callable[[], datetime]) -> A
         """Everything known about one listing. The letter and its recipient stay in Telegram."""
         row = data.job(job_id)
         return views.Jobs(data.profile_or_none()).detail(row, data.store, data.interviews(job_id))
+
+    @router.get("/search", tags=["search"])
+    def search_state(data: Data) -> schemas.SearchView:
+        """How far the search is that runs now, whether one can start, and the last ones."""
+        return search_view(data.store, settings, data.profile_or_none(), is_demo, data.now())
+
+    @router.post(
+        "/search",
+        tags=["search"],
+        status_code=202,
+        responses={
+            **not_found,
+            409: {"model": schemas.ErrorAnswer, "description": "Another search is running"},
+            429: {"model": schemas.ErrorAnswer, "description": "The last one was minutes ago"},
+        },
+    )
+    def start_search(data: Data) -> schemas.SearchStarted:
+        """Read the public pages of all sources, and compare what is new with the profile.
+
+        Always with the fixed rules, so it is free in every AI mode. It never applies, sends an
+        email or a message, and it changes nothing that the student decided.
+        """
+        if is_demo:
+            raise DashboardError(403, "demo_only", "The demo does not use the network.")
+        profile = data.written_profile()
+        if next_search_at(data.store, data.now()):
+            raise DashboardError(429, "search_too_soon", "The last search was a few minutes ago.")
+        data.store.close()  # The search writes, and must not wait for this request to end.
+        try:
+            searches.start(profile)
+        except SearchRunning:
+            raise DashboardError(409, "search_running", "Another search is running.") from None
+        return schemas.SearchStarted(has_started=True)
 
     @router.get("/applications", tags=["applications"])
     def applications(
@@ -350,10 +395,12 @@ def create_app(
     is_demo: bool = False,
     static: Path = STATIC,
     now: Callable[[], datetime] = _utc_now,
+    searches: Searches | None = None,
 ) -> FastAPI:
     app = FastAPI(
         title="InternOS API",
-        summary="Read-only access to what the internship agent found and did on this computer.",
+        summary="What the internship agent found and did on this computer. It can start a search "
+        "for listings, and nothing else.",
         version=__version__,
         openapi_url="/api/v1/openapi.json",
         # FastAPI's own pages load scripts from the internet. The build contains a local copy.
@@ -361,7 +408,7 @@ def create_app(
         redoc_url=None,
     )
     protect(app)
-    app.include_router(_router(settings, is_demo, now))
+    app.include_router(_router(settings, is_demo, now, searches or Searches(settings)))
 
     @app.exception_handler(DashboardError)
     def known_problem(_: Request, problem: DashboardError) -> Response:

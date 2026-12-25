@@ -7,13 +7,15 @@ from typing import Any
 import httpx
 
 from ..filters import in_warsaw, mentions_remote
-from ..models import Job
+from ..models import Job, SourceProblem
 from ..text import html_to_text
 from . import JobFilter, SourceError
 
 _URL = "https://api.adzuna.com/v1/api/jobs/pl/search/1"
 # One request per word: every request returns results for that word only.
-_SEARCHES = ("internship", "intern", "trainee", "staż", "stażysta", "praktyki")
+_SEARCHES = (
+    "internship", "intern", "trainee", "student", "staż", "stażysta", "praktyki", "praktykant",
+)  # fmt: skip
 
 
 def parse_adzuna(data: Any) -> list[Job]:
@@ -70,5 +72,8 @@ class Adzuna:
         except httpx.HTTPError as error:
             raise SourceError(f"Adzuna: {type(error).__name__}") from None
         if response.status_code != 200:
-            raise SourceError(f"Adzuna: HTTP {response.status_code}")
+            problem: SourceProblem = "unreachable"
+            if response.status_code in {401, 403}:
+                problem = "settings"  # a wrong key
+            raise SourceError(f"Adzuna: HTTP {response.status_code}", problem)
         return response.json()

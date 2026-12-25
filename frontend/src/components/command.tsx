@@ -3,7 +3,7 @@ import { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Button } from "./ui/button";
 
-/** What to type in the terminal. This page only looks, so it never runs anything itself. */
+/** What to type in the terminal. The page never runs a command itself. */
 export function Command({ children: command }: { children: string }) {
   const { t } = useTranslation();
   const [isCopied, setIsCopied] = useState(false);

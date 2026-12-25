@@ -4,6 +4,7 @@ import type { ApplicationDetail } from "@/api/client";
 import { PAGES } from "@/layout/navigation";
 import { language } from "@/lib/preferences";
 import { openApp } from "./app";
+import * as data from "./data";
 import {
   analytics,
   applications,
@@ -14,6 +15,7 @@ import {
   skills,
   emptyCalendar,
   emptyOverview,
+  finishedSearch,
   interview,
   jobDetail,
   jobPage,
@@ -21,6 +23,7 @@ import {
   keywords,
   overview,
   requirement,
+  runningSearch,
   settings,
   usage,
 } from "./data";
@@ -103,6 +106,122 @@ describe("language and theme", () => {
   });
 });
 
+describe("search for listings", () => {
+  const panel = async () =>
+    within(await screen.findByRole("region", { name: "Search for listings" }));
+  const start = { name: "Search for new listings" };
+
+  it.each(["/", "/discover"])("is on the page %s", async (path) => {
+    openApp(path);
+    const search = await panel();
+    expect(search.getByRole("button", start)).toBeEnabled();
+    const counts = ["found26", "new4", "repeated22", "suitable19"];
+    const terms = search.getAllByRole("term").map((term) => term.parentElement?.textContent);
+    expect(terms).toEqual(counts);
+    expect(search.getByText("2 sources could not be read completely")).toBeInTheDocument();
+  });
+
+  it("starts, shows the sources, and refreshes the page when it is over", async () => {
+    const app = openApp("/discover");
+    const search = await panel();
+    app.answers.search = runningSearch;
+    await app.user.click(search.getByRole("button", start));
+    const started = app.requests.filter(({ method }) => method !== "GET");
+    expect(started.map(({ path, method }) => [path, method])).toEqual([["search", "POST"]]);
+    expect(started[0]?.headers.get("x-internos")).toBe("1");
+
+    expect(await search.findByRole("button", { name: "Searching…" })).toBeDisabled();
+    const bar = search.getByRole("progressbar", { name: "Sources that were read" });
+    expect(bar).toHaveAttribute("aria-valuenow", "3");
+    expect(bar).toHaveAttribute("aria-valuemax", "5");
+    expect(search.getByText("3 of 5 sources")).toBeInTheDocument();
+    expect(search.getByText(/^26 internships .* Read last: Copperpine\.$/)).toBeInTheDocument();
+
+    const before = app.requests.filter(({ path }) => path === "jobs").length;
+    app.answers.search = { ...data.search, history: [{ ...finishedSearch, id: 8 }] };
+    expect(await search.findByRole("button", start)).toBeEnabled();
+    await waitFor(() => {
+      expect(app.requests.filter(({ path }) => path === "jobs").length).toBeGreaterThan(before);
+    });
+  });
+
+  it("lists what was read, why something failed, and the earlier searches", async () => {
+    const app = openApp("/");
+    const search = await panel();
+    const details = search.getByRole("button", { name: "Sources and history" });
+    expect(details).toHaveAttribute("aria-expanded", "false");
+    expect(search.queryByRole("table")).not.toBeInTheDocument();
+    await app.user.click(details);
+    expect(details).toHaveAttribute("aria-expanded", "true");
+    expect(search.getByText("3 of 5 sources were read completely")).toBeInTheDocument();
+    const [failed] = search.getAllByRole("list");
+    expect(failed).toHaveTextContent(
+      /^Adzuna The key or password .*Copperpine \(Workable\)Some of/,
+    );
+    expect(search.getByText("Job alert emails, Oakthread")).toBeInTheDocument();
+    const [, newest, oldest] = search.getAllByRole("row");
+    expect(newest).toHaveTextContent(/Started here.*264 ?22 ?19|Started here.*2642219/);
+    expect(oldest).toHaveTextContent(/–Not recorded11–Not recorded–Not recorded$/);
+    expect(search.getByText(/It never applies, and it sends no email/)).toBeInTheDocument();
+  });
+
+  it.each([
+    ["demo", /never uses the network/],
+    ["profile", /internship-agent setup/],
+  ] as const)("says why it cannot start: %s", async (blocked, text) => {
+    openApp("/", { search: { ...data.search, blocked, sources: null } });
+    const search = await panel();
+    expect(search.getByRole("button", start)).toBeDisabled();
+    expect(search.getByText(text)).toBeInTheDocument();
+  });
+
+  it("says when the next one can start", async () => {
+    const next = new Date(2026, 11, 22, 14, 35).toISOString();
+    openApp("/", { search: { ...data.search, blocked: "pause", next_at: next } });
+    const search = await panel();
+    expect(search.getByRole("button", start)).toBeDisabled();
+    expect(search.getByText(/^You can search again at 2:35/)).toBeInTheDocument();
+  });
+
+  it.each([
+    ["offline", "No source could be reached. Check your internet connection and try again."],
+    ["failed", "The search stopped before it was finished. You can start it again."],
+  ] as const)("does not hide a search that ended early: %s", async (stage, text) => {
+    const progress = { ...runningSearch.progress, is_running: false, stage };
+    openApp("/", { search: { ...data.search, progress } });
+    const search = await panel();
+    expect(search.getByText(text)).toBeInTheDocument();
+    expect(search.getByRole("button", start)).toBeEnabled();
+  });
+
+  it.each([
+    [[429, "search_too_soon"], "The last search was a few minutes ago. Please wait a little."],
+    [[503, "profile_invalid"], /private\/profile.yaml has a mistake/],
+    ["offline", /does not answer/],
+  ] as const)("explains a refusal", async (answer, text) => {
+    const refusal = answer === "offline" ? answer : ([...answer] as [number, string]);
+    const app = openApp("/", { "POST search": refusal });
+    const search = await panel();
+    await app.user.click(search.getByRole("button", start));
+    expect(await search.findByRole("alert")).toHaveTextContent(text);
+  });
+
+  it("invites to the first search", async () => {
+    openApp("/", { overview: emptyOverview, search: { ...data.search, history: [] } });
+    const search = await panel();
+    expect(search.getByText("No search yet. It will read 52 sources.")).toBeInTheDocument();
+    expect(screen.getByText(/^Press “Search for new listings” above/)).toBeInTheDocument();
+  });
+
+  it("starts nothing by itself", async () => {
+    const app = openApp("/");
+    await panel();
+    await app.user.click(screen.getByRole("link", { name: "Discover" }));
+    await screen.findByRole("table");
+    expect(app.requests.every(({ method }) => method === "GET")).toBe(true);
+  });
+});
+
 describe("overview", () => {
   it("shows the numbers of the API", async () => {
     openApp("/");
@@ -113,7 +232,7 @@ describe("overview", () => {
     expect(usage).toHaveTextContent("Readings 6 / 10");
     expect(usage).toHaveTextContent("Letters 1 / 3");
     expect(screen.getByText("Every day at 08:30, while the agent runs")).toBeInTheDocument();
-    expect(screen.getByText("1 source could not be read completely")).toBeInTheDocument();
+    expect(screen.getByText("Search finished: 4 new listings, 1 suggested")).toBeInTheDocument();
     expect(screen.getByText("Application sent")).toBeInTheDocument();
   });
 
@@ -163,7 +282,6 @@ describe("overview", () => {
     expect(screen.getByText("Nothing waits for your answer.")).toBeInTheDocument();
     expect(screen.queryByText("Needs your attention")).not.toBeInTheDocument();
     expect(screen.getByText("Weekly numbers start after 7 recorded days")).toBeInTheDocument();
-    expect(screen.getByText("None recorded yet")).toBeInTheDocument();
     expect(screen.getByText("Free mode makes no paid requests")).toBeInTheDocument();
     expect(screen.queryByText(/standing in for the AI/)).not.toBeInTheDocument();
   });
@@ -220,6 +338,30 @@ describe("discover", () => {
       order: "asc",
       page: "2",
     });
+  });
+
+  it("filters by the field of work, and counts the listings in it", async () => {
+    const app = openApp("/discover");
+    await screen.findByRole("table");
+    await app.user.click(screen.getByRole("combobox", { name: /^Field/ }));
+    const testing = await screen.findByRole("option", { name: "Testing" });
+    expect(testing).toHaveTextContent("Testing2");
+    await app.user.click(testing);
+    await waitFor(() => {
+      expect(app.lastQuery("jobs")?.get("position")).toBe("testing");
+    });
+    expect(app.address()).toBe("/discover?field=testing");
+  });
+
+  it.each([true, false])("says what a listing states about itself (wide: %s)", async (isWide) => {
+    setScreen({ isWide });
+    const closed = { ...job, id: 3, title: "Old", listing: "closed", closes_on: "2026-12-30" };
+    const open = { ...job, title: "Open", closes_on: "2026-12-30", beginners: "first_year" };
+    openApp("/discover", { jobs: { ...jobPage([job]), items: [closed, open] } });
+    const page = await main();
+    expect(await page.findByText("No longer open")).toBeInTheDocument();
+    expect(page.getAllByText("Apply by Dec 30")).toHaveLength(1);
+    expect(page.getByText("Open to first-year students")).toBeInTheDocument();
   });
 
   it("lists exactly what the strong matches of the overview count", async () => {
@@ -522,7 +664,7 @@ describe("internship panel", () => {
     const panel = within(await screen.findByRole("dialog", { name: /Python Intern/ }));
     const names = panel.getAllByRole("button").map((button) => button.getAttribute("aria-label"));
     expect(names).toEqual(["Close"]);
-    expect(panel.getByText(/InternOS only reads/)).toBeInTheDocument();
+    expect(panel.getByText(/This dashboard never applies or sends anything/)).toBeInTheDocument();
   });
 
   it("explains a listing that does not exist", async () => {

@@ -1,9 +1,8 @@
 import httpx
 
-from internship_agent.assistant import AssistantError
+from internship_agent.errors import AssistantError
 from internship_agent.pipeline import MAX_FAILURES_IN_A_ROW, search
-from internship_agent.sources import SourceError
-from internship_agent.sources.career_boards import PartialResult
+from internship_agent.sources import PartialResult, SourceError
 
 
 class Source:

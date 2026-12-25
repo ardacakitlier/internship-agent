@@ -2,10 +2,15 @@
 
 import pytest
 
-from internship_agent.assistant import AssistantError, RuleAssistant
-from internship_agent.errors import AssistantUnavailable, BudgetExhausted, KnownUnusable
+from internship_agent.errors import (
+    AssistantError,
+    AssistantUnavailable,
+    BudgetExhausted,
+    KnownUnusable,
+)
 from internship_agent.pipeline import search
 from internship_agent.profile import WEEKDAYS, BusyBlock
+from internship_agent.rules import RuleAssistant
 from test_pipeline import NoCommute, Reader, Source
 
 GOOD = "Python, SQL and backend."

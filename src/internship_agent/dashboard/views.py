@@ -11,6 +11,7 @@ from ..budget import AiBudget
 from ..eligibility import Trip, check
 from ..models import Decision, Job
 from ..profile import WEEKDAYS, Profile
+from ..requirements import welcome_for_beginners
 from ..schedule import (
     LONGEST_SHIFT_HOURS,
     SHORTEST_SHIFT_HOURS,
@@ -26,6 +27,7 @@ from ..store import AiUsage
 from ..texts import Texts
 from ..workplace import place_of
 from . import schemas
+from .positions import position_of
 from .queries import JobRow, Page, ReadOnlyStore
 
 STRONG_MATCH = 80
@@ -153,12 +155,16 @@ class Jobs:
             office_days=decision.office_days if decision else None,
             source=job.source,
             status=stored.status,
+            position=position_of(job.title),
+            listing=row.listing,
+            beginners=welcome_for_beginners(job),
             application=row.application,
             match=self.match(row),
             commute=commute,
             weekly_hours=weekly_hours,
             found_at=as_time(row.found_at) if row.found_at else None,
             posted_at=_with_timezone(job),
+            closes_on=row.closes_on,
         )
 
     def detail(

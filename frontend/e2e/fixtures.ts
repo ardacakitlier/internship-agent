@@ -44,9 +44,12 @@ export async function visit(page: Page, path: string): Promise<void> {
   await page.goto(path);
   await expect(page.locator("h1")).toBeVisible();
   await expect(page.getByRole("status")).toHaveCount(0);
-  // An animation that is cancelled, because its element is gone, is over too.
+  // An animation that is cancelled, because its element is gone, is over too. A spinner never is.
   await page.evaluate(async () => {
-    await Promise.allSettled(document.getAnimations().map((one) => one.finished));
+    const animations = document
+      .getAnimations()
+      .filter((one) => one.effect?.getTiming().iterations !== Infinity);
+    await Promise.allSettled(animations.map((one) => one.finished));
   });
 }
 

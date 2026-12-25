@@ -7,7 +7,6 @@ from pathlib import Path
 import pytest
 from pydantic import ValidationError
 
-from internship_agent.assistant import RuleAssistant
 from internship_agent.cv import (
     CvDetails,
     CvDocument,
@@ -20,6 +19,7 @@ from internship_agent.cv import (
 )
 from internship_agent.cv_pdf import count_pages
 from internship_agent.profile import Profile, load_profile
+from internship_agent.rules import RuleAssistant
 from internship_agent.skills import CATALOGUE, StudentSkills
 
 DETAILS = CvDetails.model_validate(

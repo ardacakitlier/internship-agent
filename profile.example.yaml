@@ -54,6 +54,7 @@ message_language: en # language of the Telegram messages: tr or en
 min_score: 60
 max_offers_per_day: 5
 
-# Extra company career pages. Providers: greenhouse, ashby, lever, smartrecruiters.
+# Extra company career pages, besides the 52 that every search reads. docs/sources.md explains them.
+# Providers: greenhouse, ashby, lever, smartrecruiters, workable, successfactors.
 # extra_boards:
 #   - {provider: greenhouse, token: examplecompany, company: Example Company}

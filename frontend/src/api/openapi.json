@@ -2,7 +2,7 @@
   "openapi": "3.1.0",
   "info": {
     "title": "InternOS API",
-    "summary": "Read-only access to what the internship agent found and did on this computer.",
+    "summary": "What the internship agent found and did on this computer. It can start a search for listings, and nothing else.",
     "version": "v1"
   },
   "paths": {
@@ -206,6 +206,37 @@
                 }
               ],
               "title": "Min Score"
+            }
+          },
+          {
+            "name": "position",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "enum": [
+                    "backend",
+                    "frontend",
+                    "fullstack",
+                    "mobile",
+                    "data",
+                    "ai",
+                    "infrastructure",
+                    "testing",
+                    "security",
+                    "embedded",
+                    "software",
+                    "support",
+                    "other"
+                  ],
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Position"
             }
           },
           {
@@ -442,6 +473,138 @@
               }
             },
             "description": "Not Found"
+          }
+        }
+      }
+    },
+    "/api/v1/search": {
+      "get": {
+        "tags": [
+          "search"
+        ],
+        "summary": "Search State",
+        "description": "How far the search is that runs now, whether one can start, and the last ones.",
+        "operationId": "search_state_api_v1_search_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SearchView"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Asked by another website",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorAnswer"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "A parameter is not valid",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorAnswer"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Local data cannot be read",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorAnswer"
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "search"
+        ],
+        "summary": "Start Search",
+        "description": "Read the public pages of all sources, and compare what is new with the profile.\n\nAlways with the fixed rules, so it is free in every AI mode. It never applies, sends an\nemail or a message, and it changes nothing that the student decided.",
+        "operationId": "start_search_api_v1_search_post",
+        "responses": {
+          "202": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SearchStarted"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Asked by another website",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorAnswer"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "A parameter is not valid",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorAnswer"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Local data cannot be read",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorAnswer"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorAnswer"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Another search is running",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorAnswer"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "The last one was minutes ago",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorAnswer"
+                }
+              }
+            }
           }
         }
       }
@@ -2644,6 +2807,39 @@
         ],
         "title": "Counted"
       },
+      "CountedPosition": {
+        "properties": {
+          "value": {
+            "type": "string",
+            "enum": [
+              "backend",
+              "frontend",
+              "fullstack",
+              "mobile",
+              "data",
+              "ai",
+              "infrastructure",
+              "testing",
+              "security",
+              "embedded",
+              "software",
+              "support",
+              "other"
+            ],
+            "title": "Value"
+          },
+          "count": {
+            "type": "integer",
+            "title": "Count"
+          }
+        },
+        "type": "object",
+        "required": [
+          "value",
+          "count"
+        ],
+        "title": "CountedPosition"
+      },
       "CountedSkill": {
         "properties": {
           "options": {
@@ -3504,6 +3700,120 @@
         ],
         "title": "Fallback"
       },
+      "FinishedSearch": {
+        "properties": {
+          "id": {
+            "type": "integer",
+            "title": "Id"
+          },
+          "origin": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "daily",
+                  "panel"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Origin"
+          },
+          "started_at": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Started At"
+          },
+          "finished_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Finished At"
+          },
+          "listings": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Listings",
+            "description": "Suitable internships that the sources showed"
+          },
+          "new": {
+            "type": "integer",
+            "title": "New",
+            "description": "Openings that were not known before"
+          },
+          "known": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Known",
+            "description": "Seen before, or shown by a second source"
+          },
+          "suitable": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Suitable",
+            "description": "Recommended, among all that were shown"
+          },
+          "failed_sources": {
+            "type": "integer",
+            "title": "Failed Sources"
+          },
+          "readings": {
+            "anyOf": [
+              {
+                "items": {
+                  "$ref": "#/components/schemas/Reading"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Readings"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "origin",
+          "started_at",
+          "finished_at",
+          "listings",
+          "new",
+          "known",
+          "suitable",
+          "failed_sources",
+          "readings"
+        ],
+        "title": "FinishedSearch",
+        "description": "Searches before version 8 of the database did not record what is null here."
+      },
       "FreeTime": {
         "properties": {
           "start": {
@@ -3775,6 +4085,53 @@
             ],
             "title": "Status"
           },
+          "position": {
+            "type": "string",
+            "enum": [
+              "backend",
+              "frontend",
+              "fullstack",
+              "mobile",
+              "data",
+              "ai",
+              "infrastructure",
+              "testing",
+              "security",
+              "embedded",
+              "software",
+              "support",
+              "other"
+            ],
+            "title": "Position",
+            "description": "The kind of work that the title names"
+          },
+          "listing": {
+            "type": "string",
+            "enum": [
+              "listed",
+              "closed",
+              "expired",
+              "unseen"
+            ],
+            "title": "Listing",
+            "description": "'closed': the company's own page does not show it any more. 'expired': the last day is over. 'unseen': no source has shown it for 30 days"
+          },
+          "beginners": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "first_year",
+                  "no_experience"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Beginners",
+            "description": "Only when the listing itself says that they are welcome"
+          },
           "application": {
             "anyOf": [
               {
@@ -3856,6 +4213,19 @@
               }
             ],
             "title": "Posted At"
+          },
+          "closes_on": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Closes On",
+            "description": "The last day to apply, when the listing says so"
           },
           "url": {
             "anyOf": [
@@ -4019,12 +4389,16 @@
           "office_days",
           "source",
           "status",
+          "position",
+          "listing",
+          "beginners",
           "application",
           "match",
           "commute",
           "weekly_hours",
           "found_at",
           "posted_at",
+          "closes_on",
           "url",
           "description",
           "sources",
@@ -4127,6 +4501,13 @@
             "type": "array",
             "title": "Locations"
           },
+          "positions": {
+            "items": {
+              "$ref": "#/components/schemas/CountedPosition"
+            },
+            "type": "array",
+            "title": "Positions"
+          },
           "statuses": {
             "additionalProperties": {
               "type": "integer"
@@ -4147,6 +4528,7 @@
         "type": "object",
         "required": [
           "locations",
+          "positions",
           "statuses"
         ],
         "title": "JobFilterOptions"
@@ -4241,6 +4623,53 @@
             ],
             "title": "Status"
           },
+          "position": {
+            "type": "string",
+            "enum": [
+              "backend",
+              "frontend",
+              "fullstack",
+              "mobile",
+              "data",
+              "ai",
+              "infrastructure",
+              "testing",
+              "security",
+              "embedded",
+              "software",
+              "support",
+              "other"
+            ],
+            "title": "Position",
+            "description": "The kind of work that the title names"
+          },
+          "listing": {
+            "type": "string",
+            "enum": [
+              "listed",
+              "closed",
+              "expired",
+              "unseen"
+            ],
+            "title": "Listing",
+            "description": "'closed': the company's own page does not show it any more. 'expired': the last day is over. 'unseen': no source has shown it for 30 days"
+          },
+          "beginners": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "first_year",
+                  "no_experience"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Beginners",
+            "description": "Only when the listing itself says that they are welcome"
+          },
           "application": {
             "anyOf": [
               {
@@ -4322,6 +4751,19 @@
               }
             ],
             "title": "Posted At"
+          },
+          "closes_on": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Closes On",
+            "description": "The last day to apply, when the listing says so"
           }
         },
         "type": "object",
@@ -4334,12 +4776,16 @@
           "office_days",
           "source",
           "status",
+          "position",
+          "listing",
+          "beginners",
           "application",
           "match",
           "commute",
           "weekly_hours",
           "found_at",
-          "posted_at"
+          "posted_at",
+          "closes_on"
         ],
         "title": "JobSummary"
       },
@@ -5275,6 +5721,50 @@
         "title": "Reached",
         "description": "How many listings got this far, also those that went on or ended after it."
       },
+      "Reading": {
+        "properties": {
+          "provider": {
+            "type": "string",
+            "title": "Provider"
+          },
+          "name": {
+            "type": "string",
+            "title": "Name"
+          },
+          "listings": {
+            "type": "integer",
+            "title": "Listings",
+            "default": 0
+          },
+          "problem": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "unreachable",
+                  "refused",
+                  "forbidden",
+                  "missing",
+                  "changed",
+                  "partial",
+                  "settings"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Problem"
+          }
+        },
+        "type": "object",
+        "required": [
+          "provider",
+          "name"
+        ],
+        "title": "Reading",
+        "description": "How one company page or service was read."
+      },
       "Requirement": {
         "properties": {
           "kind": {
@@ -5374,6 +5864,150 @@
         ],
         "title": "ScoreParts",
         "description": "The score is `skills`, less `commute`, and never below zero."
+      },
+      "SearchProgress": {
+        "properties": {
+          "is_running": {
+            "type": "boolean",
+            "title": "Is Running"
+          },
+          "stage": {
+            "type": "string",
+            "enum": [
+              "timetable",
+              "sources",
+              "judging",
+              "done",
+              "offline",
+              "failed"
+            ],
+            "title": "Stage"
+          },
+          "origin": {
+            "type": "string",
+            "enum": [
+              "daily",
+              "panel"
+            ],
+            "title": "Origin"
+          },
+          "started_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Started At"
+          },
+          "total": {
+            "type": "integer",
+            "title": "Total",
+            "description": "Sources. Every company counts as one"
+          },
+          "readings": {
+            "items": {
+              "$ref": "#/components/schemas/Reading"
+            },
+            "type": "array",
+            "title": "Readings",
+            "description": "Those that are done, in this order"
+          }
+        },
+        "type": "object",
+        "required": [
+          "is_running",
+          "stage",
+          "origin",
+          "started_at",
+          "total",
+          "readings"
+        ],
+        "title": "SearchProgress",
+        "description": "Of the search that runs now, or ran last."
+      },
+      "SearchStarted": {
+        "properties": {
+          "has_started": {
+            "type": "boolean",
+            "title": "Has Started"
+          }
+        },
+        "type": "object",
+        "required": [
+          "has_started"
+        ],
+        "title": "SearchStarted"
+      },
+      "SearchView": {
+        "properties": {
+          "blocked": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "demo",
+                  "profile",
+                  "running",
+                  "pause"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Blocked",
+            "description": "Null when a search can start now"
+          },
+          "next_at": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Next At",
+            "description": "When the pause after the last search is over"
+          },
+          "sources": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Sources",
+            "description": "That a search would read. Null without a profile"
+          },
+          "progress": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/SearchProgress"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "history": {
+            "items": {
+              "$ref": "#/components/schemas/FinishedSearch"
+            },
+            "type": "array",
+            "title": "History",
+            "description": "The newest first"
+          }
+        },
+        "type": "object",
+        "required": [
+          "blocked",
+          "next_at",
+          "sources",
+          "progress",
+          "history"
+        ],
+        "title": "SearchView"
       },
       "SettingsView": {
         "properties": {

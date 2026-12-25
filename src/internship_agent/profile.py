@@ -76,11 +76,22 @@ class Place(StrictModel):
 
 
 class Board(StrictModel):
-    """A company career page with a public API."""
+    """A company career page that programs may read. `docs/sources.md` explains the tokens."""
 
-    provider: Literal["greenhouse", "ashby", "lever", "smartrecruiters"]
+    provider: Literal[
+        "greenhouse", "ashby", "lever", "smartrecruiters", "workable",
+        "amazon", "microsoft", "successfactors",
+    ]  # fmt: skip
     token: str
     company: str
+
+    @field_validator("token")
+    @classmethod
+    def _is_address(cls, token: str, info: ValidationInfo) -> str:
+        is_site = info.data.get("provider") == "successfactors"
+        if is_site and not re.fullmatch(r"(?:[a-z0-9-]+\.)+[a-z]{2,}", token):
+            raise ValueError("expected the address of the site, such as careers.example.com")
+        return token
 
 
 class Profile(StrictModel):

@@ -19,7 +19,7 @@ import yaml
 from pydantic import ValidationError
 
 from .agenda import regular_blocks
-from .app import App, http_client, serve
+from .app import App, serve
 from .backup import Backup, BackupError, restore_backup, write_backup
 from .budget import AiBudget, open_ledger
 from .cv_commands import CvCommands, CvProblem, read_details
@@ -34,6 +34,7 @@ from .sources.adzuna import Adzuna
 from .store import LINKED_CALENDAR, Store, StoreError
 from .telegram import TelegramChat, TelegramError
 from .texts import Texts
+from .web import http_client
 from .wizard import run_wizard, wait_for_chat
 
 

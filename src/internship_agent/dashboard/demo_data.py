@@ -320,6 +320,8 @@ class Listing:
     has_own_cv: bool = False  # The student made a version of the CV for it.
     interview: Meeting | None = None
     asks: str = ""  # One more requirement, in the words of the listing.
+    closes_in: int | None = None  # days from today
+    is_closed: bool = False  # The company's page does not show it any more.
 
 
 _WITH_CLASSES = ((0, 2, 3),)  # in the morning, so that the first interview clashes
@@ -332,7 +334,8 @@ LISTINGS: tuple[Listing, ...] = (
     Listing("Backend Engineering Intern (Python)", "Tramline Labs", "Śródmieście", "backend",
             "greenhouse", 0, 94, 20, "offered", also_on="linkedin.com alert", office_days=2,
             has_own_cv=True),
-    Listing("Data Platform Intern", "Lumenleaf", "Wola", "data", "ashby", 0, 89, 20, "offered"),
+    Listing("Data Platform Intern", "Lumenleaf", "Wola", "data", "ashby", 0, 89, 20, "offered",
+            closes_in=9, asks="Open to students of every year of studies"),
     Listing("Developer Tools Intern", "Quillstack", "remote", "tools", "lever", 0, 91, 16, "new"),
     Listing("Stażysta / Stażystka ds. testów", "Oakthread", "Ochota", "qa", "adzuna", 0, 58, None,
             "new", _BOTH, by_rules=True),
@@ -356,13 +359,13 @@ LISTINGS: tuple[Listing, ...] = (
     Listing("Praktyki: administracja systemami", "Tindergrove", "Praga-Północ", "devops",
             "olx.pl alert", 2, 63, 30, "rejected", _PL),
     Listing("Frontend Intern (React)", "Fernweh Mobility", "Żoliborz", "frontend", "adzuna", 2, 74,
-            20, "skipped"),
+            20, "skipped", closes_in=-1),
     Listing("Security Engineering Intern", "Owlgate Security", "Wola", "security", "ashby", 3, 82,
             20, "sent", answers=(("received", 1), ("interview", 2)), has_own_cv=True),
     Listing("Data Engineering Intern", "Kestrelway", "Śródmieście", "data", "greenhouse", 3, 92, 20,
             "unconfirmed"),
     Listing("QA Automation Intern", "Vistulane", "Ochota", "qa", "smartrecruiters", 3, 66, 20,
-            "skipped"),
+            "skipped", is_closed=True),
     Listing("Warehouse Systems Intern", "Oakthread", "Piaseczno", "backend", "adzuna", 3, 77, 20,
             "rejected"),
     Listing("Python Automation Intern", "Zapiekanka Studio", "Praga-Północ", "devops",

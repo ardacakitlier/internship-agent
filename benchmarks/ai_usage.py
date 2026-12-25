@@ -23,12 +23,13 @@ from typing import Any
 import anthropic
 import httpx2
 
-from internship_agent.assistant import Assistant, ClaudeAssistant, RuleAssistant
+from internship_agent.assistant import ClaudeAssistant
 from internship_agent.budget import AiBudget
 from internship_agent.demo import DEMO_PROFILE
 from internship_agent.errors import AssistantError
 from internship_agent.models import Assessment, Job, LanguageNeed, Letter
 from internship_agent.pipeline import MAX_FAILURES_IN_A_ROW, search
+from internship_agent.rules import Assistant, RuleAssistant
 from internship_agent.settings import AiMode, default_limits, load_settings
 from internship_agent.store import Store
 

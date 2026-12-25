@@ -14,8 +14,19 @@ ASSESSMENT_FIELDS = {
     "reasons_for", "reasons_against",
 }  # fmt: skip
 
-# Turns a new database into one from before version 7, before version 6, or before version 5.
-WITHOUT_VERSION_7 = """ALTER TABLE drafts DROP COLUMN cv_id;
+# Turns a new database into one from before that version.
+WITHOUT_VERSION_8 = "\n".join(
+    [
+        "ALTER TABLE jobs DROP COLUMN closes_on;",
+        "ALTER TABLE jobs DROP COLUMN closed_at;",
+        *(
+            f"ALTER TABLE searches DROP COLUMN {name};"
+            for name in ("started_at", "origin", "listings", "suitable", "readings")
+        ),
+    ]
+)
+WITHOUT_VERSION_7 = f"""{WITHOUT_VERSION_8}
+ALTER TABLE drafts DROP COLUMN cv_id;
 DROP TABLE cvs;"""
 WITHOUT_VERSION_6 = f"""{WITHOUT_VERSION_7}
 DROP TABLE interviews;

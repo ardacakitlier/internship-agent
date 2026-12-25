@@ -19,7 +19,7 @@ Position = Literal[
 _RULES: tuple[tuple[Position, str], ...] = (
     ("fullstack", r"full ?-?stack"),
     ("testing", r"qa|quality assurance|test|tests|tester\w*|testing|testow\w*|sdet"),
-    ("security", r"security|cybersecurity|cyberbezpieczenst\w*|soc|pentest\w*"),
+    ("security", r"security|cyber\w*|soc|pentest\w*"),
     (
         "embedded",
         r"embedded|firmware|fpga|robot\w*|iot|hardware|electronics?|elektronik\w*|plc|automatyk\w*",
@@ -47,7 +47,11 @@ _RULES: tuple[tuple[Position, str], ...] = (
         r"software|developers?|programmer|programming|programist\w*|programowani\w*|oprogramowani\w*|"
         r"python|java|javascript|typescript|golang|rust|c\+\+|c#|tooling|internal tools",
     ),
-    ("support", r"help ?-?desk|service desk|technical support|wsparcie techniczne"),
+    (
+        "support",
+        r"help ?-?desk|service desk|(?:technical|application|user) support|"
+        r"support (?:engineer|specialist|technician)|wsparci\w+ (?:techniczn|informatyczn)\w+",
+    ),
 )
 _PATTERNS = tuple(
     (position, re.compile(rf"(?<![\w-])(?:{words})(?![\w+#])")) for position, words in _RULES

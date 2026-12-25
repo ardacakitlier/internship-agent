@@ -119,5 +119,8 @@ class EmailAlerts:
                             message = email.message_from_bytes(content, policy=email.policy.default)
                             jobs += [job for job in parse_alert(message) if wanted(job)]
         except InboxError as error:
-            raise SourceError(str(error)) from error
+            is_password_wrong = error.problem == "login"
+            raise SourceError(
+                str(error), "settings" if is_password_wrong else "unreachable"
+            ) from error
         return jobs

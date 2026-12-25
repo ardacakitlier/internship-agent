@@ -18,6 +18,7 @@ import { EligibilityLabel } from "@/job/eligibility";
 import { Score } from "@/job/score";
 import { type AnyStatus, JobStatusIcon } from "@/job/status";
 import { useFormat } from "@/lib/format";
+import { SearchPanel } from "@/search/search-panel";
 import { APPLICATION_STATES } from "./application-states";
 import { Attention } from "./attention";
 
@@ -218,23 +219,10 @@ function FoundPerDay({ data }: { data: Data }) {
 
 function Automation({ data }: { data: Data }) {
   const { t } = useTranslation();
-  const { last_search: last, ai } = data;
+  const { ai } = data;
   return (
     <Panel title={t("overview.automation")}>
       <Facts>
-        <Fact name={t("overview.lastSearch")}>
-          {last ? <RelativeTime at={last.finished_at} /> : t("overview.lastSearchNone")}
-          {last && (
-            <span className="block font-normal text-muted">
-              {t("overview.lastSearchResult", { found: last.found, offered: last.offered })}
-            </span>
-          )}
-          {last && last.failed_sources > 0 && (
-            <span className="block font-normal text-warning">
-              {t("overview.failedSources", { count: last.failed_sources })}
-            </span>
-          )}
-        </Fact>
         <Fact name={t("overview.schedule")}>
           {t("overview.scheduleValue", { time: data.run_at })}
         </Fact>
@@ -314,7 +302,9 @@ function RecentActivity({ activity }: { activity: Activity[] }) {
               <div className="min-w-0 grow">
                 {item.kind === "search" ? (
                   <p>
-                    {t("activity.search", { found: item.found ?? 0, offered: item.offered ?? 0 })}
+                    {t("activity.search", { count: item.found ?? 0 })}
+                    {Boolean(item.offered) &&
+                      `, ${t("activity.searchOffered", { count: item.offered ?? 0 })}`}
                   </p>
                 ) : (
                   <p>{t(`activity.${item.kind}`)}</p>
@@ -340,6 +330,7 @@ function OverviewSkeleton() {
           <Skeleton className="h-8 w-64" />
           <Skeleton className="h-4 w-80 max-w-full" />
         </div>
+        <Skeleton className="h-18 w-full rounded-lg" />
         <Skeleton className="h-26 w-full rounded-lg" />
         <div className="grid gap-5 lg:grid-cols-3">
           <div className="rounded-lg border bg-card lg:col-span-2">
@@ -361,6 +352,7 @@ export function Component() {
     <Page>
       <Greeting data={data} />
       <Attention counts={data.attention} />
+      <SearchPanel />
       <Totals data={data} />
       <div className="grid items-start gap-5 lg:grid-cols-3">
         <div className="min-w-0 space-y-5 lg:col-span-2">

@@ -12,6 +12,8 @@ from starlette.middleware.trustedhost import TrustedHostMiddleware
 
 # A name that an attacker points at 127.0.0.1 (DNS rebinding) is not in this list.
 ALLOWED_HOSTS = ("127.0.0.1", "localhost")
+# The pages send it with everything that is more than reading.
+OWN_HEADER = "x-internos"
 
 _HEADERS = {
     "Content-Security-Policy": "; ".join(
@@ -51,13 +53,23 @@ def _is_from_another_site(request: Request) -> bool:
     return site not in {"same-origin", "none"} and not is_navigation
 
 
+def _may_start_something(request: Request) -> bool:
+    """Another website can make a browser send a form to this program, also as a navigation. For a
+    header of its own, the browser first asks this program, which never says yes."""
+    site = request.headers.get("sec-fetch-site", "same-origin")
+    return site == "same-origin" and request.headers.get(OWN_HEADER) == "1"
+
+
 def protect(app: FastAPI) -> None:
     app.add_middleware(TrustedHostMiddleware, allowed_hosts=list(ALLOWED_HOSTS))
 
     @app.middleware("http")
     async def check_and_add_headers(request: Request, call_next: _Next) -> Response:
         is_api = request.url.path.startswith("/api/")
-        if is_api and _is_from_another_site(request):
+        is_reading = request.method in {"GET", "HEAD"}
+        if is_api and (
+            _is_from_another_site(request) or not (is_reading or _may_start_something(request))
+        ):
             response: Response = error(403, "other_site", "Only the dashboard itself may ask this.")
         else:
             response = await call_next(request)

@@ -265,7 +265,7 @@ _NOT_ITS_LENGTH = re.compile(
     r"vacation|urlop\w*|leave|every|co|ago|after|po|first|last|within|w ciagu|old|salary|break|"
     r"przerw\w*)\s+(?:\w+\s+){0,2}$"
 )
-_MONTHS = {
+MONTHS = {
     name: number
     for number, names in enumerate(
         (
@@ -282,10 +282,10 @@ _MONTHS = {
     )
     for name in names.split()
 }  # fmt: skip
-_MONTH = rf"(?:{'|'.join(sorted(_MONTHS, key=len, reverse=True))})"
+MONTH = rf"(?:{'|'.join(sorted(MONTHS, key=len, reverse=True))})"
 _FROM_MONTH_TO_MONTH = re.compile(
-    rf"\b(?P<from>{_MONTH})\.?(?: 20\d\d)?\s?(?:-|–|—|to|until|till|through|do)\s?"
-    rf"(?:the )?(?:(?:end|beginning|middle) of |konca |polowy |\d{{1,2}}\.? )?(?P<to>{_MONTH})\b"
+    rf"\b(?P<from>{MONTH})\.?(?: 20\d\d)?\s?(?:-|–|—|to|until|till|through|do)\s?"
+    rf"(?:the )?(?:(?:end|beginning|middle) of |konca |polowy |\d{{1,2}}\.? )?(?P<to>{MONTH})\b"
 )
 _SUMMER = (
     r"(?:summer|lato|latem|letni\w*|wakacj\w*|wakacyjn\w*)"
@@ -337,7 +337,7 @@ def _period(lines: Sequence[_Line]) -> Stated[Season] | None:
         if _GRADUATION.search(text) or _APPLYING.search(text):
             continue
         if months := _FROM_MONTH_TO_MONTH.search(text):
-            first, last = _MONTHS[months["from"]], _MONTHS[months["to"]]
+            first, last = MONTHS[months["from"]], MONTHS[months["to"]]
             if not 6 <= first <= last <= 9:
                 return line.says("term")
             summer = summer or line.says("summer")
@@ -476,7 +476,7 @@ _SEASONS = {
     "spring": (3, 6), "summer": (6, 9), "fall": (9, 12), "autumn": (9, 12), "winter": (1, 12),
 }  # fmt: skip
 _DATE = re.compile(
-    rf"\b(?P<month>{_MONTH})\.?,? (?P<year_of_month>20\d\d)\b|"
+    rf"\b(?P<month>{MONTH})\.?,? (?P<year_of_month>20\d\d)\b|"
     r"\b(?P<season>spring|summer|fall|autumn|winter)(?: of)? (?P<year_of_season>20\d\d)\b|"
     r"(?<!\d)(?P<number>0?[1-9]|1[0-2])[./](?P<year_of_number>20\d\d)\b|"
     r"\b(?P<iso>20\d\d)-(?P<iso_month>0[1-9]|1[0-2])\b|"
@@ -500,7 +500,7 @@ def dates_in(text: str) -> list[Dates]:
 
 def _to_dates(match: re.Match[str]) -> Dates:
     if match["month"]:
-        month = _MONTHS[match["month"]]
+        month = MONTHS[match["month"]]
         return Dates(int(match["year_of_month"]), month, month)
     if match["season"]:
         return Dates(int(match["year_of_season"]), *_SEASONS[match["season"]])
@@ -719,3 +719,33 @@ def _to_level(words: str) -> tuple[Cefr, bool]:
         if re.search(rf"\b(?:{pattern})(?!\w)", words)
     )
     return next(by_words, "B2"), False
+
+
+_ANY_YEAR = re.compile(
+    r"\b(?:any|every|all) years? of (?:your |their )?(?:stud\w+|universit\w+|college|degree)|"
+    r"\bstudents? (?:of|from|in) (?:any|every|all) years?\b|"
+    r"\b(?:regardless|irrespective) of (?:the |your |their )?year\b|"
+    r"\b(?:kazd\w+|dowoln\w+|wszystki\w+) (?:rok\w*|lat\w*) (?:studiow|nauki)|"
+    r"\bniezaleznie od roku\b"
+)
+_NO_EXPERIENCE = re.compile(
+    r"\bno (?:(?:prior|previous|work|professional|commercial|relevant) )*experience (?:is |are )?"
+    r"(?:required|needed|necessary|expected)|"
+    r"\b(?:prior |previous |work |professional )*experience is not (?:required|needed|necessary)|"
+    r"\bdoswiadczenie (?:\w+ )?nie jest (?:wymagane|konieczne|potrzebne)|"
+    r"\bnie wymagamy (?:\w+ ){0,2}doswiadczenia|\bbez (?:wymaganego )?doswiadczenia\b"
+)
+
+
+def welcome_for_beginners(job: Job) -> Literal["first_year", "no_experience"] | None:
+    """Whether the listing itself says that it is open to somebody at the start of their studies.
+
+    It says nothing about listings that leave this open, and it changes no score.
+    """
+    years = read(job).years
+    if years and not years.is_optional and years.value.first == 1:
+        return "first_year"
+    text = normalize(f"{job.title}\n{job.description}")
+    if _ANY_YEAR.search(text):
+        return "first_year"
+    return "no_experience" if _NO_EXPERIENCE.search(text) else None

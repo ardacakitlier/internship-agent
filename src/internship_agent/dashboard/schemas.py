@@ -20,14 +20,17 @@ from ..models import (
     Eligibility,
     EventDetail,
     MailProblem,
+    Reading,
     ReplyKind,
+    SearchOrigin,
+    SearchStage,
     SkillLevel,
     Workplace,
 )
 from ..profile import Weekday
 from ..settings import AiMode
 from ..skills import SkillKind
-from ..store import CvKind, EventKind, JobStatus, Operation
+from ..store import CvKind, EventKind, JobStatus, ListingState, Operation
 from .positions import Position
 
 ApplicationState = Literal[
@@ -39,6 +42,7 @@ MatchLevel = Literal["strong", "good", "weak", "ruled_out"]
 Assessor = Literal["ai", "rules"]
 Channel = Literal["email", "form"]
 Season = Literal["summer", "term"]
+Beginners = Literal["first_year", "no_experience"]
 Period = Literal["day", "month"]
 ActivityKind = Literal["search"] | EventKind
 # 'open_reply': the company answered, and the student has not said what it means.
@@ -46,6 +50,8 @@ ApplicationGroup = Literal["submitted", "open_reply"]
 Integration = Literal[
     "claude", "telegram", "gmail", "replies", "job_alerts", "calendar", "adzuna"
 ]  # fmt: skip
+# Why the student cannot start a search now. 'pause': the last one was a few minutes ago.
+SearchBlocked = Literal["demo", "profile", "running", "pause"]
 IntegrationState = Literal["configured", "incomplete", "unverified", "not_configured", "off"]
 
 
@@ -107,12 +113,21 @@ class JobSummary(BaseModel):
     office_days: int | None = Field(description="A week, when hybrid work says so")
     source: str
     status: JobStatus
+    position: Position = Field(description="The kind of work that the title names")
+    listing: ListingState = Field(
+        description="'closed': the company's own page does not show it any more. 'expired': the "
+        "last day is over. 'unseen': no source has shown it for 30 days"
+    )
+    beginners: Beginners | None = Field(
+        description="Only when the listing itself says that they are welcome"
+    )
     application: ApplicationState | None
     match: Match | None = Field(description="Null until the listing is assessed")
     commute: Commute | None
     weekly_hours: int | None = Field(description="Null when the listing does not say")
     found_at: datetime | None = Field(description="Null when found before this was recorded")
     posted_at: datetime | None
+    closes_on: date | None = Field(description="The last day to apply, when the listing says so")
 
 
 class JobPage(BaseModel):
@@ -128,8 +143,14 @@ class Counted(BaseModel):
     count: int
 
 
+class CountedPosition(BaseModel):
+    value: Position
+    count: int
+
+
 class JobFilterOptions(BaseModel):
     locations: list[Counted]
+    positions: list[CountedPosition]
     statuses: dict[JobStatus, int]
 
 
@@ -356,6 +377,44 @@ class LastSearch(BaseModel):
     found: int
     offered: int
     failed_sources: int
+
+
+class SearchProgress(BaseModel):
+    """Of the search that runs now, or ran last."""
+
+    is_running: bool
+    stage: SearchStage
+    origin: SearchOrigin
+    started_at: datetime
+    total: int = Field(description="Sources. Every company counts as one")
+    readings: list[Reading] = Field(description="Those that are done, in this order")
+
+
+class FinishedSearch(BaseModel):
+    """Searches before version 8 of the database did not record what is null here."""
+
+    id: int
+    origin: SearchOrigin | None
+    started_at: datetime | None
+    finished_at: datetime
+    listings: int | None = Field(description="Suitable internships that the sources showed")
+    new: int = Field(description="Openings that were not known before")
+    known: int | None = Field(description="Seen before, or shown by a second source")
+    suitable: int | None = Field(description="Recommended, among all that were shown")
+    failed_sources: int
+    readings: list[Reading] | None
+
+
+class SearchView(BaseModel):
+    blocked: SearchBlocked | None = Field(description="Null when a search can start now")
+    next_at: datetime | None = Field(description="When the pause after the last search is over")
+    sources: int | None = Field(description="That a search would read. Null without a profile")
+    progress: SearchProgress | None
+    history: list[FinishedSearch] = Field(description="The newest first")
+
+
+class SearchStarted(BaseModel):
+    has_started: bool
 
 
 class Attention(BaseModel):

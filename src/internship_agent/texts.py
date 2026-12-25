@@ -130,6 +130,10 @@ _TEXTS: dict[str, tuple[str, str]] = {
     "marked_applied": ("Başvuruldu olarak kaydettim.", "Marked as applied."),
     "searching": ("İlanlara bakıyorum…", "Looking for internships…"),
     "search_failed": ("⚠️ Arama yarıda kaldı: {error}", "⚠️ The search stopped: {error}"),
+    "search_running": (
+        "Şu anda başka bir arama sürüyor. Bu aramayı atladım.",
+        "Another search is running right now, so I skipped this one.",
+    ),
     "summary": (
         "Bugün {found} yeni staj ilanı buldum, {offered} tanesi sana uygun.",
         "Found {found} new internship listings today, {offered} fit you.",

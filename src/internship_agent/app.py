@@ -11,24 +11,19 @@ from pathlib import Path
 import anthropic
 import httpx
 
-from . import __version__
-from .agenda import with_timetable
-from .assistant import Assistant, ClaudeAssistant, RuleAssistant
+from .assistant import ClaudeAssistant
 from .bot import Bot
 from .budget import AiBudget, open_ledger
 from .cv_files import CvFiles
-from .geocode import Geocoder
+from .discovery import Discovery, build_sources
 from .ics import CalendarError, download, read_calendar
 from .inbox import InboxError, open_inbox
 from .mailer import FileMailer, GmailMailer, Mailer
-from .pipeline import SearchResult, search
+from .pipeline import SearchResult
 from .profile import Profile
 from .replies import Reply, find_replies
+from .rules import Assistant, RuleAssistant
 from .settings import Settings
-from .sources import Source
-from .sources.adzuna import Adzuna
-from .sources.career_boards import DEFAULT_BOARDS, CareerBoards
-from .sources.email_alerts import EmailAlerts
 from .store import (
     CALENDAR_FAILED_AT,
     LINKED_CALENDAR,
@@ -39,29 +34,14 @@ from .store import (
 )
 from .telegram import Chat, Event, TelegramChat, TelegramError
 from .texts import Texts
-from .transit import WarsawTransit
 
 log = logging.getLogger(__name__)
 
-USER_AGENT = f"internship-agent/{__version__} (personal internship search)"
 _POLL_SECONDS = 25
 _RETRY_SECONDS = 15
 _REMINDERS_EVERY = timedelta(minutes=1)
 _REPLIES_EVERY = timedelta(minutes=30)
 _CALENDAR_EVERY = timedelta(hours=3)
-
-
-def http_client() -> httpx.Client:
-    return httpx.Client(timeout=30, follow_redirects=True, headers={"User-Agent": USER_AGENT})
-
-
-def build_sources(client: httpx.Client, settings: Settings, profile: Profile) -> list[Source]:
-    sources: list[Source] = [CareerBoards(client, [*DEFAULT_BOARDS, *profile.extra_boards])]
-    if settings.adzuna_app_id and settings.adzuna_app_key:
-        sources.append(Adzuna(client, settings.adzuna_app_id, settings.adzuna_app_key))
-    if settings.read_alerts:
-        sources.append(EmailAlerts(settings.gmail_address, settings.gmail_app_password))
-    return sources
 
 
 def build_assistant(settings: Settings, budget: AiBudget) -> Assistant:
@@ -100,16 +80,21 @@ class App:
         self._store = store
         self._chat = chat
         self._text = Texts(profile.message_language)
-        self._sources = build_sources(client, settings, profile)
         # Opened here and not passed in: `store` may live in memory, as it does for `preview`, and
         # the limits must hold there too.
         self._ledger = open_ledger(settings)
         self.budget = AiBudget(self._ledger, settings)
         self._assistant = build_assistant(settings, self.budget)
-        self._read_conflicts = settings.ai_mode == "quality"
-        campus = profile.campus.point if profile.campus else None
-        self._transit = WarsawTransit(settings.private / "transit", profile.home.point, campus)
-        self._geocoder = Geocoder(client, store)
+        self.discovery = Discovery(
+            settings,
+            profile,
+            client,
+            store,
+            build_sources(client, settings, profile),
+            "daily",
+            self._assistant,
+            self._ledger,
+        )
         self.bot = Bot(
             chat=chat,
             store=store,
@@ -125,31 +110,19 @@ class App:
     def close(self) -> None:
         self._ledger.close()
 
-    def search(self) -> SearchResult:
-        try:
-            self._transit.prepare(self._client)
-        except (httpx.HTTPError, OSError, ValueError, KeyError) as error:
-            # Jobs without a travel time are still worth showing.
-            log.warning("No timetable, so no travel times: %s", type(error).__name__)
-        # From the database of the ledger, because `store` may live in memory.
-        events = self._ledger.calendar_events()
-        return search(
-            self._sources,
-            self._store,
-            with_timetable(self._profile, events, datetime.now(UTC)),
-            self._assistant,
-            self._transit,
-            self._geocoder.find,
-            self._read_conflicts,
-        )
+    def search(self) -> SearchResult | None:
+        return self.discovery.search()
 
     def search_and_offer(self) -> None:
         result = self.search()
+        if result is None:
+            self._chat.send(self._text("search_running"))
+            return
         for stored in result.offers:
             self.bot.offer(stored)
             self._store.set_status(stored.id, "offered")
-        if result.was_read:
-            self._store.add_search(result.found, len(result.offers), len(result.failed_sources))
+        if result.number is not None:
+            self._store.note_offers(result.number, len(result.offers))
         lines = [self._text("summary", found=result.found, offered=len(result.offers))]
         if result.failed_sources:
             lines.append(self._text("source_failed", sources=", ".join(result.failed_sources)))

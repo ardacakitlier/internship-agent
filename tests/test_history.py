@@ -7,8 +7,7 @@ import pytest
 
 from internship_agent.models import Letter
 from internship_agent.pipeline import SearchResult, collect
-from internship_agent.sources import SourceError
-from internship_agent.sources.career_boards import PartialResult
+from internship_agent.sources import PartialResult, SourceError
 from internship_agent.store import HISTORY_SINCE, SCHEMA_VERSION, Store
 from tests_support import WITHOUT_VERSION_5, content, lost
 

@@ -1,3 +1,4 @@
+import type { Analytics, SearchView } from "../src/api/client";
 import {
   choose,
   expect,
@@ -466,7 +467,13 @@ test("compares weeks and months", async ({ page }) => {
   const cost = trends
     .locator("div")
     .filter({ has: page.getByRole("heading", { name: /AI cost/ }) });
-  await cost.last().locator(".recharts-bar-rectangle path").nth(1).hover();
+  // Which weeks have a request without a price depends on the day.
+  const answer = await page.request.get("/api/v1/analytics");
+  const { weeks } = (await answer.json()) as Analytics;
+  const incomplete = weeks.findIndex(
+    ({ ai_cost: { calls_without_price: missing } }) => missing > 0,
+  );
+  await cost.last().locator(".recharts-bar-rectangle path").nth(incomplete).hover();
   await expect(cost.last().getByText(/^≈ \$.*, incomplete$/)).toBeVisible();
   await trends.getByText("Months").click();
   await expect(page).toHaveURL(/by=months/);
@@ -521,3 +528,44 @@ test("documents the API without the internet", async ({ page }) => {
   await expect(page.getByRole("heading", { name: /InternOS API/ })).toBeVisible();
   await expect(page.getByText("/api/v1/overview", { exact: true })).toBeVisible();
 });
+
+for (const path of ["/", "/discover"]) {
+  test(`${path} shows the earlier searches, and starts none in the demo`, async ({ page }) => {
+    await choose(page, { theme: "dark", language: "en" });
+    await visit(page, path);
+    const panel = page.getByRole("region", { name: "Search for listings" });
+    await expect(panel.getByRole("button", { name: "Search for new listings" })).toBeDisabled();
+    await expect(panel).toContainText("The demo shows made-up searches");
+    await panel.getByRole("button", { name: "Sources and history" }).click();
+    await expect(panel.getByRole("row")).toHaveCount(21);
+    await expect(panel.getByText(/sources were read completely/)).toBeVisible();
+    await expectNothingCutOff(page);
+    await expectAccessible(page);
+  });
+}
+
+/** The demo never searches, so the answers of a running search are put in place here. */
+for (const width of [1280, 390, 320]) {
+  test(`a running search fits and is accessible at ${width}`, async ({ page }) => {
+    await page.setViewportSize({ width, height: 800 });
+    await choose(page, { theme: "dark", language: "tr" });
+    const answer = (await (await page.request.get("/api/v1/search")).json()) as SearchView;
+    const failed = { provider: "workable", name: "Copperpine", listings: 0, problem: "refused" };
+    const progress = {
+      ...answer.progress,
+      is_running: true,
+      stage: "sources",
+      readings: [...(answer.progress?.readings ?? []).slice(0, 5), failed],
+    };
+    await page.route("**/api/v1/search", (route) =>
+      route.fulfill({ json: { ...answer, blocked: "running", progress } }),
+    );
+    await visit(page, "/discover");
+    const panel = page.getByRole("region", { name: "İlan arama" });
+    await expect(panel.getByRole("progressbar")).toHaveAttribute("aria-valuenow", "6");
+    await panel.getByRole("button", { name: "Kaynaklar ve geçmiş" }).click();
+    await expect(panel).toContainText("Site şu an otomatik erişimi reddetti.");
+    await expectNothingCutOff(page);
+    await expectAccessible(page);
+  });
+}

@@ -8,7 +8,6 @@ from datetime import UTC, date, datetime
 from email.message import EmailMessage
 from pathlib import Path
 
-from .assistant import RuleAssistant
 from .bot import Bot
 from .cv_files import CvFiles
 from .mailer import FileMailer
@@ -16,6 +15,7 @@ from .models import Job
 from .pipeline import search
 from .profile import Profile
 from .replies import find_replies
+from .rules import RuleAssistant
 from .sources import JobFilter
 from .store import Store
 from .telegram import Event, Keyboard

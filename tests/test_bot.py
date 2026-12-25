@@ -6,13 +6,13 @@ from pathlib import Path
 
 import pytest
 
-from internship_agent.assistant import AssistantError, RuleAssistant
 from internship_agent.bot import Bot
 from internship_agent.cv import CvDetails
 from internship_agent.cv_files import CvFiles, plan_cv
-from internship_agent.errors import BudgetExhausted
+from internship_agent.errors import AssistantError, BudgetExhausted
 from internship_agent.mailer import DeliveryUnknown, FileMailer, MailError
 from internship_agent.models import Decision, Letter
+from internship_agent.rules import RuleAssistant
 from internship_agent.telegram import Event, TelegramError
 
 
@@ -111,6 +111,23 @@ def test_sent_email_is_exactly_the_preview(world) -> None:
     assert message.get_body(("plain",)).get_content().strip() in preview
     assert [a.get_filename() for a in message.iter_attachments()] == ["CV_Alex_Example.pdf"]
     assert world.store.job(job_id).status == "applied"
+
+
+def test_a_yes_to_one_application_is_no_yes_to_another(world) -> None:
+    """Each application needs its own press, also when several previews are open."""
+    first, second = (world.offer(url=f"https://example.com/{n}", title=f"Intern {n}") for n in "12")
+    world.press(f"apply:{first}")
+    preview_of_first = len(world.chat.messages)
+    world.press(f"apply:{second}")
+    preview_of_second = len(world.chat.messages)
+    world.press(f"send:{first}", preview_of_first)
+    assert len(world.mailer.sent) == 1
+    assert [world.store.job(one).status for one in (first, second)] == ["applied", "offered"]
+    assert world.store.draft(second).status == "draft"
+    world.press(f"send:{second}", preview_of_first)  # The button belongs to the first one.
+    assert len(world.mailer.sent) == 1
+    world.press(f"send:{second}", preview_of_second)
+    assert len(world.mailer.sent) == 2
 
 
 def test_double_tap_sends_once(world) -> None:

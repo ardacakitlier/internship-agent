@@ -5,7 +5,6 @@ from collections.abc import Callable
 from email.message import EmailMessage
 from email.utils import make_msgid
 
-from .assistant import Assistant, RuleAssistant
 from .cv import not_in_profile
 from .cv_files import ChosenCv, CvFiles
 from .errors import AssistantError, explain
@@ -23,6 +22,7 @@ from .models import Letter, ReplyKind, Stage
 from .planner import Planner
 from .profile import Profile
 from .replies import is_news
+from .rules import Assistant, RuleAssistant
 from .store import Store, StoredJob
 from .telegram import LONGEST_MESSAGE, Button, Chat, Event, TelegramError
 from .text import find_application_email

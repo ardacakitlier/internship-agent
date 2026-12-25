@@ -8,7 +8,7 @@ import random
 import re
 import tempfile
 from collections import Counter
-from collections.abc import Iterator
+from collections.abc import Iterator, Sequence
 from contextlib import contextmanager
 from datetime import UTC, date, datetime, time, timedelta
 from itertools import pairwise, product
@@ -22,11 +22,13 @@ from ..budget import AiBudget, Attempt
 from ..cv import CvDetails, compose
 from ..cv_files import CvFiles, plan_cv
 from ..cv_pdf import write_cv
-from ..models import Assessment, Job, LanguageNeed, Letter
+from ..identity import FIRST_PARTY
+from ..models import Assessment, Job, LanguageNeed, Letter, Reading, SearchProgress
 from ..profile import Profile
 from ..scoring import decide
 from ..settings import Settings, demo_settings
 from ..skills import keywords
+from ..sources.adzuna import Adzuna
 from ..store import CV_IN_USE, REPLIES_READ_AT, Store, Tokens
 from ..text import normalize
 from ..texts import Texts
@@ -47,7 +49,7 @@ _LATEST_SEARCH_HOUR = 8
 _HISTORY_DAYS = 45
 _FIRST_CV_DAYS_AGO = 18  # Before that, the student sent a file of their own.
 _TIMEZONE = ZoneInfo("Europe/Warsaw")
-_FIRST_PARTY = {"greenhouse", "ashby", "lever", "smartrecruiters"}
+_SHOWN_FOR = 10  # days that a listing stays on the web
 
 
 @contextmanager
@@ -118,6 +120,32 @@ def _is_in_city(stop: Point) -> bool:
     return crossings % 2 == 1
 
 
+def _readings(shown: Sequence[Listing], has_problem: bool) -> list[Reading]:
+    """What each made-up company and service would have answered. One of them can be down."""
+    found: Counter[tuple[str, str]] = Counter()
+    for listing in shown:
+        for source in filter(None, (listing.source, listing.also_on)):
+            found[_reader(source, listing.company)] += 1
+    everybody = dict.fromkeys(_reader(one.source, one.company) for one in LISTINGS)
+    down = next(one for one in everybody if one not in found) if has_problem else None
+    return [
+        Reading(
+            provider=provider,
+            name=name,
+            listings=found[provider, name],
+            problem="unreachable" if (provider, name) == down else None,
+        )
+        for provider, name in everybody
+    ]
+
+
+def _reader(source: str, company: str) -> tuple[str, str]:
+    if source in FIRST_PARTY:
+        return source, company
+    name = Adzuna.name if source == "adzuna" else "email alerts"
+    return name.lower(), name
+
+
 class _DemoStore(Store):
     """Moves listings through the real steps, and then sets when each step happened."""
 
@@ -131,6 +159,7 @@ class _DemoStore(Store):
         self._today = now.astimezone(_TIMEZONE).date()
         self._commute = commute
         self._random = random.Random(7)  # the same demo every time
+        self._numbers: dict[int, Listing] = {}
         self._details = CvDetails.model_validate(DEMO_CV)
         self._cvs = CvFiles(self, settings.home / profile.cv_path, settings.cvs)
         search = now.astimezone(_TIMEZONE).replace(
@@ -179,6 +208,10 @@ class _DemoStore(Store):
             job, assessment, self._profile, self._commute, lambda _: None, listing.by_rules
         )
         self.save_evaluation(job_id, assessment, decision)
+        self._numbers[job_id] = listing
+        if listing.is_closed:
+            closed = _stored(self._at(0, 1))
+            self._db.execute("UPDATE jobs SET closed_at = ? WHERE id = ?", (closed, job_id))
         steps = self._apply_outcome(job_id, listing)
 
         minute = self._random.uniform(1, 4)
@@ -301,7 +334,7 @@ class _DemoStore(Store):
         point = PLACES.get(listing.place) if listing.has_address else None
         slug = re.sub(r"\W+", "-", normalize(f"{listing.company} {listing.title}")).strip("-")
         posted = None
-        if listing.source in _FIRST_PARTY:
+        if listing.source in FIRST_PARTY:
             posted = self._at(listing.days_ago, -60 * self._random.uniform(12, 90))
         return Job(
             source=listing.source,
@@ -312,17 +345,47 @@ class _DemoStore(Store):
             description=_description(listing),
             is_remote=is_remote,
             posted_at=posted,
+            closes_at=None
+            if listing.closes_in is None
+            else self._now + timedelta(days=listing.closes_in),
             lat=point[0] if point else None,
             lon=point[1] if point else None,
         )
 
     def _add_finished_search(self, days_ago: int, found: int, offered: int) -> None:
-        self.add_search(found, offered, int(days_ago in {6, 13, 29}))
+        shown = {
+            job_id: listing
+            for job_id, listing in self._numbers.items()
+            if listing.days_ago < days_ago + _SHOWN_FOR
+        }
+        has_problem = days_ago in {6, 13, 29}
+        readings = _readings(list(shown.values()), has_problem)
+        started = self._at(days_ago, 0)
+        finished = self._at(days_ago, self._random.uniform(7, 9))
+        self.add_search(
+            found,
+            offered,
+            int(has_problem),
+            started_at=started,
+            listings=sum(reading.listings for reading in readings),
+            suitable=self.count_recommended(shown),
+            readings=readings,
+        )
         self._db.execute(
             "UPDATE searches SET finished_at = ? WHERE id = (SELECT MAX(id) FROM searches)",
-            (_stored(self._at(days_ago, self._random.uniform(7, 9))),),
+            (_stored(finished),),
         )
         self._db.commit()
+        progress = SearchProgress(
+            token="demo",
+            origin="daily",
+            started_at=started,
+            updated_at=finished,
+            stage="done",
+            total=len(readings),
+            readings=readings,
+        )
+        self.claim_search(progress, finished)
 
     def _use_ai(self, days_ago: int) -> None:
         """Through the real ledger, with its clock set to that day."""
