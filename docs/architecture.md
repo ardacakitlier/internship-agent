@@ -68,7 +68,7 @@ flowchart LR
 Four modules share this, and each has one job. `recipient.py` finds the one address that the company's own listing gives for
 applications, or none. `draft_check.py` compares listing, letter, CV and recipient. `google_account.py` signs in with OAuth 2.0
 for desktop programs, with PKCE and an answer on 127.0.0.1, and keeps one key. `gmail.py` creates the draft and reads it again.
-Both of the last two get their web client from `drafting_client` in `web.py`, which knows six requests: exchange a code, take the
+Both of the last two get their web client from `drafting_client` in `web.py`, which knows five requests: exchange a code, take the
 permission back, see whose account it is, create a draft, and read one draft. It follows no redirects.
 
 ## The daily run
