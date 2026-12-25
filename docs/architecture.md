@@ -1,14 +1,14 @@
 # Architecture
 
 One Python program with one SQLite file. `internship-agent start` searches, talks on Telegram and
-sends. `internship-agent dashboard` shows what is in the file. They share the modules that decide, but
-they run apart, and either works without the other.
+sends. `internship-agent dashboard` shows what is in the file, and can start a search. They share the
+modules that find and decide, but they run apart, and either works without the other.
 
 ## From a listing to an answer
 
 ```mermaid
 flowchart LR
-    A[Company career pages] --> D[Internships only, no duplicates]
+    A[52 career pages] --> D[Internships only, no duplicates]
     B[Adzuna] --> D
     C[Job alert emails] --> D
     D --> R[Free rules read every listing and rank them]
@@ -31,7 +31,10 @@ flowchart LR
 | SQLite, one file, no server | One person uses it. A backup is one file, and there is nothing to administer |
 | States change in one `UPDATE` with all its conditions | Two presses, or two programs at once, cannot send an email twice |
 | An unknown delivery stays unknown | Sending again could apply twice, and assuming success could lose an application. Only the student can look |
-| Applying only on Telegram, the pages only read | There is one way to send, with one approval, and nothing on a web page can start it |
+| Searching and acting are apart | `discovery.py` can find, judge and store. Emails, messages and the paid AI are in modules that it does not import, so a mistake in a search cannot apply anywhere |
+| Applying only on Telegram | There is one way to send, with one approval for each application, and nothing on a web page can start it |
+| Only sites that allow programs | A source that has to be tricked breaks often and can end in a block. [Which ones, and why not the others](sources.md) |
+| Every company is a source of its own | One that fails is named and holds up nobody. Only a page that was read completely can say that a listing is gone |
 | Travel times are computed here | No map service learns where the student lives or looks for work |
 | The recipient of an email comes from a regular expression | A listing is text from strangers and could contain instructions for a model |
 
@@ -40,13 +43,14 @@ flowchart LR
 ```mermaid
 flowchart LR
     subgraph agent [internship-agent start]
-        P[Search and decisions] --> W[(private/agent.db)]
+        P[Daily search] --> W[(private/agent.db)]
         T[Telegram: approve, send, track] --> W
     end
     subgraph dashboard [internship-agent dashboard]
         W -->|read-only connection| V[Views: what may be shown]
-        V --> A[FastAPI, GET only]
+        V --> A[FastAPI]
         A --> B[React pages, same address]
+        B -->|the one button| S[Search: reads the web,<br>rules only] --> W
     end
 ```
 
@@ -54,8 +58,12 @@ flowchart LR
   costs come from the modules that the agent itself uses. The browser does no such calculation.
 - **One contract.** The types of the pages are generated from the API's OpenAPI description. A test
   fails when the two differ.
-- **Safe next to the bot.** Every request opens SQLite in read-only mode, reads one consistent
+- **Safe next to the bot.** Every page opens SQLite in read-only mode, reads one consistent
   snapshot and closes it.
+- **One search at a time.** A search claims its turn with one `UPDATE` in the database, so the button and the
+  daily run cannot start together, also from two programs. Every step says that it goes on. If the program is
+  closed in between, the way is free again after five minutes. The page asks for the progress once a second,
+  and only while a search runs.
 - **Another language** is one more file next to [`en.json`](../frontend/src/i18n/en.json) and
   [`tr.json`](../frontend/src/i18n/tr.json), named in `i18n/index.ts` and `lib/preferences.ts`. A test
   checks that every text and plural form is there.
@@ -79,13 +87,15 @@ as OpenAPI at `/api/v1/openapi.json`. The documentation is served from your comp
 | `/api/v1/analytics` | the course of the applications, answers, weeks and months, groups and AI cost |
 | `/api/v1/usage` | limits, tokens and estimated cost |
 | `/api/v1/profile`, `/api/v1/settings` | what is safe to show of both |
+| `/api/v1/search` | the sources, the progress and the history. With POST, it starts a search: the only address that starts anything |
 
 ## Privacy and security
 
 - It listens on `127.0.0.1` only. The one exception is a container, where that address would be the
   container itself: there, Docker opens the port for this computer only. It has no login, so do not
   put it behind a proxy or a tunnel.
-- Requests from other websites and for other host names are refused.
+- Requests from other websites and for other host names are refused. A request that starts something also needs a
+  header of our own, which another website cannot send without asking first, and the answer to that is no.
 - Every answer is built from a list of allowed fields. Keys, passwords, tokens, your email address,
   phone number, home location, letters, recipients and the address of a linked calendar are on
   none of them. A test fills all of them in and searches every answer for them.
@@ -100,6 +110,7 @@ What else is guarded, and where:
 | Risk | Answer |
 |---|---|
 | A listing that tries to give the model instructions | The model only fills in facts. Decisions, limits and recipients come from code |
+| A search that does more than search | Its web client refuses everything but GET, it runs without the paid AI from the dashboard, and tests check that it loads no code that can send |
 | A calendar from somebody else | Its size and the number of its events are limited, and events that make no sense are left out |
 | A backup that is damaged or not ours | Checked as a whole first: names of files, content, database, and whether every version of the CV has its file. Nothing can land outside `private/`, and nothing is replaced |
 | An old button on Telegram | It names one listing by number, and Send only holds for the email, the CV and the way of sending (test or real) in its own preview. After a restore, new numbers start at a random place |
@@ -112,11 +123,14 @@ What else is guarded, and where:
 
 | File | What it does |
 |---|---|
-| `sources/` | one module per kind of source |
+| `sources/` | one module per kind of source, the list of companies, and `robots.txt` |
+| `discovery.py` | one search from start to end: its turn, progress, history, and what is closed |
+| `web.py` | the two web clients: an ordinary one, and one that can only read |
 | `assistant.py` | reads listings and writes letters, with Claude or with rules |
 | `budget.py` | limits, usage log and `/usage` |
 | `settings.py` | `.env`, AI modes and their default limits |
 | `identity.py` | whether two listings are the same opening |
+| `filters.py`, `deadline.py` | which titles and places count, and the last day to apply |
 | `requirements.py` | what a listing demands in its own words: hours, period, studies, graduation, languages |
 | `eligibility.py` | those demands compared with the profile, one by one |
 | `scoring.py`, `schedule.py` | the score and the decision, and the free hours |
@@ -126,7 +140,7 @@ What else is guarded, and where:
 | `cv.py` | the words of the CV, their order for a listing, and the advice |
 | `cv_pdf.py`, `cv_check.py` | writes the PDF, and reads one like the program of an employer |
 | `cv_files.py`, `cv_commands.py` | versions on the disk, and `internship-agent cv` |
-| `pipeline.py` | one search, from sources to offers |
+| `pipeline.py` | the steps inside a search, from sources to offers |
 | `bot.py`, `telegram.py` | the conversation |
 | `agenda.py` | clashes, free time, usual week and reminders |
 | `ics.py`, `when.py`, `planner.py` | calendar files, times written by hand, and the calendar on Telegram |
@@ -135,9 +149,10 @@ What else is guarded, and where:
 | `cli.py`, `app.py`, `wizard.py` | the commands, the loop of `start`, and the questions of `setup` |
 | `backup.py`, `private_files.py` | backup and restore, and files that only their owner may read |
 | `dashboard/api.py`, `security.py`, `server.py` | addresses, protection and the local server |
+| `dashboard/search.py` | the search that a page can start, and what it shows of it |
 | `dashboard/queries.py`, `views.py`, `schemas.py` | reading SQLite, choosing what may be shown, and its shape |
 | `dashboard/calendar.py`, `commute.py`, `skills.py`, `cv.py` | one week, the city, the skills and the CV, as their pages draw them |
 | `dashboard/analytics.py`, `positions.py` | rates, trends and groups, and what kind of job a title names |
 | `dashboard/demo.py` | the made-up student and a month of history |
-| `frontend/src/pages`, `job`, `layout`, `components` | the pages and their parts |
+| `frontend/src/pages`, `search`, `job`, `layout`, `components` | the pages and their parts |
 | `install.py`, `Dockerfile`, `compose.yaml` | the two ways to install and start it |

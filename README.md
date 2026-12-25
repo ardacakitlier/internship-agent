@@ -12,7 +12,7 @@ on your own computer shows what was found, why it fits, and what happened to eve
 It is made for students, who have to fit an internship around classes: hours per week, required
 Polish and the trip from the university matter as much as the job itself.
 
-![The overview in dark mode: 45 internships found, the best matches, applications by state and the last search](docs/screenshots/overview-dark.png)
+![The overview in dark mode: what waits for an answer, the button that searches for new listings, 45 internships found and the best matches](docs/screenshots/overview-dark.png)
 
 *Every picture here is the running demo. The student, the companies and the listings are made up.*
 
@@ -47,7 +47,7 @@ when you press Ctrl+C. It never opens your own profile, database or `.env`.
 
 | | |
 |---|---|
-| **Finds** | 20 companies' career pages, Adzuna and your job alert emails, every day, without duplicates |
+| **Finds** | [52 companies' career pages](docs/sources.md), Adzuna and your job alert emails, every day or when you press a button, without duplicates |
 | **Judges** | hours per week against your classes, required languages, the trip from home and from the university, skills, and a score that explains itself |
 | **Applies with you** | a letter, an exact preview, and nothing leaves before you press Send. It can notice answers, and asks you what they mean |
 | **Calendar** | classes from an `.ics` file, interviews, clashes, reminders, and when to leave home |
@@ -73,6 +73,7 @@ flowchart LR
         P[Search: rules read,<br>rank and decide] <--> D[(SQLite)]
         B[Bot: preview, approve,<br>track answers] <--> D
         D -->|read only| W[Dashboard:<br>FastAPI and React]
+        W -->|search now| P
     end
     P <-.->|optional, counted first| K[Claude API]
     B <-->|you decide| T[Telegram]
@@ -100,23 +101,30 @@ Recharts. The [architecture](docs/architecture.md) has the details and the reaso
   ([`transit.py`](src/internship_agent/transit.py)).
 - **AI costs have a limit before they happen.** Every request is counted before it leaves, and nothing
   is asked twice ([`budget.py`](src/internship_agent/budget.py)).
-- **The dashboard can only look.** It opens SQLite read-only and answers only GET. A test fills in every
-  secret and searches all answers for them.
-- **Tested without the internet.** More than 1,300 Python tests, 160 tests of the pages and 62 in a real
+- **Searching and acting are separate permissions.** The dashboard can start a search, and that is all it can
+  start. The web client of a search refuses every request that could send something, and a test checks that
+  neither of them even loads the code for emails, Telegram or the paid AI
+  ([`discovery.py`](src/internship_agent/discovery.py)).
+- **It asks before it reads.** Only public job APIs, and career pages that `robots.txt` leaves open. Sites that
+  do not want programs are [left out, with the reason](docs/sources.md#what-is-not-read-and-why).
+- **Tested without the internet.** More than 1,700 Python tests, 180 tests of the pages and 67 in a real
   browser, accessibility included. Claude, Telegram and Gmail are replaced by pretend ones. CI runs
   them on Windows and Linux, and starts the Docker image.
 
 ## Safety
 
-- An email leaves only after a button press on a preview of that same email. If your CV or your
-  details change in between, you get a new preview.
+- **You have the last word on every application.** An email leaves only after a button press on a preview of
+  that same email, and a yes to one application is no yes to another. If your CV or your details change in
+  between, you get a new preview.
+- Searching sends nothing about you: no name, no CV, no address. It applies nowhere and fills in no form.
 - Test mode is the default. Emails are saved as files until `SEND_EMAILS=true`. Every preview says
   which of the two Send does, and a preview from test mode never sends a real email.
 - The AI is off by default. If you use it, it never gets your surname, contact details, timetable, or
   where your home and university are.
 - The recipient is taken from the listing by a regular expression, never from the model, because a
   listing is text from strangers and could contain instructions.
-- The bot answers one Telegram chat: yours. The dashboard answers this computer only.
+- The bot answers one Telegram chat: yours. The dashboard answers this computer only, and no other website
+  can press its button.
 - `private/` and `.env` are ignored by git and stay out of the Docker image. This repository contains
   only a made-up profile.
 
@@ -155,6 +163,7 @@ The guide has [all of them](docs/guide.md#limits).
 | | |
 |---|---|
 | [Guide](docs/guide.md) | what each part does, with pictures |
+| [Sources](docs/sources.md) | which companies and sites are read, which are not and why, and how to add one |
 | [Running InternOS](docs/running.md) | installation, Docker, accounts, updates, backup and restore, problems |
 | [AI modes and limits](docs/ai-modes.md) | what the paid API is used for, limits, settings, and a benchmark |
 | [Architecture](docs/architecture.md) | design, API, privacy and security, and what each file does |

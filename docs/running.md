@@ -105,7 +105,8 @@ Emails are saved to `private/outbox/` as files until you set `SEND_EMAILS=true`.
 ## Every day
 
 `start` has to keep running. It searches at `RUN_AT`, which is 08:00 if you do not change it. If the
-computer was off at that time, it searches when you start it again.
+computer was off at that time, it searches when you start it again. You can also search without it: press
+"Search for new listings" in the dashboard. That needs only a profile, no Telegram and no key.
 
 - If a connection fails, it tries again.
 - After a problem that it does not know, it goes on and tells you so on Telegram, at most once a day. The
@@ -170,6 +171,7 @@ settings stands in [AI modes and limits](ai-modes.md#updating-from-an-older-vers
 | Message | What to do |
 |---|---|
 | `Port 8765 … is in use` | The dashboard or the demo is already open. Or add `--port 8766` |
+| `… sources could not be read completely` in the dashboard | "Sources and history" names them with the reason. The others were read, and the next search tries again |
 | `The pages are not built yet` | Install Node.js, or a newer one, and run `python install.py` again |
 | `The database cannot be used` | Stop the program and look at the reason. If the file is damaged, rename `private/` to `private-old` and restore the newest backup |
 | `was written by a newer version` | Update the program |
