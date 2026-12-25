@@ -5,7 +5,7 @@
 [![CI](https://github.com/ardacakitlier/internship-agent/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/ardacakitlier/internship-agent/actions/workflows/ci.yml)
 
 InternOS looks for internships in Warsaw every morning, drops the ones that do not fit your
-timetable or commute, and sends you the rest on Telegram. If you press **Prepare application**, it writes the
+timetable or commute, and tells you about the rest on Telegram. If you press **Prepare application**, it writes the
 email, shows you exactly what will be sent, and sends it only after you press **Send**. A dashboard
 on your own computer shows what was found, why it fits, and what happened to every application.
 
@@ -105,9 +105,12 @@ Recharts. The [architecture](docs/architecture.md) has the details and the reaso
   start. The web client of a search refuses every request that could send something, and a test checks that
   neither of them even loads the code for emails, Telegram or the paid AI
   ([`discovery.py`](src/internship_agent/discovery.py)).
+- **A daily run without a server.** Windows starts a small program every half hour. It looks whether today in
+  Poland is still to be done, and nearly always ends within a second. Sleep, a crash, no internet, a clock change
+  or a second copy lead to one search and one message a day ([`daily.py`](src/internship_agent/daily.py)).
 - **It asks before it reads.** Only public job APIs, and career pages that `robots.txt` leaves open. Sites that
   do not want programs are [left out, with the reason](docs/sources.md#what-is-not-read-and-why).
-- **Tested without the internet.** More than 1,700 Python tests, 180 tests of the pages and 67 in a real
+- **Tested without the internet.** More than 1,800 Python tests, 180 tests of the pages and 67 in a real
   browser, accessibility included. Claude, Telegram and Gmail are replaced by pretend ones. CI runs
   them on Windows and Linux, and starts the Docker image.
 
@@ -117,6 +120,8 @@ Recharts. The [architecture](docs/architecture.md) has the details and the reaso
   that same email, and a yes to one application is no yes to another. The CV can be opened from the preview. If
   the recipient, your CV or your details change in between, you get a new preview. No answer means no email.
 - Searching sends nothing about you: no name, no CV, no address. It applies nowhere and fills in no form.
+- The daily run can only search and write one summary to you. Its way out leads to `sendMessage` of Telegram and
+  nowhere else, and the summary holds what the listing says and how well it fits, but nothing about you.
 - Test mode is the default. Emails are saved as files until `SEND_EMAILS=true`. Every preview says
   which of the two Send does, and a preview from test mode never sends a real email.
 - The AI is off by default. If you use it, it never gets your surname, contact details, timetable, or
@@ -139,8 +144,9 @@ internship-agent setup          # asks about you, your week and your keys
 internship-agent preview        # real listings in the terminal, nothing is sent
 internship-agent check          # tests every connection
 internship-agent demo --telegram   # made-up listings in your own bot, to try the buttons
-internship-agent start          # runs every day, talks on Telegram
+internship-agent start          # talks on Telegram: search, prepare, approve, track
 internship-agent dashboard      # in a second terminal: your data in the browser
+internship-agent daily on       # Windows: a search and a short summary every morning, without a window
 ```
 
 Put your CV at `private/cv.pdf`, or let the program [make one](docs/guide.md#your-cv). A Telegram bot

@@ -20,6 +20,7 @@ from internship_agent.backup import BackupError, restore_backup, write_backup
 from internship_agent.bot import Bot
 from internship_agent.cv_files import CvFiles
 from internship_agent.dashboard.demo import build_demo
+from internship_agent.locks import only_one
 from internship_agent.models import Decision, Letter
 from internship_agent.settings import Settings, demo_settings
 from internship_agent.store import SCHEMA_VERSION, Store
@@ -46,6 +47,20 @@ def old_home(tmp_path: Path, make_job) -> Settings:
         store.add_job(make_job())
         store.set_status(1, "offered")
     return settings
+
+
+def test_the_files_of_running_programs_stay_out_of_it(old_home, new_home) -> None:
+    """`start` holds a lock while a backup is made, and nobody can read a locked file on Windows."""
+    old_home.running.mkdir()
+    (old_home.running / "daily.log").write_text("a note", encoding="utf-8")
+    with only_one(old_home.bot_lock) as is_only:
+        assert is_only
+        made = write_backup(old_home, None, NOW)
+    with zipfile.ZipFile(made.path) as archive:
+        assert not [name for name in archive.namelist() if "/run/" in name]
+    with only_one(new_home.bot_lock):  # They are no data that a restore could replace.
+        restore_backup(new_home, made.path)
+    assert (new_home.private / "profile.yaml").read_text(encoding="utf-8") == "name: Ada"
 
 
 def rows(path: Path) -> dict[str, list[dict]]:
@@ -355,7 +370,9 @@ def test_the_commands(old_home, new_home: Settings, tmp_path, monkeypatch, capsy
 
 
 def test_a_cv_in_another_folder_is_named(old_home, monkeypatch, capsys, profile) -> None:
-    monkeypatch.setattr(cli, "_profile", lambda _: profile.model_copy(update={"cv_path": "cv.pdf"}))
+    monkeypatch.setattr(
+        cli, "own_profile", lambda _: profile.model_copy(update={"cv_path": "cv.pdf"})
+    )
     cli.backup(old_home, None)
     assert f"Not in it: {(old_home.home / 'cv.pdf').resolve()}" in capsys.readouterr().out
 

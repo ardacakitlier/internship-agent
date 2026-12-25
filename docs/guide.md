@@ -19,9 +19,11 @@ and the alert emails that LinkedIn, Pracuj.pl, OLX, Indeed and Just Join IT send
 those sites or log in to them. [Where the listings come from](sources.md) names every company, what is left
 out and why, and which titles count as an internship.
 
-**When it searches.** Every day while `start` runs, and whenever you press "Search for new listings" on the
-Overview or on Discover. Both do the same search, but the button only finds and judges: it suggests nothing
-on Telegram and never uses the paid AI, whatever `AI_MODE` says.
+**When it searches.** Every day [by itself](running.md#every-day-by-itself), when you send `/search` on Telegram, and
+whenever you press "Search for new listings" on the Overview or on Discover. All do the same search and differ in what
+follows: the daily one writes a short summary on Telegram, `/search` sends the listings that fit with buttons to prepare
+an application, and the button of the dashboard writes nothing. The button and the daily task of Windows never use the
+paid AI, whatever `AI_MODE` says.
 
 **Listings that ended.** When the last day to apply has passed, or the company's own page no longer shows a
 listing, it is marked, moves below the others and is not suggested any more.
@@ -171,7 +173,7 @@ many were known already, and how many are suitable: open, without an unmet requi
 minimum. "Sources and history" lists every source that was read, the ones that failed with the reason, and
 the earlier searches.
 
-- Only one search runs at a time, also when `start` is searching. After one, the button rests for 15 minutes,
+- Only one search runs at a time, also when the daily one is under way. After one, the button rests for 15 minutes,
   because the sites are not ours and listings do not change that fast.
 - A source that fails does not stop the others. If none can be reached, the search does not count.
 - In the demo the button does nothing, because the demo never uses the network.
@@ -348,8 +350,11 @@ by company, position and source.
   Polish is only reported, not understood. They were tested on made-up emails, not on real ones.
 - The program guesses no time of an interview from an email. You enter it, because the email's text is
   not kept, and a wrong time would cost more than one message.
-- Reminders need `start` to run. A linked calendar can be hours old, because Google itself refreshes
-  the iCal address only now and then.
+- Reminders need `start` to run, and so does reading a linked calendar again. The daily task of Windows uses the copy
+  that `start` made last. That copy can be hours old, because Google itself refreshes the iCal address only now and
+  then.
+- The daily task needs a computer that is on, and somebody who is signed in. It does not wake the computer up.
+- If the connection breaks in the moment in which Telegram takes a summary, the same summary can come twice.
 - The reasons for and against a listing are shown as they were written during the search, in the
   language of your Telegram messages. Listings stay in their own language.
 - The rules for requirements know the usual sentences, not every one. Before you apply, read the listing

@@ -204,7 +204,7 @@ def search(
         result.undecided += by_rules.id in not_reported and not decision.keep
         record(by_rules)
 
-    good.sort(key=_best_first)
+    good.sort(key=best_first)
     result.offers = good[: profile.max_offers_per_day]
     result.suitable = store.count_recommended(added.job_ids)
     return result
@@ -218,7 +218,7 @@ def _read_by_ai(stored: StoredJob, profile_key: str) -> Assessment | None:
     return stored.assessment
 
 
-def _best_first(stored: StoredJob) -> tuple[bool, int]:
+def best_first(stored: StoredJob) -> tuple[bool, int]:
     """Listings the AI has read come first, because the two kinds of score do not compare."""
     assert stored.decision is not None
     return stored.decision.by_rules, -stored.decision.score

@@ -174,7 +174,9 @@ def test_the_trial_uses_nothing_of_the_student(telegram, run, profile, tmp_path)
     assert "Real Student" not in texts and "my own CV" not in str(content)
     assert texts.count("GÖNDERİLMEDİ") == 1 and "zaten kaydettim" in texts
     assert "1 deneme maili kaydedildi, 0 mail gönderildi" in shown
-    assert sorted(tmp_path.rglob("*")) == before, "nothing is left behind"
+    left = [path for path in sorted(tmp_path.rglob("*")) if path not in before]
+    assert [path.name for path in left] == ["run", "bot.lock"], "only the empty file of the lock"
+    assert left[1].read_bytes() == b""
     numbers = {int(button.partition(":")[2]) for one in telegram.sent for button in _buttons(one)}
     assert min(numbers) > 1000, "its buttons never name a listing of the real program"
 

@@ -63,9 +63,12 @@ def program(tmp_path: Path, monkeypatch, profile, make_job, store, cv):
             if not is_test:
                 app.bot._mailer = self.mailer
             self.app = app
-            self.telegram.script = list(steps)
+            # The daily search only tells. The cards with buttons come when the owner asks.
+            is_first = not store.jobs("offered") and run_at != "off"
+            asks = [lambda: self.telegram.write("/search")] if is_first else []
+            self.telegram.script = [*asks, *steps]
             with pytest.raises(KeyboardInterrupt):
-                serve(app, chat, store, settings.run_at)
+                serve(app, chat, settings.run_at)
             app.close()
 
         def press(self, action: str, message: int = 0, **who):
@@ -141,6 +144,7 @@ def test_silence_sends_nothing(program) -> None:
         program.app.bot.planner.remind(datetime.now(UTC) + timedelta(weeks=week))
         program.app.bot.ask_about_unconfirmed()
         program.store.set_meta("last_run", "2000-01-01")
+        program.store.delete_meta("daily_run")  # as on a new day
     assert program.listings.asked >= 4
     assert program.mailer.sent == [] and program.saved == 0
     assert program.store.draft(1).status == "draft"

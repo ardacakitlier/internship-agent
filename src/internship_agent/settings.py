@@ -101,6 +101,19 @@ class Settings:
         return self.private / "cv"
 
     @property
+    def running(self) -> Path:
+        """What belongs to running programs and not to the student: locks and a log."""
+        return self.private / "run"
+
+    @property
+    def daily_lock(self) -> Path:
+        return self.running / "daily.lock"
+
+    @property
+    def bot_lock(self) -> Path:
+        return self.running / "bot.lock"
+
+    @property
     def use_claude(self) -> bool:
         return self.ai_mode != "free"
 
@@ -180,8 +193,12 @@ def demo_settings(home: Path, **values: str) -> Settings:
     return _settings(home, values)
 
 
+def home_folder() -> Path:
+    return Path(os.environ.get("INTERNSHIP_AGENT_HOME", "."))
+
+
 def load_settings(home: Path | None = None) -> Settings:
-    home = home or Path(os.environ.get("INTERNSHIP_AGENT_HOME", "."))
+    home = home or home_folder()
     values = _read_env(home / ".env")
     if key := values.get("ANTHROPIC_API_KEY"):
         # The Claude SDK reads its own key from the environment.

@@ -4,12 +4,10 @@ import shutil
 import stat
 import subprocess
 import sys
-from datetime import datetime
 from pathlib import Path
 
 import pytest
 
-from internship_agent.app import is_due
 from internship_agent.profile import Profile
 from internship_agent.settings import load_settings
 from internship_agent.telegram import TelegramChat
@@ -63,20 +61,6 @@ def test_emails_are_off_unless_switched_on(tmp_path: Path, monkeypatch) -> None:
     assert load_settings(tmp_path).send_emails is False
     (tmp_path / ".env").write_text("SEND_EMAILS=true\n", encoding="utf-8")
     assert load_settings(tmp_path).send_emails is True
-
-
-@pytest.mark.parametrize(
-    ("clock", "last_run", "expected"),
-    [
-        ("07:59", None, False),
-        ("08:00", None, True),
-        ("13:00", "2026-12-22", True),
-        ("13:00", "2026-12-23", False),
-    ],
-)
-def test_daily_run(clock: str, last_run: str | None, expected: bool) -> None:
-    now = datetime.fromisoformat(f"2026-12-23T{clock}")
-    assert is_due(now, "08:00", last_run) is expected
 
 
 def run_cli(*args: str, home: Path) -> subprocess.CompletedProcess[str]:

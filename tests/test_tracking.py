@@ -112,7 +112,7 @@ def world(tmp_path: Path, monkeypatch, profile, make_job, store: Store, cv):
 def test_from_the_inbox_to_a_stage(world, store: Store) -> None:
     Server.mails = [answer("We would like to invite you to an interview.")]
     with pytest.raises(KeyboardInterrupt):
-        serve(world.app(), world.chat, store, "00:00")
+        serve(world.app(), world.chat, "00:00")
     assert world.telegram.pressed == ["interview:1"]
     assert store.job(1).stage == "interview"
 
@@ -284,7 +284,7 @@ def test_an_answer_that_telegram_refuses_holds_nothing_up(world, store: Store, m
 
     monkeypatch.setattr(app.bot, "report_reply", refuse_first)
     with pytest.raises(KeyboardInterrupt):
-        serve(app, world.chat, store, "00:00")
+        serve(app, world.chat, "00:00")
     assert checks == ["received", "interview"], "one look, although one message was refused"
     assert world.telegram.pressed == ["interview:1"] and store.job(1).stage == "interview"
 
@@ -298,7 +298,7 @@ def test_a_broken_connection_does_not_repeat_the_look_at_once(world, store, monk
 
     monkeypatch.setattr(app, "check_replies", fail)
     with pytest.raises(KeyboardInterrupt):
-        serve(app, world.chat, store, "00:00")
+        serve(app, world.chat, "00:00")
     assert len(looks) == 1
 
 

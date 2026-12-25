@@ -112,7 +112,7 @@
     "rejection": "Ret"
   },
   "statusHint": {
-    "new": "Bulundu ama önerilmedi: ya karşılanmayan bir şart var, ya puanı alt sınırının altında ya da sırada bekliyor.",
+    "new": "Bulundu, henüz karar vermedin. Uygun olanlar günlük özette yazılır, Telegram'da /ara deyince de düğmeleriyle gelir.",
     "rejected": "İlandaki bir şey profiline uymuyor.",
     "offered": "Telegram'dan sana gönderildi. Yanıtını bekliyor.",
     "skipped": "Geç düğmesine bastın.",
@@ -202,7 +202,7 @@
     "activityEmpty": "Öneriler, mektuplar ve yanıtlar burada görünecek.",
     "automation": "Otomasyon",
     "schedule": "Zamanlama",
-    "scheduleValue": "Program çalışırken her gün {{time}}",
+    "scheduleValue": "Günlük çalışma açıksa ya da program çalışıyorsa her gün {{time}} (Polonya saati)",
     "scheduleOff": "Kapalı. Yalnızca sen isteyince arar",
     "assessments": "Değerlendirme",
     "assessedByAi": "En iyi ilanları yapay zekâ okuyor",
@@ -303,6 +303,7 @@
   "activity": {
     "found": "Bulundu",
     "offered": "Sana önerildi",
+    "notified": "Telegram'daki günlük özetinde yazıldı",
     "skipped": "Geçildi",
     "drafted": "Mektup hazırlandı",
     "cancelled": "Mektuptan vazgeçildi",
@@ -964,7 +965,7 @@
     "automation": "Otomasyon",
     "automationHint": ".env dosyandan okunur. Değiştirince InternOS'u yeniden başlat.",
     "schedule": "Günlük arama",
-    "scheduleValue": "“internship-agent start” çalışırken {{time}}",
+    "scheduleValue": "{{time}} (Polonya saati), “internship-agent daily on” dedikten sonra ya da “internship-agent start” çalışırken",
     "scheduleOff": "Kapalı (RUN_AT=off)",
     "emails": "Başvurular",
     "emailsReal": "Gönder'e bastıktan sonra mail ile gider",

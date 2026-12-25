@@ -25,6 +25,7 @@ import { Attention } from "./attention";
 const ACTIVITY_ICONS: Record<Exclude<Activity["kind"], "search">, AnyStatus | "answered"> = {
   found: "new",
   offered: "offered",
+  notified: "offered",
   skipped: "skipped",
   drafted: "draft",
   cancelled: "cancelled",

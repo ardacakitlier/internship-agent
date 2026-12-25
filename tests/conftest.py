@@ -5,6 +5,7 @@ import pytest
 import yaml
 from fastapi.testclient import TestClient
 
+from internship_agent import windows_task
 from internship_agent.cv_files import CvFiles
 from internship_agent.dashboard.api import create_app
 from internship_agent.models import Assessment, Decision, Job
@@ -29,6 +30,16 @@ def no_real_ai(monkeypatch, tmp_path_factory) -> None:
     # Nothing listens here, so a request that is not mocked fails and costs nothing.
     monkeypatch.setenv("ANTHROPIC_BASE_URL", "http://127.0.0.1:9")
     monkeypatch.setenv("ANTHROPIC_CONFIG_DIR", str(tmp_path_factory.mktemp("no-sign-in")))
+
+
+@pytest.fixture(autouse=True)
+def no_real_task(monkeypatch) -> None:
+    """No test may change what this computer starts by itself."""
+
+    def refuse(*arguments: str) -> None:
+        raise AssertionError(f"a test asked Windows: {arguments}")
+
+    monkeypatch.setattr(windows_task, "_schtasks", refuse)
 
 
 @pytest.fixture

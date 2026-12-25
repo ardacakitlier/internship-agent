@@ -28,6 +28,11 @@ class PretendTelegram:
         self.updates = 0
         self.outage = True
 
+    def write(self, text: str) -> None:
+        self.updates += 1
+        message = {"message_id": 1, "chat": {"id": 42}, "from": {"id": 42}, "text": text}
+        self.waiting.append({"update_id": self.updates, "message": message})
+
     def __call__(self, request: httpx.Request) -> httpx.Response:
         if request.url.host != "api.telegram.org":
             return httpx.Response(503)  # no timetable today
@@ -73,6 +78,7 @@ class OneJob:
 
 
 def test_a_whole_day(tmp_path: Path, monkeypatch, profile, make_job, store, cv) -> None:
+    """The daily search tells of the listing. Only the student's own search brings the buttons."""
     monkeypatch.setattr(app_module, "build_sources", lambda *_: [OneJob(make_job())])
     monkeypatch.setattr(app_module, "_RETRY_SECONDS", 0)
     monkeypatch.setenv("SEND_EMAILS", "false")
@@ -83,12 +89,16 @@ def test_a_whole_day(tmp_path: Path, monkeypatch, profile, make_job, store, cv) 
     app = App(load_settings(tmp_path), profile, client, store, chat, cv)
 
     with pytest.raises(KeyboardInterrupt):
-        serve(app, chat, store, run_at="00:00")
-
-    assert telegram.pressed == ["apply:1", "send:1"]
-    assert len(list((tmp_path / "private" / "outbox").glob("*.eml"))) == 1
+        serve(app, chat, run_at="00:00")
+    assert telegram.pressed == [] and store.draft(1) is None
     assert sum("Python Intern</b>" in text for text in telegram.sent) == 1, "one search a day"
     assert store.get_meta("last_run")
+
+    telegram.write("/search")
+    with pytest.raises(KeyboardInterrupt):
+        serve(app, chat, run_at="00:00")
+    assert telegram.pressed == ["apply:1", "send:1"]
+    assert len(list((tmp_path / "private" / "outbox").glob("*.eml"))) == 1
 
 
 def test_an_interrupted_email_is_asked_about_when_the_program_starts(
@@ -106,7 +116,7 @@ def test_an_interrupted_email_is_asked_about_when_the_program_starts(
     chat = TelegramChat(client, "1:token", "42")
 
     with pytest.raises(KeyboardInterrupt):
-        serve(App(load_settings(tmp_path), profile, client, store, chat, cv), chat, store, "00:00")
+        serve(App(load_settings(tmp_path), profile, client, store, chat, cv), chat, "00:00")
 
     assert telegram.pressed == ["insent:1"], "asked once, and nothing was sent"
     assert store.job(1).status == "applied"
@@ -126,7 +136,7 @@ def test_an_unexpected_problem_does_not_end_the_program(
     handle, handled = app.bot.handle, []
 
     def fail_once(event) -> None:
-        handled.append(event.action)
+        handled.extend([event.action] if event.action else [])
         if len(handled) == 1:
             store.save_draft(1, "jobs@example.com", Letter(subject="Hi", body="Text"), "hash")
             store.set_draft_status(1, "sending")
@@ -138,8 +148,9 @@ def test_an_unexpected_problem_does_not_end_the_program(
 
     monkeypatch.setattr(app.bot, "handle", fail_once)
     monkeypatch.setattr(app.bot.planner, "remind", remind)
+    telegram.write("/search")
     with pytest.raises(KeyboardInterrupt):
-        serve(app, chat, store, run_at="00:00")
+        serve(app, chat, run_at="00:00")
 
     assert telegram.pressed == ["apply:1", "insent:1"], "asked again whether it was sent"
     assert store.job(1).status == "applied"
@@ -180,7 +191,7 @@ def test_a_failure_loses_no_other_press_and_no_poll(
     monkeypatch.setattr(app.bot, "handle", handle)
     monkeypatch.setattr(app.bot, "ask_about_unconfirmed", ask)
     with pytest.raises(KeyboardInterrupt):
-        serve(app, chat, store, run_at="23:59")
+        serve(app, chat, run_at="23:59")
 
     assert handled == ["skip:1", "skip:2", "skip:3"]
     assert len(asked) == 1, "and again a minute later"

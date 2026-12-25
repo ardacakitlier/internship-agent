@@ -86,6 +86,25 @@ jobs:
       - run: python install.py
       - run: test -f src/internship_agent/dashboard/static/index.html
       - run: ${{ matrix.programs }}/internship-agent demo
+      - name: Windows takes the daily task, starts it, and lets go of it
+        if: runner.os == 'Windows'
+        run: |
+          mkdir private && cp profile.example.yaml private/profile.yaml
+          printf 'TELEGRAM_BOT_TOKEN=1:pretend\nTELEGRAM_CHAT_ID=1\nRUN_AT=23:59\n' > .env
+          agent=${{ matrix.programs }}/internship-agent
+          task="InternOS daily search"
+          $agent daily on
+          schtasks //Query //TN "$task" //XML | tee task.xml
+          grep pythonw.exe task.xml
+          grep HighestAvailable task.xml && exit 1  # Windows leaves the lowest rights out of the text.
+          schtasks //Change //TN "$task" //DISABLE && $agent daily | grep Paused
+          schtasks //Change //TN "$task" //ENABLE && $agent daily | grep 'is on'
+          schtasks //Run //TN "$task"  # Before 23:59, this start neither searches nor writes to anybody.
+          for _ in $(seq 30); do test -f private/run/daily.log && break; sleep 2; done
+          test -f private/run/daily.log && test ! -s private/run/daily.log
+          $agent daily off
+          schtasks //Query //TN "$task" && exit 1
+          rm -r private .env task.xml
 
   docker:
     runs-on: ubuntu-latest

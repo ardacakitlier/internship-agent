@@ -1377,7 +1377,8 @@
                   "rejection",
                   "waiting",
                   "planned",
-                  "unplanned"
+                  "unplanned",
+                  "notified"
                 ]
               }
             ],
@@ -4439,7 +4440,8 @@
               "rejection",
               "waiting",
               "planned",
-              "unplanned"
+              "unplanned",
+              "notified"
             ],
             "title": "Kind"
           },

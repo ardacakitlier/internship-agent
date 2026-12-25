@@ -2,7 +2,6 @@
 
 import logging
 import time
-import traceback
 from collections.abc import Sequence
 from contextlib import suppress
 from datetime import UTC, date, datetime, timedelta
@@ -15,7 +14,9 @@ from .assistant import ClaudeAssistant
 from .bot import Bot
 from .budget import AiBudget, open_ledger
 from .cv_files import CvFiles
+from .daily import Daily
 from .discovery import Discovery, build_sources
+from .errors import place_of
 from .ics import CalendarError, download, read_calendar
 from .inbox import InboxError, open_inbox
 from .mailer import FileMailer, GmailMailer, Mailer
@@ -113,6 +114,11 @@ class App:
     def search(self) -> SearchResult | None:
         return self.discovery.search()
 
+    def daily(self, run_at: str | None) -> Daily:
+        """The search that begins by itself. It only tells: the cards with buttons need /search."""
+        lock = self._settings.daily_lock
+        return Daily(self._store, self._profile, self._chat, self.search, run_at, lock)
+
     def search_and_offer(self) -> None:
         result = self.search()
         if result is None:
@@ -197,13 +203,6 @@ class App:
         return True
 
 
-def _place_of(error: Exception) -> str:
-    """Without the message, which could quote an email or a listing."""
-    steps = traceback.extract_tb(error.__traceback__)[-4:]
-    places = " > ".join(f"{Path(step.filename).name}:{step.lineno}" for step in steps)
-    return f"{type(error).__name__} at {places}"
-
-
 def first_day(applications: Sequence[SentApplication], read_at: str | None) -> date:
     """Where to start reading. Everything is new for an application that was not open last time."""
     last = datetime.fromisoformat(read_at) if read_at else None
@@ -215,16 +214,11 @@ def first_day(applications: Sequence[SentApplication], read_at: str | None) -> d
     return (since - timedelta(days=2)).date()
 
 
-def is_due(now: datetime, run_at: str | None, last_run: str | None) -> bool:
-    """Once a day after run_at, also when the computer was asleep at that moment. None: never."""
-    if run_at is None:
-        return False
-    hour, minute = map(int, run_at.split(":"))
-    return now.date().isoformat() != last_run and (now.hour, now.minute) >= (hour, minute)
-
-
-def serve(app: App, chat: TelegramChat, store: Store, run_at: str | None) -> None:
-    searches = f"Search every day at {run_at}" if run_at else "No daily search (RUN_AT=off)"
+def serve(app: App, chat: TelegramChat, run_at: str | None) -> None:
+    daily = app.daily(run_at)
+    searches = (
+        f"Search every day at {run_at} in Poland" if run_at else "No daily search (RUN_AT=off)"
+    )
     log.info("Running. %s. Stop with Ctrl+C.", searches)
     is_unclear = True  # An email may have been on its way when the program ended.
     problem_told_on: date | None = None
@@ -244,10 +238,7 @@ def serve(app: App, chat: TelegramChat, store: Store, run_at: str | None) -> Non
             if now >= next_reminders:
                 next_reminders = now + _REMINDERS_EVERY
                 app.bot.planner.remind(datetime.now(UTC))
-            if is_due(now, run_at, store.get_meta("last_run")):
-                # Saved first: a search that crashes must not repeat, and bill, in a loop.
-                store.set_meta("last_run", now.date().isoformat())
-                app.search_and_offer()
+            daily.step(datetime.now(UTC))
             if now >= next_replies:
                 # Set first: a failure must not keep the buttons waiting, again and again.
                 next_replies = now + _REPLIES_EVERY
@@ -264,7 +255,7 @@ def serve(app: App, chat: TelegramChat, store: Store, run_at: str | None) -> Non
             time.sleep(_RETRY_SECONDS)
         except Exception as error:
             # A strange listing or email must not end the program without anybody noticing.
-            log.error("Unexpected problem, going on: %s", _place_of(error))
+            log.error("Unexpected problem, going on: %s", place_of(error))
             if problem_told_on != date.today():
                 problem_told_on = date.today()
                 with suppress(TelegramError):

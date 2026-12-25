@@ -525,7 +525,9 @@ def _last_uses(store: ReadOnlyStore) -> dict[schemas.Integration, schemas.Integr
     uses: dict[schemas.Integration, schemas.IntegrationUse] = {}
     if ai := store.last_ai_result():
         uses["claude"] = schemas.IntegrationUse(worked=ai[0], at=datetime.fromisoformat(ai[1]))
-    if offer := store.last_event(["offered"]):  # Noted after Telegram accepted the message.
+    if offer := store.last_event(
+        ["offered", "notified"]
+    ):  # Noted after Telegram accepted the message.
         uses["telegram"] = schemas.IntegrationUse(worked=True, at=as_time(offer.at))
     if mail := store.last_mail_result():
         # A refused recipient still means that Gmail accepted the sign-in.
