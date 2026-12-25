@@ -33,8 +33,7 @@ def home(tmp_path, monkeypatch, profile, make_job, cv):
     jobs = [make_job(title=f"Python Intern {n}", url=f"https://x.example/{n}") for n in range(14)]
     monkeypatch.setattr(app_module, "build_sources", lambda *_: [Source(*jobs)])
     offline = httpx.MockTransport(lambda _: httpx.Response(503))
-    for module in (app_module, cli):
-        monkeypatch.setattr(module, "http_client", lambda: httpx.Client(transport=offline))
+    monkeypatch.setattr(cli, "http_client", lambda: httpx.Client(transport=offline))
     monkeypatch.setenv("INTERNSHIP_AGENT_HOME", str(tmp_path))
     monkeypatch.setenv("SEND_EMAILS", "false")
     return tmp_path

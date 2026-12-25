@@ -104,6 +104,33 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/search": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Search State
+         * @description How far the search is that runs now, whether one can start, and the last ones.
+         */
+        get: operations["search_state_api_v1_search_get"];
+        put?: never;
+        /**
+         * Start Search
+         * @description Read the public pages of all sources, and compare what is new with the profile.
+         *
+         *     Always with the fixed rules, so it is free in every AI mode. It never applies, sends an
+         *     email or a message, and it changes nothing that the student decided.
+         */
+        post: operations["start_search_api_v1_search_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/applications": {
         parameters: {
             query?: never;
@@ -876,6 +903,16 @@ export interface components {
             /** Count */
             count: number;
         };
+        /** CountedPosition */
+        CountedPosition: {
+            /**
+             * Value
+             * @enum {string}
+             */
+            value: "backend" | "frontend" | "fullstack" | "mobile" | "data" | "ai" | "infrastructure" | "testing" | "security" | "embedded" | "software" | "support" | "other";
+            /** Count */
+            count: number;
+        };
         /** CountedSkill */
         CountedSkill: {
             /** Options */
@@ -1220,6 +1257,47 @@ export interface components {
              */
             problem: ("sign_in" | "key" | "permission" | "credit" | "model" | "busy" | "connection" | "other") | null;
         };
+        /**
+         * FinishedSearch
+         * @description Searches before version 8 of the database did not record what is null here.
+         */
+        FinishedSearch: {
+            /** Id */
+            id: number;
+            /** Origin */
+            origin: ("daily" | "panel") | null;
+            /** Started At */
+            started_at: string | null;
+            /**
+             * Finished At
+             * Format: date-time
+             */
+            finished_at: string;
+            /**
+             * Listings
+             * @description Suitable internships that the sources showed
+             */
+            listings: number | null;
+            /**
+             * New
+             * @description Openings that were not known before
+             */
+            new: number;
+            /**
+             * Known
+             * @description Seen before, or shown by a second source
+             */
+            known: number | null;
+            /**
+             * Suitable
+             * @description Recommended, among all that were shown
+             */
+            suitable: number | null;
+            /** Failed Sources */
+            failed_sources: number;
+            /** Readings */
+            readings: components["schemas"]["Reading"][] | null;
+        };
         /** FreeTime */
         FreeTime: {
             /** Start */
@@ -1343,6 +1421,23 @@ export interface components {
              * @enum {string}
              */
             status: "new" | "rejected" | "offered" | "skipped" | "applied";
+            /**
+             * Position
+             * @description The kind of work that the title names
+             * @enum {string}
+             */
+            position: "backend" | "frontend" | "fullstack" | "mobile" | "data" | "ai" | "infrastructure" | "testing" | "security" | "embedded" | "software" | "support" | "other";
+            /**
+             * Listing
+             * @description 'closed': the company's own page does not show it any more. 'expired': the last day is over. 'unseen': no source has shown it for 30 days
+             * @enum {string}
+             */
+            listing: "listed" | "closed" | "expired" | "unseen";
+            /**
+             * Beginners
+             * @description Only when the listing itself says that they are welcome
+             */
+            beginners: ("first_year" | "no_experience") | null;
             /** Application */
             application: ("offered" | "draft" | "sending" | "unconfirmed" | "failed" | "cancelled" | "skipped" | "applied" | "interview" | "job_offer" | "rejection") | null;
             /** @description Null until the listing is assessed */
@@ -1360,6 +1455,11 @@ export interface components {
             found_at: string | null;
             /** Posted At */
             posted_at: string | null;
+            /**
+             * Closes On
+             * @description The last day to apply, when the listing says so
+             */
+            closes_on: string | null;
             /**
              * Url
              * @description Null when the link is not a web address
@@ -1433,6 +1533,8 @@ export interface components {
         JobFilterOptions: {
             /** Locations */
             locations: components["schemas"]["Counted"][];
+            /** Positions */
+            positions: components["schemas"]["CountedPosition"][];
             /** Statuses */
             statuses: {
                 [key: string]: number;
@@ -1478,6 +1580,23 @@ export interface components {
              * @enum {string}
              */
             status: "new" | "rejected" | "offered" | "skipped" | "applied";
+            /**
+             * Position
+             * @description The kind of work that the title names
+             * @enum {string}
+             */
+            position: "backend" | "frontend" | "fullstack" | "mobile" | "data" | "ai" | "infrastructure" | "testing" | "security" | "embedded" | "software" | "support" | "other";
+            /**
+             * Listing
+             * @description 'closed': the company's own page does not show it any more. 'expired': the last day is over. 'unseen': no source has shown it for 30 days
+             * @enum {string}
+             */
+            listing: "listed" | "closed" | "expired" | "unseen";
+            /**
+             * Beginners
+             * @description Only when the listing itself says that they are welcome
+             */
+            beginners: ("first_year" | "no_experience") | null;
             /** Application */
             application: ("offered" | "draft" | "sending" | "unconfirmed" | "failed" | "cancelled" | "skipped" | "applied" | "interview" | "job_offer" | "rejection") | null;
             /** @description Null until the listing is assessed */
@@ -1495,6 +1614,11 @@ export interface components {
             found_at: string | null;
             /** Posted At */
             posted_at: string | null;
+            /**
+             * Closes On
+             * @description The last day to apply, when the listing says so
+             */
+            closes_on: string | null;
         };
         /**
          * KeywordParts
@@ -1875,6 +1999,23 @@ export interface components {
             percent: number | null;
         };
         /**
+         * Reading
+         * @description How one company page or service was read.
+         */
+        Reading: {
+            /** Provider */
+            provider: string;
+            /** Name */
+            name: string;
+            /**
+             * Listings
+             * @default 0
+             */
+            listings: number;
+            /** Problem */
+            problem?: ("unreachable" | "refused" | "forbidden" | "missing" | "changed" | "partial" | "settings") | null;
+        };
+        /**
          * Requirement
          * @description What the listing demands besides skills, compared with the profile of today.
          */
@@ -1924,6 +2065,68 @@ export interface components {
             minimum: number;
             /** @description How `skills` was counted. Null when the AI judged it, or when the count is another one today because the profile or the rules changed */
             keywords: components["schemas"]["KeywordParts"] | null;
+        };
+        /**
+         * SearchProgress
+         * @description Of the search that runs now, or ran last.
+         */
+        SearchProgress: {
+            /** Is Running */
+            is_running: boolean;
+            /**
+             * Stage
+             * @enum {string}
+             */
+            stage: "timetable" | "sources" | "judging" | "done" | "offline" | "failed";
+            /**
+             * Origin
+             * @enum {string}
+             */
+            origin: "daily" | "panel";
+            /**
+             * Started At
+             * Format: date-time
+             */
+            started_at: string;
+            /**
+             * Total
+             * @description Sources. Every company counts as one
+             */
+            total: number;
+            /**
+             * Readings
+             * @description Those that are done, in this order
+             */
+            readings: components["schemas"]["Reading"][];
+        };
+        /** SearchStarted */
+        SearchStarted: {
+            /** Has Started */
+            has_started: boolean;
+        };
+        /** SearchView */
+        SearchView: {
+            /**
+             * Blocked
+             * @description Null when a search can start now
+             */
+            blocked: ("demo" | "profile" | "running" | "pause") | null;
+            /**
+             * Next At
+             * @description When the pause after the last search is over
+             */
+            next_at: string | null;
+            /**
+             * Sources
+             * @description That a search would read. Null without a profile
+             */
+            sources: number | null;
+            progress: components["schemas"]["SearchProgress"] | null;
+            /**
+             * History
+             * @description The newest first
+             */
+            history: components["schemas"]["FinishedSearch"][];
         };
         /** SettingsView */
         SettingsView: {
@@ -2217,6 +2420,7 @@ export interface operations {
                 workplace?: ("remote" | "hybrid" | "office") | null;
                 location?: string | null;
                 min_score?: number | null;
+                position?: ("backend" | "frontend" | "fullstack" | "mobile" | "data" | "ai" | "infrastructure" | "testing" | "security" | "embedded" | "software" | "support" | "other") | null;
                 /** @description Only recommended listings that are still listed, not answered and not being sent. With `min_score`, these are the strong matches of the overview */
                 open_match?: boolean;
                 sort?: "score" | "found" | "posted" | "company";
@@ -2355,6 +2559,127 @@ export interface operations {
             };
             /** @description A parameter is not valid */
             422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorAnswer"];
+                };
+            };
+            /** @description Local data cannot be read */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorAnswer"];
+                };
+            };
+        };
+    };
+    search_state_api_v1_search_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SearchView"];
+                };
+            };
+            /** @description Asked by another website */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorAnswer"];
+                };
+            };
+            /** @description A parameter is not valid */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorAnswer"];
+                };
+            };
+            /** @description Local data cannot be read */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorAnswer"];
+                };
+            };
+        };
+    };
+    start_search_api_v1_search_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SearchStarted"];
+                };
+            };
+            /** @description Asked by another website */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorAnswer"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorAnswer"];
+                };
+            };
+            /** @description Another search is running */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorAnswer"];
+                };
+            };
+            /** @description A parameter is not valid */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorAnswer"];
+                };
+            };
+            /** @description The last one was minutes ago */
+            429: {
                 headers: {
                     [name: string]: unknown;
                 };

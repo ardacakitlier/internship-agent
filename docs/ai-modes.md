@@ -34,6 +34,7 @@ Listings are read by `claude-haiku-5-5` and letters are written by `claude-opus-
   same time cannot both take the last one.
 - `start`, `/search`, `preview`, letters and changes to letters share one count. Restarting or
   searching again does not start it anew. Days and months begin at midnight in Warsaw.
+- A search that you start in the dashboard uses rules only, in every mode. It sends no paid request.
 - A failed or interrupted request counts, because it is unknown whether it was billed. A request
   that could not be sent, for example without credentials, does not.
 - The library's automatic retries are off, so one counted request is one request. The API itself may

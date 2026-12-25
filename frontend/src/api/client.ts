@@ -20,8 +20,13 @@ export type JobSummary = Schemas["JobSummary"];
 export type Match = Schemas["Match"];
 export type Overview = Schemas["Overview"];
 export type PlannedInterview = Schemas["PlannedInterview"];
+export type Position = Schemas["JobSummary"]["position"];
 export type ProfileView = Schemas["ProfileView"];
 export type Quota = Schemas["Quota"];
+export type FinishedSearch = Schemas["FinishedSearch"];
+export type Reading = Schemas["Reading"];
+export type SearchProgress = Schemas["SearchProgress"];
+export type SearchView = Schemas["SearchView"];
 export type SettingsView = Schemas["SettingsView"];
 export type Usage = Schemas["Usage"];
 
@@ -65,23 +70,39 @@ function codeOf(body: unknown): string {
   return typeof error?.code === "string" ? error.code : "unknown";
 }
 
-/** Only ever reads. The API has no other method. */
+async function ask(address: string, init: RequestInit): Promise<unknown> {
+  let response: Response;
+  try {
+    response = await fetch(address, init);
+  } catch (error) {
+    if (init.signal?.aborted) throw error;
+    throw new ApiError("offline", 0);
+  }
+  const body: unknown = await response.json().catch(() => null);
+  if (!response.ok) throw new ApiError(codeOf(body), response.status);
+  return body;
+}
+
+/** Everything else than a search only reads. */
 export async function get<P extends Path>(
   path: P,
   options: { query?: QueryOf<P>; id?: number; signal?: AbortSignal } = {},
 ): Promise<Answer<P>> {
   const address = path.replace("{job_id}", String(options.id));
-  let response: Response;
-  try {
-    response = await fetch(toAddress(address, options.query ?? {}), {
-      headers: { Accept: "application/json" },
-      signal: options.signal ?? null,
-    });
-  } catch (error) {
-    if (options.signal?.aborted) throw error;
-    throw new ApiError("offline", 0);
-  }
-  const body: unknown = await response.json().catch(() => null);
-  if (!response.ok) throw new ApiError(codeOf(body), response.status);
+  const body = await ask(toAddress(address, options.query ?? {}), {
+    headers: { Accept: "application/json" },
+    signal: options.signal ?? null,
+  });
   return body as Answer<P>;
+}
+
+/**
+ * Starts the free search for listings, the only thing that the pages can start. The API wants a
+ * header that no other website can send.
+ */
+export async function startSearch(): Promise<void> {
+  await ask("/api/v1/search", {
+    method: "POST",
+    headers: { Accept: "application/json", "X-InternOS": "1" },
+  });
 }

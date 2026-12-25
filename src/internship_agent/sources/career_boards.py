@@ -1,49 +1,26 @@
-"""Company career pages, through the public APIs their hiring systems offer. No keys needed."""
+"""Company career pages: through the public APIs of their hiring systems, or on a site of their own.
+
+No keys are needed. The companies stand in `companies.py`.
+"""
 
 import html
 from collections.abc import Callable, Iterable, Sequence
-from concurrent.futures import ThreadPoolExecutor
-from datetime import datetime
+from concurrent.futures import ThreadPoolExecutor, as_completed
+from datetime import UTC, datetime
 from typing import Any
 
 import httpx
 
 from ..filters import mentions_remote
-from ..models import Job, Workplace
+from ..models import Job, Reading, Workplace
 from ..profile import Board
 from ..text import html_to_text
-from . import JobFilter, SourceError
-
-# Companies that had open jobs in Warsaw when this list was made (December 2026).
-# Add your own under extra_boards in private/profile.yaml.
-DEFAULT_BOARDS: tuple[Board, ...] = tuple(
-    Board(provider=provider, token=token, company=company)  # type: ignore[arg-type]
-    for provider, token, company in (
-        ("ashby", "elevenlabs", "ElevenLabs"),
-        ("ashby", "snowflake", "Snowflake"),
-        ("ashby", "zowie", "Zowie"),
-        ("greenhouse", "asana", "Asana"),
-        ("greenhouse", "hellofresh", "HelloFresh"),
-        ("greenhouse", "lyft", "Lyft"),
-        ("greenhouse", "mongodb", "MongoDB"),
-        ("greenhouse", "okta", "Okta"),
-        ("greenhouse", "point72", "Point72"),
-        ("greenhouse", "purestorage", "Pure Storage"),
-        ("greenhouse", "sumup", "SumUp"),
-        ("greenhouse", "wolt", "Wolt"),
-        ("lever", "palantir", "Palantir"),
-        ("lever", "veeva", "Veeva"),
-        ("smartrecruiters", "BoschGroup", "Bosch"),
-        ("smartrecruiters", "CDPROJEKTRED", "CD PROJEKT RED"),
-        ("smartrecruiters", "DeliveryHero", "Delivery Hero"),
-        ("smartrecruiters", "HMGroup", "H&M Group"),
-        ("smartrecruiters", "PeopleCanFly", "People Can Fly"),
-        ("smartrecruiters", "SGS", "SGS"),
-    )
-)
+from . import JobFilter, PartialResult, Report, SourceError, problem_of
+from .company_sites import SITES
 
 SMARTRECRUITERS = "https://api.smartrecruiters.com/v1/companies"
 _PAGE = 100
+_AT_ONCE = 6
 
 
 def _id(provider: str, item: Any) -> str:
@@ -51,7 +28,11 @@ def _id(provider: str, item: Any) -> str:
 
 
 def _date(value: str | None) -> datetime | None:
-    return datetime.fromisoformat(value) if value else None
+    """None when it cannot be read: dates are only shown, and no reason to lose a whole company."""
+    try:
+        return datetime.fromisoformat(value) if value else None
+    except ValueError:
+        return None
 
 
 def _workplace(value: object) -> Workplace | None:
@@ -74,6 +55,7 @@ def parse_greenhouse(data: Any, company: str) -> list[Job]:
             description=html_to_text(html.unescape(item.get("content") or "")),
             is_remote=mentions_remote((item.get("location") or {}).get("name") or ""),
             posted_at=_date(item.get("first_published")),
+            closes_at=_date(item.get("application_deadline")),
         )
         for item in data["jobs"]
     ]
@@ -165,6 +147,31 @@ def parse_smartrecruiters_details(data: Any) -> str:
     return "\n".join(parts)
 
 
+def parse_workable(data: Any, company: str) -> list[Job]:
+    jobs = []
+    for item in data["jobs"]:
+        places = [
+            ", ".join(part for part in (place.get("city"), place.get("country")) if part)
+            for place in item.get("locations") or [item]
+        ]
+        posted = _date(item.get("published_on"))
+        jobs.append(
+            Job(
+                source="workable",
+                title=item["title"],
+                company=company,
+                provider_id=f"workable:{item['shortcode']}",
+                team=item.get("department") or "",
+                location=" / ".join(dict.fromkeys(place for place in places if place)),
+                url=item["url"],
+                description=html_to_text(item.get("description") or ""),
+                is_remote=bool(item.get("telecommuting")),
+                posted_at=posted.replace(tzinfo=UTC) if posted else None,
+            )
+        )
+    return jobs
+
+
 class CareerBoards:
     name = "career pages"
 
@@ -176,27 +183,49 @@ class CareerBoards:
             "ashby": self._ashby,
             "lever": self._lever,
             "smartrecruiters": self._smartrecruiters,
+            "workable": self._workable,
         }
 
-    def fetch(self, wanted: JobFilter) -> Sequence[Job]:
-        jobs: list[Job] = []
-        failed: list[str] = []
+    def __len__(self) -> int:
+        return len(self._boards)
 
-        def read(board: Board) -> list[Job] | None:
-            try:
-                return self._fetchers[board.provider](board, wanted)
-            except (httpx.HTTPError, KeyError, TypeError, ValueError):
-                return None
-
-        with ThreadPoolExecutor(max_workers=6) as pool:
-            for board, found in zip(self._boards, pool.map(read, self._boards), strict=True):
-                if found is None:
-                    failed.append(board.company)
-                else:
-                    jobs += found
+    def fetch(self, wanted: JobFilter, report: Report = lambda _: None) -> Sequence[Job]:
+        """`report` is called for each company as soon as it was read, on the thread of `fetch`."""
+        found: dict[int, list[Job]] = {}
+        failed: set[int] = set()
+        with ThreadPoolExecutor(max_workers=_AT_ONCE) as pool:
+            reads = {
+                pool.submit(self._read, board, wanted): place
+                for place, board in enumerate(self._boards)
+            }
+            for read in as_completed(reads):
+                board = self._boards[reads[read]]
+                try:
+                    jobs = read.result()
+                    problem = None
+                except (SourceError, httpx.HTTPError, KeyError, TypeError, ValueError) as error:
+                    jobs = error.jobs if isinstance(error, PartialResult) else []
+                    problem = problem_of(error)
+                    failed.add(reads[read])
+                found[reads[read]] = jobs
+                report(
+                    Reading(
+                        provider=board.provider,
+                        name=board.company,
+                        listings=len(jobs),
+                        problem=problem,
+                    )
+                )
+        # In the order of the list, whoever answered first, so that two searches do the same.
+        jobs = [job for place in sorted(found) for job in found[place]]
         if failed:
-            raise PartialResult(jobs, failed)
+            raise PartialResult(jobs, [self._boards[place].company for place in sorted(failed)])
         return jobs
+
+    def _read(self, board: Board, wanted: JobFilter) -> list[Job]:
+        if board.provider in SITES:
+            return SITES[board.provider](self._client, board, wanted)
+        return self._fetchers[board.provider](board, wanted)
 
     def _get(self, url: str, **params: str | int) -> Any:
         response = self._client.get(url, params=params)
@@ -217,6 +246,12 @@ class CareerBoards:
         url = f"https://api.lever.co/v0/postings/{board.token}"
         return [j for j in parse_lever(self._get(url, mode="json"), board.company) if wanted(j)]
 
+    def _workable(self, board: Board, wanted: JobFilter) -> list[Job]:
+        """The address is from their help pages: help.workable.com, article 115012771647."""
+        url = f"https://www.workable.com/api/accounts/{board.token}"
+        data = self._get(url, details="true")
+        return [job for job in parse_workable(data, board.company) if wanted(job)]
+
     def _smartrecruiters(self, board: Board, wanted: JobFilter) -> list[Job]:
         """The list has no descriptions, so those are fetched for wanted jobs only."""
         url = f"{SMARTRECRUITERS}/{board.token}/postings"
@@ -232,11 +267,3 @@ class CareerBoards:
             details = self._get(f"{url}/{job.url.rsplit('/', 1)[1]}")
             job.description = parse_smartrecruiters_details(details)
         return jobs
-
-
-class PartialResult(SourceError):
-    """Some boards failed. The jobs from the others are still used."""
-
-    def __init__(self, jobs: list[Job], failed: list[str]) -> None:
-        super().__init__(", ".join(failed))
-        self.jobs = jobs

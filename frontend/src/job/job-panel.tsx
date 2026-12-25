@@ -23,6 +23,7 @@ import { useFormat } from "@/lib/format";
 import { EligibilityLabel, Requirements } from "./eligibility";
 import { NotRecorded, SourceName, Unknown, WeeklyTravel, WorkText } from "./facts";
 import { InterviewFacts } from "./interview";
+import { ListingNotes } from "./listing";
 import { ScoreMeter } from "./score";
 import { JobStatusIcon, JobStatusLabel } from "./status";
 import { useJobPanel } from "./use-job-panel";
@@ -357,6 +358,7 @@ function Details({ job }: { job: JobDetail }) {
   return (
     <Section title={t("job.facts")}>
       <Facts className="-mx-4 -my-2.5">
+        <Fact name={t("discover.field")}>{t(`analytics.position.${job.position}`)}</Fact>
         <Fact name={t("job.place")}>{job.location || <Unknown />}</Fact>
         <Fact name={t("job.office")}>{job.office_address ?? <Unknown />}</Fact>
         <Fact name={t("job.work")}>
@@ -374,6 +376,9 @@ function Details({ job }: { job: JobDetail }) {
         </Fact>
         <Fact name={t("job.posted")}>
           {job.posted_at ? format.date(job.posted_at) : <Unknown />}
+        </Fact>
+        <Fact name={t("job.closes")}>
+          {job.closes_on ? format.day(job.closes_on) : <Unknown />}
         </Fact>
         <Fact name={t("job.found")}>
           {job.found_at ? format.dateTime(job.found_at) : <NotRecorded />}
@@ -438,6 +443,9 @@ function Listing({ job }: { job: JobDetail }) {
           {job.title}
         </h2>
         <p className="mt-0.5 text-muted wrap-anywhere">{job.company || t("common.noCompany")}</p>
+        <p className="mt-2 flex flex-wrap gap-x-4 gap-y-1 empty:hidden">
+          <ListingNotes job={job} />
+        </p>
 
         {job.match && <TwoAnswers job={job} match={job.match} />}
 

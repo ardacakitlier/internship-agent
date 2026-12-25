@@ -1,9 +1,9 @@
 """Data that moves between the sources, the scorer and the chat."""
 
-from datetime import datetime
+from datetime import datetime, timedelta
 from typing import Literal
 
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, ConfigDict, Field
 
 Cefr = Literal["A1", "A2", "B1", "B2", "C1", "C2"]
 CEFR_ORDER: tuple[Cefr, ...] = ("A1", "A2", "B1", "B2", "C1", "C2")
@@ -25,6 +25,7 @@ class Job(BaseModel):
     is_remote: bool = False
     workplace: Workplace | None = None  # when the source says it; see workplace.py
     posted_at: datetime | None = None
+    closes_at: datetime | None = None  # when the source says it; see deadline.py
     lat: float | None = None
     lon: float | None = None
 
@@ -102,3 +103,43 @@ class Decision(BaseModel):
     eligibility: Eligibility | None = None
     # Which state of the profile this was judged with. Decisions of older versions do not say.
     profile_key: str | None = None
+
+
+# Why a source could not be read. 'refused': the site does not want programs now. 'forbidden': its
+# robots.txt says so. 'changed': it answered with something that this program does not understand.
+# 'partial': some of its listings are missing.
+SourceProblem = Literal[
+    "unreachable", "refused", "forbidden", "missing", "changed", "partial", "settings"
+]
+SearchOrigin = Literal["daily", "panel"]
+# 'offline': no source at all could be read. 'failed': a mistake in the program.
+SearchStage = Literal["timetable", "sources", "judging", "done", "offline", "failed"]
+_AT_WORK: tuple[SearchStage, ...] = ("timetable", "sources", "judging")
+# Every step of a search says that it goes on. After this long, the program was closed in between.
+_LONGEST_SILENCE = timedelta(minutes=5)
+
+
+class Reading(BaseModel):
+    """How one company page or service was read."""
+
+    model_config = ConfigDict(frozen=True)
+
+    provider: str  # as in Job.source, for example 'greenhouse'
+    name: str  # the company, or the service itself
+    listings: int = 0  # internships in a suitable place, before anything is compared
+    problem: SourceProblem | None = None
+
+
+class SearchProgress(BaseModel):
+    """Kept in the database, so that every program that uses it sees the same search."""
+
+    token: str
+    origin: SearchOrigin
+    started_at: datetime
+    updated_at: datetime
+    stage: SearchStage = "timetable"
+    total: int = 0  # sources
+    readings: list[Reading] = []
+
+    def is_running(self, now: datetime) -> bool:
+        return self.stage in _AT_WORK and now - self.updated_at < _LONGEST_SILENCE

@@ -14,6 +14,20 @@ from internship_agent.filters import is_internship_title, is_reachable, passes
         "Praktykant ds. IT",
         "Graduate Trainee, Engineering",
         "Working Student - Backend",
+        "Student - QA / Software Testing",
+        "Tester manualny (student)",
+        "Studentka / Student IT Support",
+        "Praca dla studentów - helpdesk",
+        "Program stażowy: analiza danych i SQL",
+        "Letnie praktyki w cyberbezpieczeństwie",
+        "Uczestnik praktyk - Business Intelligence",
+        "Summer Program 2027 - Technology",
+        "Summer Analyst, Engineering",
+        "Student Program - Cloud & DevOps",
+        "IT Apprentice",
+        "Technical Support Placement Student",
+        "Off-Cycle Internship, Data",
+        "Spring Week - Software Engineering",
     ],
 )
 def test_recognises_internships(title: str) -> None:
@@ -29,6 +43,14 @@ def test_recognises_internships(title: str) -> None:
         "Internship Program Manager",
         "Koordynator praktyk studenckich",
         "Stażowy",
+        "Student Success Manager",
+        "Student Recruitment Specialist",
+        "Senior Engineer, Student Tools",
+        "Mentor stażystów",
+        "Opiekun praktykantów",
+        "Junior Software Engineer",
+        "Graduate Software Engineer",
+        "Staż pracy min. 2 lata - programista",
     ],
 )
 def test_ignores_other_jobs(title: str) -> None:
@@ -52,6 +74,12 @@ def test_years_of_experience_is_not_an_internship(make_job) -> None:
         ("Remote - USA", True, False),
         ("New York", True, False),
         ("", True, True),
+        ("Poland", False, True),
+        ("Polska", False, True),
+        ("Poland, Multiple Locations, Multiple Locations", False, True),
+        ("Berlin / Poland", False, True),
+        ("Kraków, Poland", False, False),
+        ("Poland, Gdańsk", False, False),
     ],
 )
 def test_reachable_places(make_job, location: str, is_remote: bool, expected: bool) -> None:

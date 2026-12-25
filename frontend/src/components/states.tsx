@@ -14,7 +14,19 @@ const KNOWN_ERRORS = [
   "database_unavailable",
   "invalid_request",
   "other_site",
+  "demo_only",
+  "search_running",
+  "search_too_soon",
 ] as const;
+
+/** What went wrong and what helps, for every problem that the API can name. */
+export function useErrorText(): (error: Error) => string {
+  const { t } = useTranslation();
+  return (error) => {
+    const code = error instanceof ApiError ? error.code : "unknown";
+    return t(`errors.${KNOWN_ERRORS.find((one) => one === code) ?? "unknown"}`);
+  };
+}
 
 interface EmptyProps {
   icon?: LucideIcon;
@@ -43,8 +55,7 @@ interface ErrorProps {
 
 export function ErrorState({ error, onRetry, className }: ErrorProps) {
   const { t } = useTranslation();
-  const code = error instanceof ApiError ? error.code : "unknown";
-  const known = KNOWN_ERRORS.find((one) => one === code) ?? "unknown";
+  const textOf = useErrorText();
   return (
     <div
       role="alert"
@@ -52,7 +63,7 @@ export function ErrorState({ error, onRetry, className }: ErrorProps) {
     >
       <TriangleAlert className="mb-3 size-5 text-error" aria-hidden />
       <p className="font-medium">{t("errors.title")}</p>
-      <p className="mt-1 max-w-md text-sm text-muted">{t(`errors.${known}`)}</p>
+      <p className="mt-1 max-w-md text-sm text-muted">{textOf(error)}</p>
       <Button className="mt-4" onClick={onRetry}>
         <RefreshCw aria-hidden />
         {t("common.retry")}

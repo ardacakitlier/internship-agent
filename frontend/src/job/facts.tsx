@@ -4,11 +4,15 @@ import type { JobSummary } from "@/api/client";
 /** 'greenhouse' and 'linkedin alert' as the names people know. */
 const SOURCE_NAMES: Record<string, string> = {
   adzuna: "Adzuna",
+  amazon: "Amazon",
   ashby: "Ashby",
   greenhouse: "Greenhouse",
   lever: "Lever",
   linkedin: "LinkedIn",
+  microsoft: "Microsoft",
   smartrecruiters: "SmartRecruiters",
+  successfactors: "SuccessFactors",
+  workable: "Workable",
 };
 
 export function SourceName({ source }: { source: string }) {

@@ -1,7 +1,7 @@
 import { render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { createMemoryRouter, RouterProvider } from "react-router";
-import { vi } from "vitest";
+import { createBrowserRouter, RouterProvider } from "react-router";
+import { onTestFinished, vi } from "vitest";
 import { createQueryClient } from "@/api/queries";
 import "@/i18n";
 import { Providers } from "@/providers";
@@ -18,6 +18,8 @@ const ANSWERS: Record<string, Answer> = {
   "jobs/filters": data.filterOptions,
   "jobs/1": data.jobDetail,
   "jobs/2": data.unknownDetail,
+  search: data.search,
+  "POST search": { has_started: true },
   applications: data.applications,
   calendar: data.calendar,
   commute: data.commute,
@@ -32,13 +34,14 @@ const ANSWERS: Record<string, Answer> = {
 /** The whole app at one address, with an API that only exists here. */
 export function openApp(address: string, changed: Record<string, Answer> = {}) {
   const answers = { ...ANSWERS, ...changed };
-  const requests: { path: string; query: URLSearchParams; method: string }[] = [];
+  const requests: { path: string; query: URLSearchParams; method: string; headers: Headers }[] = [];
 
   vi.stubGlobal("fetch", (input: string, init?: RequestInit) => {
     const url = new URL(input, "http://127.0.0.1");
     const path = url.pathname.replace("/api/v1/", "");
-    requests.push({ path, query: url.searchParams, method: init?.method ?? "GET" });
-    const answer = answers[path] ?? [404, "not_found"];
+    const method = init?.method ?? "GET";
+    requests.push({ path, query: url.searchParams, method, headers: new Headers(init?.headers) });
+    const answer = answers[method === "GET" ? path : `${method} ${path}`] ?? [404, "not_found"];
     if (answer === "wait") return new Promise(() => {});
     if (answer === "offline") return Promise.reject(new TypeError("Failed to fetch"));
     if (Array.isArray(answer)) {
@@ -49,7 +52,11 @@ export function openApp(address: string, changed: Record<string, Answer> = {}) {
     return Promise.resolve(Response.json(answer));
   });
 
-  const router = createMemoryRouter(routes, { initialEntries: [address] });
+  window.history.replaceState(null, "", address);
+  const router = createBrowserRouter(routes);
+  onTestFinished(() => {
+    router.dispose();
+  });
   const view = render(
     <Providers client={createQueryClient()}>
       <RouterProvider router={router} />

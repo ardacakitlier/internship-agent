@@ -4,15 +4,18 @@ import sqlite3
 from collections import defaultdict
 from collections.abc import Sequence
 from dataclasses import dataclass
+from datetime import date
 from pathlib import Path
 from typing import Literal, NamedTuple, get_args
 
-from ..models import EventDetail, MailProblem, ReplyKind, Stage, Workplace
+from ..models import EventDetail, MailProblem, Reading, ReplyKind, SearchOrigin, Stage, Workplace
 from ..store import (
     APPLIED_AT,
     CALENDAR_FAILED_AT,
     HISTORY_SINCE,
     LINKED_CALENDAR,
+    LISTING_STATE,
+    READINGS,
     REPLIES_FAILED_AT,
     REPLIES_READ_AT,
     SCHEMA_VERSION,
@@ -21,12 +24,14 @@ from ..store import (
     WENT_OUT,
     EventKind,
     JobStatus,
+    ListingState,
     Store,
     StoredJob,
     StoreError,
     to_job,
 )
 from ..text import normalize
+from .positions import Position, position_of
 from .schemas import ApplicationGroup, ApplicationState
 
 JobSort = Literal["score", "found", "posted", "company"]
@@ -43,8 +48,9 @@ _STATE = f"""CASE
     ELSE COALESCE(drafts.status, 'offered') END"""
 _SCORE = "json_extract(jobs.decision, '$.score')"
 _HAS_CONFLICT = "COALESCE(json_extract(jobs.decision, '$.has_conflict'), 0)"
-# A listing that is closed to the student stands below every other one, whatever its score is.
-_BEST_FIRST = f"{_SCORE} - 101 * {_HAS_CONFLICT}"
+# A listing that is closed to the student stands below every other one, whatever its score is, and
+# one that is closed to everybody below those.
+_BEST_FIRST = f"{_SCORE} - 101 * {_HAS_CONFLICT} - 202 * (({LISTING_STATE}) != 'listed')"
 _FOUND_AT = "(SELECT MIN(at) FROM events WHERE job_id = jobs.id AND kind = 'found')"
 # A draft is older than the events for applications made before events were recorded.
 _CHANGED_AT = """MAX(
@@ -61,8 +67,10 @@ _OPEN_REPLY = """(SELECT kind FROM replies WHERE job_id = jobs.id AND status = '
     ORDER BY received_at DESC LIMIT 1)"""
 _TITLE_AND_COMPANY = """normalize(
     json_extract(jobs.job, '$.title') || ' ' || json_extract(jobs.job, '$.company'))"""
+_POSITION = "position_of(json_extract(jobs.job, '$.title'))"
 _FROM = "FROM jobs LEFT JOIN drafts ON drafts.job_id = jobs.id"
-_COLUMNS = f"""jobs.*, {_STATE} AS state, {_FOUND_AT} AS found_at, {_CHANGED_AT} AS changed_at,
+_COLUMNS = f"""jobs.*, {LISTING_STATE} AS listing, {_STATE} AS state,
+    {_FOUND_AT} AS found_at, {_CHANGED_AT} AS changed_at,
     {_ATTEMPTED_AT} AS attempted_at, {_PROBLEM} AS problem, {_OPEN_REPLY} AS open_reply,
     drafts.job_id IS NOT NULL AS has_draft, drafts.recipient IS NOT NULL AS has_recipient,
     CASE WHEN {WENT_OUT} THEN drafts.cv_id END AS cv_id"""
@@ -94,6 +102,8 @@ _APPLICATION_SORTS: dict[ApplicationSort, str] = {
 @dataclass(frozen=True)
 class JobRow:
     stored: StoredJob
+    listing: ListingState
+    closes_on: date | None
     application: ApplicationState | None
     found_at: str | None
     changed_at: str | None
@@ -139,10 +149,18 @@ class EventRow:
 
 @dataclass(frozen=True)
 class SearchRow:
+    """The last five are not known of searches before version 8 of the database."""
+
+    id: int
     finished_at: str
-    found: int
+    found: int  # new openings
     offered: int
     failed_sources: int
+    started_at: str | None
+    origin: SearchOrigin | None
+    listings: int | None
+    suitable: int | None
+    readings: list[Reading] | None
 
 
 @dataclass(frozen=True)
@@ -165,6 +183,7 @@ class ReadOnlyStore(Store):
             uri = f"{Path(path).resolve().as_uri()}?mode=ro"
             db = sqlite3.connect(uri, uri=True, check_same_thread=False)
         db.create_function("normalize", 1, normalize, deterministic=True)
+        db.create_function("position_of", 1, position_of, deterministic=True)
         return db
 
     def _prepare_schema(self, path: Path | str) -> None:
@@ -183,6 +202,7 @@ class ReadOnlyStore(Store):
         workplace: Workplace | None = None,
         location: str | None = None,
         min_score: int | None = None,
+        position: Position | None = None,
         sort: JobSort = "score",
         order: Order = "desc",
         only_open_matches: bool = False,
@@ -202,6 +222,9 @@ class ReadOnlyStore(Store):
         if min_score is not None:
             where.append(f"{_SCORE} >= ?")
             values.append(min_score)
+        if position is not None:
+            where.append(f"{_POSITION} = ?")
+            values.append(position)
         return self._page(where, values, _JOB_SORTS[sort], order, page)
 
     def open_matches(self) -> list[JobRow]:
@@ -282,11 +305,11 @@ class ReadOnlyStore(Store):
 
     def recent_searches(self, limit: int) -> list[SearchRow]:
         rows = self._db.execute(
-            """SELECT finished_at, found, offered, failed_sources FROM searches
-               ORDER BY id DESC LIMIT ?""",
+            """SELECT id, finished_at, found, offered, failed_sources, started_at, origin, listings,
+                      suitable, readings FROM searches ORDER BY id DESC LIMIT ?""",
             (limit,),
         )
-        return [SearchRow(**row) for row in rows]
+        return [_to_search(row) for row in rows]
 
     def newest_jobs(self, limit: int) -> list[JobRow]:
         """By id, because that order is right even when the time was not recorded."""
@@ -313,6 +336,14 @@ class ReadOnlyStore(Store):
                WHERE location != '' GROUP BY location ORDER BY n DESC, location"""
         )
         return [(row["location"], row["n"]) for row in rows]
+
+    def positions(self) -> list[tuple[Position, int]]:
+        """The most common first, and what no rule could name at the end."""
+        rows = self._db.execute(
+            f"""SELECT {_POSITION} AS position, COUNT(*) AS n FROM jobs
+                GROUP BY position ORDER BY position = 'other', n DESC, position"""
+        )
+        return [(row["position"], row["n"]) for row in rows]
 
     def courses(self) -> list[CourseRow]:
         """Every listing that was ever found, in this order."""
@@ -447,9 +478,16 @@ def _marks(values: Sequence[object]) -> str:
     return ", ".join("?" * len(values))
 
 
+def _to_search(row: sqlite3.Row) -> SearchRow:
+    readings = READINGS.validate_json(row["readings"]) if row["readings"] else None
+    return SearchRow(**{**row, "readings": readings})
+
+
 def _to_row(row: sqlite3.Row) -> JobRow:
     return JobRow(
         stored=to_job(row),
+        listing=row["listing"],
+        closes_on=date.fromisoformat(row["closes_on"]) if row["closes_on"] else None,
         application=row["state"],
         found_at=row["found_at"],
         changed_at=row["changed_at"] or None,

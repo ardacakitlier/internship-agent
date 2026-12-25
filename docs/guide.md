@@ -14,9 +14,17 @@ What each part of InternOS does, and what it does not do. How to install and run
 
 ## Finding internships
 
-**Sources.** Public job APIs of 20 companies with Warsaw offices (Greenhouse, Ashby, Lever,
-SmartRecruiters), the Adzuna API, and the alert emails that LinkedIn, Pracuj.pl, OLX, Indeed and
-Just Join IT send you. It does not scrape those sites or log in to them.
+**Sources.** The career pages of 52 companies with jobs in Warsaw or remote ones in Poland, the Adzuna API,
+and the alert emails that LinkedIn, Pracuj.pl, OLX, Indeed and Just Join IT send you. It does not scrape
+those sites or log in to them. [Where the listings come from](sources.md) names every company, what is left
+out and why, and which titles count as an internship.
+
+**When it searches.** Every day while `start` runs, and whenever you press "Search for new listings" on the
+Overview or on Discover. Both do the same search, but the button only finds and judges: it suggests nothing
+on Telegram and never uses the paid AI, whatever `AI_MODE` says.
+
+**Listings that ended.** When the last day to apply has passed, or the company's own page no longer shows a
+listing, it is marked, moves below the others and is not suggested any more.
 
 **Same opening or not.** An opening is known by the id its hiring system gives it, so two teams can
 use one title and both are shown. A copy on another site is matched by company and title, and only
@@ -129,8 +137,8 @@ the address.
 
 | Page | What it shows |
 |---|---|
-| Overview | what waits for your answer, what was found, the best matches, opportunities by state, the last search and the schedule |
-| Discover | every listing, with its match and whether you may apply, search, filters, sorting and pages |
+| Overview | what waits for your answer, a search for new listings, what was found, the best matches, opportunities by state and the schedule |
+| Discover | every listing, with its match, whether you may apply, its source and its last day, a search for new ones, filters, sorting and pages |
 | Applications | every listing that was suggested to you, from the draft to the interview, job offer or rejection, each with its history |
 | Calendar | one week with classes, imported events, interviews, what collides and what stays free |
 | Commute | a map of Warsaw in travel times, the trip to every open listing, and remote, hybrid and office work side by side |
@@ -157,9 +165,21 @@ answers of companies to read, interviews without a time, emails that failed, let
 suggestions to decide on.
 Every number opens its list. The answer itself is given in Telegram.
 
-**It only looks.** The dashboard has no button that searches, sends, or asks the AI. Applying stays
-in Telegram, with the preview and the approval described below. Opening or refreshing a page costs
-nothing.
+**Search for new listings.** While a search runs, the page shows how many sources have been read, and it goes
+on when you close the page. After it, you see how many internships were found, how many of them are new, how
+many were known already, and how many are suitable: open, without an unmet requirement and above your own
+minimum. "Sources and history" lists every source that was read, the ones that failed with the reason, and
+the earlier searches.
+
+- Only one search runs at a time, also when `start` is searching. After one, the button rests for 15 minutes,
+  because the sites are not ours and listings do not change that fast.
+- A source that fails does not stop the others. If none can be reached, the search does not count.
+- In the demo the button does nothing, because the demo never uses the network.
+
+**It finds, and never acts.** That search is the only thing a page can start. It reads public pages and
+compares them on your computer. No button here applies, sends an email or a message, or asks the AI. Applying
+stays in Telegram, with the preview and the approval described below. Opening or refreshing a page costs
+nothing and searches nothing.
 
 **It does not guess.** What a listing does not say is shown as "Not stated". A travel time that is
 only an estimate says so. A history that began before this version recorded it is marked as
@@ -170,8 +190,11 @@ the agent's own records prove, such as "Worked 10 hours ago", and otherwise "Fil
 
 ## Sending an application
 
-- An email leaves only after a button press on a preview of that same email. Pressing twice sends
-  it once, and pressing an old preview sends nothing.
+- **You have the last word.** An email leaves only after a button press on a preview of that same email.
+  Pressing twice sends it once, and pressing an old preview sends nothing.
+- **One yes, one application.** Each has its own preview and its own approval, also in the same minute and
+  also with `SEND_EMAILS=true`. There is no setting that approves for you.
+- The program fills in no application form, accepts no interview and answers no email. It has no code for it.
 - Skipping an internship closes its open preview too.
 - If your CV or your details change after the preview, that preview cannot be sent. You get a new
   one to approve.
@@ -343,3 +366,6 @@ by company, position and source.
   listings with the reasons, and `/status` counts them.
 - A listing that no source has shown for 30 days is treated as closed. It is not read or recommended
   anymore, but stays in the lists. When any source shows it again, it is open again.
+- Large Polish job sites and some large companies do not allow programs to read them. Their listings arrive
+  only through the alerts that you set up there. [The list](sources.md#what-is-not-read-and-why) names them.
+- The last day to apply is known only when the source states it, or when the text says it in clear words.

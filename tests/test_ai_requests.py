@@ -8,7 +8,7 @@ import anthropic
 import pytest
 
 from internship_agent.app import build_assistant
-from internship_agent.assistant import ClaudeAssistant, RuleAssistant, describe
+from internship_agent.assistant import ClaudeAssistant, describe
 from internship_agent.budget import AiBudget, open_ledger
 from internship_agent.errors import (
     AssistantError,
@@ -17,6 +17,7 @@ from internship_agent.errors import (
     KnownUnusable,
 )
 from internship_agent.models import Letter
+from internship_agent.rules import RuleAssistant
 from tests_support import FakeClaude
 
 

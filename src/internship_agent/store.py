@@ -4,6 +4,7 @@
 have an id from the company's own page and another from a search engine. `ai_calls` counts every AI
 request, and `ai_answers` keeps what the AI said about a listing, so it is not asked twice.
 `events` and `searches` remember when something happened. Only the dashboard reads those two.
+The search that runs now, or ran last, stands in `meta`.
 `replies` remembers which emails were already recognized as answers, never what they say.
 `interviews` are the times that the student entered, and `calendar_events` is a copy of the
 calendars that they imported. `cvs` are the versions of the CV; the files are in `private/cv`.
@@ -12,13 +13,16 @@ calendars that they imported. `cvs` are the versions of the CV; the files are in
 import secrets
 import sqlite3
 from collections import Counter
-from collections.abc import Callable, Iterable, Sequence
+from collections.abc import Callable, Container, Iterable, Sequence
 from dataclasses import dataclass
 from datetime import UTC, datetime
 from pathlib import Path
 from typing import Literal
 
+from pydantic import TypeAdapter
+
 from .agenda import CalendarEvent, Interview
+from .deadline import closing_day
 from .identity import FIRST_PARTY, contradict, has_changed, listing_keys, title_key
 from .models import (
     Assessment,
@@ -27,7 +31,10 @@ from .models import (
     Job,
     Letter,
     MailProblem,
+    Reading,
     ReplyKind,
+    SearchOrigin,
+    SearchProgress,
     Stage,
 )
 from .settings import CallLimits
@@ -59,7 +66,8 @@ EventKind = Literal[
 # Version 5 follows an application after it was sent.
 # Version 6 adds the calendar.
 # Version 7 adds the versions of the CV, and which one went with an application.
-SCHEMA_VERSION = 7
+# Version 8 records what a search read and found, and which listings have closed.
+SCHEMA_VERSION = 8
 
 _JOBS = """CREATE TABLE {name} (
     id INTEGER PRIMARY KEY,
@@ -180,6 +188,19 @@ _CVS = """CREATE TABLE cvs (
 _LAST_PLAN = """SELECT kind FROM events
     WHERE job_id = jobs.id AND kind IN ('interview', 'planned', 'unplanned')
     ORDER BY id DESC LIMIT 1"""
+# In `jobs`: `closes_on` is the last day to apply, when the listing says so. `closed_at` is when the
+# company's own page did not show it any more.
+# In `searches`: `found` are the new openings, as before, and `listings` everything that was shown.
+# Of searches before this version, the new columns stay empty.
+_VERSION_8 = (
+    "ALTER TABLE jobs ADD COLUMN closes_on TEXT",
+    "ALTER TABLE jobs ADD COLUMN closed_at TEXT",
+    "ALTER TABLE searches ADD COLUMN started_at TEXT",
+    "ALTER TABLE searches ADD COLUMN origin TEXT",
+    "ALTER TABLE searches ADD COLUMN listings INTEGER",
+    "ALTER TABLE searches ADD COLUMN suitable INTEGER",
+    "ALTER TABLE searches ADD COLUMN readings TEXT",
+)
 _VERSION_7 = (_CVS, "ALTER TABLE drafts ADD COLUMN cv_id INTEGER REFERENCES cvs(id)")
 _VERSION_6 = (
     _INTERVIEWS,
@@ -203,6 +224,8 @@ CALENDAR_FAILED_AT = "calendar_failed_at"
 LINKED_CALENDAR = "link"
 # In `meta`: the version of the CV that goes with every application, instead of the student's file.
 CV_IN_USE = "cv_in_use"
+# In `meta`: the `SearchProgress` of the search that runs now, or ran last.
+_SEARCH_PROGRESS = "search_progress"
 # In `meta`, only when the database is older than its events: since when they are recorded.
 HISTORY_SINCE = "history_since"
 # In `meta`, only after a backup was restored: new listings get higher numbers than this.
@@ -214,9 +237,14 @@ _RANGE_OF_NUMBERS = 10**12
 
 # Failed and interrupted requests count too: it is unknown whether they were billed.
 _COUNTED = "status IN ('started', 'ok', 'failed')"
-# An opening that no source has shown for this long is probably closed. The search and the
-# dashboard both ask with this condition, so they agree on what is still open.
-STILL_LISTED = "jobs.seen_at >= datetime('now', '-30 days')"
+# Whether one can still apply. The search and the dashboard both ask with this rule, so they agree
+# on what is open. An opening that no source has shown for 30 days is probably closed too.
+LISTING_STATE = """CASE
+    WHEN jobs.closed_at IS NOT NULL THEN 'closed'
+    WHEN jobs.closes_on < date('now') THEN 'expired'
+    WHEN jobs.seen_at < datetime('now', '-30 days') THEN 'unseen'
+    ELSE 'listed' END"""
+STILL_LISTED = f"({LISTING_STATE}) = 'listed'"
 # An email of which nobody knows whether it left. Sending takes seconds, so after minutes the
 # program was closed in the middle of it, and did not start again to find out.
 UNCONFIRMED = """(drafts.status = 'unconfirmed' OR
@@ -231,6 +259,8 @@ APPLIED_AT = """COALESCE(
         (SELECT MAX(at) FROM events WHERE job_id = jobs.id AND kind = 'sending') END,
     drafts.updated_at)"""
 
+READINGS = TypeAdapter(list[Reading])
+
 # What a new state of a draft adds to the history.
 _EVENT_OF: dict[DraftStatus, EventKind] = {
     "sending": "sending",
@@ -238,6 +268,9 @@ _EVENT_OF: dict[DraftStatus, EventKind] = {
     "failed": "failed",
     "unconfirmed": "unconfirmed",
 }
+
+
+ListingState = Literal["listed", "closed", "expired", "unseen"]
 
 
 class StoreError(Exception):
@@ -252,6 +285,15 @@ class StoredJob:
     assessment: Assessment | None
     decision: Decision | None
     stage: Stage | None = None  # only for 'applied'
+
+
+@dataclass(frozen=True)
+class Added:
+    """What became of the listings of one search."""
+
+    listings: int
+    new: int  # openings that were not known, from any source
+    job_ids: frozenset[int]
 
 
 @dataclass(frozen=True)
@@ -386,8 +428,13 @@ class Store:
             if version < 6:
                 for statement in _VERSION_6:
                     self._db.execute(statement)
-            for statement in _VERSION_7:
+            if version < 7:
+                for statement in _VERSION_7:
+                    self._db.execute(statement)
+            for statement in _VERSION_8:
                 self._db.execute(statement)
+            for row in self._db.execute("SELECT id, job FROM jobs").fetchall():
+                self._save_closing_day(row["id"], Job.model_validate_json(row["job"]))
             if has_data and version < 3:
                 self._db.execute(
                     "INSERT OR IGNORE INTO meta VALUES (?, CURRENT_TIMESTAMP)", (HISTORY_SINCE,)
@@ -456,10 +503,21 @@ class Store:
         return self.add_jobs([job]) == 1
 
     def add_jobs(self, jobs: Iterable[Job]) -> int:
-        """Store the openings not seen before, and return how many there were.
+        """Store the openings not seen before, and return how many there were."""
+        return self.add_search_results(jobs).new
+
+    def add_search_results(
+        self,
+        jobs: Iterable[Job],
+        complete: Iterable[tuple[str, str]] = (),
+        is_wanted: Callable[[Job], bool] = lambda _: True,
+    ) -> Added:
+        """Store the openings not seen before, and note which others are gone.
 
         Takes a whole search at once, because only then is it visible that a source has several
-        openings with the same company and title.
+        openings with the same company and title. `complete` are the sources and companies whose
+        own page was read to the end: what it does not show any more is closed. `is_wanted` is the
+        filter of this search. What it leaves out says nothing about the page.
         """
         unique: dict[str, Job] = {}
         for job in jobs:
@@ -469,14 +527,44 @@ class Store:
         ordered = sorted(unique.values(), key=lambda job: job.source not in FIRST_PARTY)
         with self._db:
             self._db.execute("BEGIN IMMEDIATE")
-            return sum(
+            added = [
                 self._add(job, is_only_one=openings[job.source, title_key(job)] == 1)
                 for job in ordered
-            )
+            ]
+            shown = frozenset(job_id for job_id, _ in added)
+            for source, company in complete:
+                self._close_missing(source, company, shown, is_wanted)
+        return Added(len(unique), sum(is_new for _, is_new in added), shown)
 
-    def _add(self, job: Job, is_only_one: bool) -> bool:
-        if self._is_known_listing(job):
-            return False
+    def _close_missing(
+        self, source: str, company: str, shown: Container[int], is_wanted: Callable[[Job], bool]
+    ) -> None:
+        """Only what this page itself had shown. When it comes back, it is open again."""
+        if source not in FIRST_PARTY:
+            return
+        rows = self._db.execute(
+            """SELECT DISTINCT jobs.id, jobs.job FROM listings
+               JOIN jobs ON jobs.id = listings.job_id
+               WHERE listings.source = ? AND json_extract(jobs.job, '$.company') = ?
+                   AND jobs.closed_at IS NULL""",
+            (source, company),
+        ).fetchall()
+        for row in rows:
+            if row["id"] not in shown and is_wanted(Job.model_validate_json(row["job"])):
+                self._db.execute(
+                    "UPDATE jobs SET closed_at = CURRENT_TIMESTAMP WHERE id = ?", (row["id"],)
+                )
+
+    def _save_closing_day(self, job_id: int, job: Job) -> None:
+        day = closing_day(job)
+        self._db.execute(
+            "UPDATE jobs SET closes_on = ? WHERE id = ?", (day.isoformat() if day else None, job_id)
+        )
+
+    def _add(self, job: Job, is_only_one: bool) -> tuple[int, bool]:
+        """The number of the opening, and whether it is new."""
+        if (known := self._known_listing(job)) is not None:
+            return known, False
         job_id = self._same_opening_elsewhere(job, is_only_one)
         is_new = job_id is None
         if job_id is None:
@@ -489,12 +577,13 @@ class Store:
             ).lastrowid
             assert job_id is not None
             self._note(job_id, "found")
+            self._save_closing_day(job_id, job)
         else:
-            self._note_listed(job_id)
+            self._note_listed(job_id, job)
         self._db.execute(
             "INSERT INTO listings VALUES (?, ?, ?)", (listing_keys(job)[0], job.source, job_id)
         )
-        return is_new
+        return job_id, is_new
 
     def _note(self, job_id: int, kind: EventKind, detail: EventDetail | None = None) -> None:
         """Remember when it happened. Call it inside the transaction that makes it happen."""
@@ -502,7 +591,8 @@ class Store:
             "INSERT INTO events (job_id, kind, detail) VALUES (?, ?, ?)", (job_id, kind, detail)
         )
 
-    def _is_known_listing(self, job: Job) -> bool:
+    def _known_listing(self, job: Job) -> int | None:
+        """The number of its opening, when this very listing was seen before."""
         best, *others = listing_keys(job)
         is_known = bool(
             self._db.execute("SELECT 1 FROM listings WHERE key = ?", (best,)).fetchone()
@@ -511,11 +601,9 @@ class Store:
             self._db.execute("UPDATE listings SET key = ? WHERE key = ?", (best, key)).rowcount
             for key in others
         )
-        if is_known:
-            self._see_again(best, job)
-        return is_known
+        return self._see_again(best, job) if is_known else None
 
-    def _see_again(self, key: str, job: Job) -> None:
+    def _see_again(self, key: str, job: Job) -> int:
         """Note that it is still listed, and judge it again if its text was edited.
 
         An opening the student already saw keeps the text they saw.
@@ -525,7 +613,7 @@ class Store:
                JOIN listings ON listings.job_id = jobs.id WHERE listings.key = ?""",
             (key,),
         ).fetchone()
-        self._note_listed(row["id"])
+        self._note_listed(row["id"], job)
         is_unseen = row["status"] in {"new", "rejected"}
         if is_unseen and has_changed(Job.model_validate_json(row["job"]), job):
             self._db.execute(
@@ -533,10 +621,18 @@ class Store:
                        assessment = NULL, decision = NULL WHERE id = ?""",
                 (job.model_dump_json(), title_key(job), row["id"]),
             )
+        return int(row["id"])
 
-    def _note_listed(self, job_id: int) -> None:
-        """A source shows it today. This never changes what was decided about it."""
+    def _note_listed(self, job_id: int, job: Job) -> None:
+        """A source shows it today. This never changes what was decided about it.
+
+        Search engines go on showing what a company has closed, so only its own page opens a
+        listing again, and only that page knows the last day.
+        """
         self._db.execute("UPDATE jobs SET seen_at = CURRENT_TIMESTAMP WHERE id = ?", (job_id,))
+        if job.source in FIRST_PARTY:
+            self._db.execute("UPDATE jobs SET closed_at = NULL WHERE id = ?", (job_id,))
+            self._save_closing_day(job_id, job)
 
     def _same_opening_elsewhere(self, job: Job, is_only_one: bool) -> int | None:
         if not title_key(job):
@@ -584,12 +680,81 @@ class Store:
             if status == "offered":
                 self._note(job_id, "offered")
 
-    def add_search(self, found: int, offered: int, failed_sources: int) -> None:
-        """Note a finished search in which at least one source could be read."""
+    def count_recommended(self, job_ids: Iterable[int]) -> int:
+        """How many of these the last decision recommends, and the student has not answered."""
+        ids = list(job_ids)
+        (count,) = self._db.execute(
+            f"""SELECT COUNT(*) FROM jobs WHERE id IN ({", ".join("?" * len(ids))})
+                AND status IN ('new', 'offered') AND json_extract(decision, '$.keep') = 1
+                AND {STILL_LISTED}""",
+            ids,
+        ).fetchone()
+        return int(count)
+
+    def add_search(
+        self,
+        found: int,
+        offered: int,
+        failed_sources: int,
+        *,
+        started_at: datetime | None = None,
+        origin: SearchOrigin = "daily",
+        listings: int | None = None,
+        suitable: int | None = None,
+        readings: Sequence[Reading] = (),
+    ) -> int:
+        """Note a finished search in which at least one source could be read. Returns its number."""
+        with self._db:
+            number = self._db.execute(
+                """INSERT INTO searches (found, offered, failed_sources, started_at, origin,
+                       listings, suitable, readings) VALUES (?, ?, ?, ?, ?, ?, ?, ?)""",
+                (
+                    found,
+                    offered,
+                    failed_sources,
+                    _utc(started_at) if started_at else None,
+                    origin,
+                    listings,
+                    suitable,
+                    READINGS.dump_json(list(readings)).decode() if readings else None,
+                ),
+            ).lastrowid
+        assert number is not None
+        return number
+
+    def note_offers(self, search: int, offered: int) -> None:
+        with self._db:
+            self._db.execute("UPDATE searches SET offered = ? WHERE id = ?", (offered, search))
+
+    def last_search_at(self) -> datetime | None:
+        (at,) = self._db.execute("SELECT MAX(finished_at) FROM searches").fetchone()
+        return _moment(at) if at else None
+
+    def search_progress(self) -> SearchProgress | None:
+        """Of the search that runs now, or ran last."""
+        saved = self.get_meta(_SEARCH_PROGRESS)
+        return SearchProgress.model_validate_json(saved) if saved else None
+
+    def claim_search(self, progress: SearchProgress, now: datetime) -> bool:
+        """False while another search runs, in this program or in another one."""
+        with self._db:
+            self._db.execute("BEGIN IMMEDIATE")
+            other = self.search_progress()
+            if other and other.is_running(now):
+                return False
+            self._db.execute(
+                "INSERT OR REPLACE INTO meta VALUES (?, ?)",
+                (_SEARCH_PROGRESS, progress.model_dump_json()),
+            )
+        return True
+
+    def save_progress(self, progress: SearchProgress) -> None:
+        """Changes nothing when another search has begun since."""
         with self._db:
             self._db.execute(
-                "INSERT INTO searches (found, offered, failed_sources) VALUES (?, ?, ?)",
-                (found, offered, failed_sources),
+                """UPDATE meta SET value = ?
+                   WHERE key = ? AND json_extract(value, '$.token') = ?""",
+                (progress.model_dump_json(), _SEARCH_PROGRESS, progress.token),
             )
 
     def save_evaluation(self, job_id: int, assessment: Assessment, decision: Decision) -> None:

@@ -6,12 +6,12 @@ technology company, a car supplier and a software company.
 
 import pytest
 
-from internship_agent.assistant import RuleAssistant
 from internship_agent.bot import Bot
 from internship_agent.eligibility import Trip, check, eligibility
 from internship_agent.models import Assessment
 from internship_agent.pipeline import search
 from internship_agent.profile import Education
+from internship_agent.rules import RuleAssistant
 from internship_agent.scoring import decide
 from internship_agent.store import StoredJob
 from internship_agent.texts import Texts

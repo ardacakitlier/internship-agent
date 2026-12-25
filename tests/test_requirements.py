@@ -4,8 +4,8 @@ import time
 
 import pytest
 
-from internship_agent.assistant import office_address
 from internship_agent.requirements import DateRange, Dates, StudyYears, read
+from internship_agent.rules import office_address
 
 
 @pytest.fixture

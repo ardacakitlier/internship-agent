@@ -18,7 +18,12 @@ from .models import Job
 from .text import normalize
 
 # The company's own hiring system, which gives every opening its own id.
-FIRST_PARTY = frozenset({"greenhouse", "ashby", "lever", "smartrecruiters"})
+FIRST_PARTY = frozenset(
+    {
+        "greenhouse", "ashby", "lever", "smartrecruiters", "workable",
+        "amazon", "microsoft", "successfactors",
+    }
+)  # fmt: skip
 
 _UUID = r"[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}"
 _IDS_IN_LINKS: tuple[tuple[str, re.Pattern[str]], ...] = tuple(
@@ -29,6 +34,9 @@ _IDS_IN_LINKS: tuple[tuple[str, re.Pattern[str]], ...] = tuple(
         ("ashby", rf"jobs\.ashbyhq\.com/[^/?#]+/({_UUID})"),
         ("lever", rf"jobs\.(?:eu\.)?lever\.co/[^/?#]+/({_UUID})"),
         ("smartrecruiters", r"jobs\.smartrecruiters\.com/[^/?#]+/(\d+)"),
+        ("workable", r"apply\.workable\.com/(?:[^/?#]+/)?j/([0-9a-f]{8,12})\b"),
+        ("amazon", r"amazon\.jobs/(?:[a-z-]+/)?jobs/(\d+)"),
+        ("microsoft", r"apply\.careers\.microsoft\.com/careers/job/(\d+)"),
         ("adzuna", r"adzuna\.[a-z.]+/[^?#]*?(?:ad|details)/(\d+)"),
         ("linkedin", r"linkedin\.com/(?:comm/)?jobs/view/(?:[^/?#]*-)?(\d+)"),
         ("indeed", r"indeed\.com/[^#]*[?&]jk=([0-9a-f]+)"),

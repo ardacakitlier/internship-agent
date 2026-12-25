@@ -5,7 +5,7 @@ import time
 
 import pytest
 
-from internship_agent.assistant import RuleAssistant
+from internship_agent.rules import RuleAssistant
 from internship_agent.skills import CATALOGUE, Need, StudentSkills, bases_of, keywords, wishes
 
 

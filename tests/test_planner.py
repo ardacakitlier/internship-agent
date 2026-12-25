@@ -8,11 +8,12 @@ import httpx
 import pytest
 
 from internship_agent import app as app_module
-from internship_agent import cli, planner
+from internship_agent import cli, discovery, planner
 from internship_agent.agenda import WARSAW, CalendarEvent
 from internship_agent.app import App
 from internship_agent.bot import Bot
 from internship_agent.models import Decision
+from internship_agent.pipeline import SearchResult
 from internship_agent.profile import Profile
 from internship_agent.settings import SettingsError
 from internship_agent.store import LINKED_CALENDAR, Store
@@ -478,10 +479,13 @@ def test_listings_are_judged_with_the_imported_timetable(
 ) -> None:
     app = linked.app()
     seen = []
-    monkeypatch.setattr(
-        app_module, "search", lambda _sources, _store, person, *_: seen.append(person)
-    )
-    monkeypatch.setattr(app._transit, "prepare", lambda _: None)
+
+    def search(_sources, _store, person, *_: object) -> SearchResult:
+        seen.append(person)
+        return SearchResult()
+
+    monkeypatch.setattr(discovery, "search", search)
+    monkeypatch.setattr(app.discovery.transit, "prepare", lambda _: None)
     app.search()
     start = datetime.now(UTC).replace(hour=9, minute=0, second=0, microsecond=0)
     app._ledger.save_calendar(

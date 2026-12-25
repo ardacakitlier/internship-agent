@@ -1,5 +1,6 @@
 import { useCallback } from "react";
 import { useSearchParams } from "react-router";
+import { newestParams } from "@/lib/newest-params";
 
 const NAME = "job";
 
@@ -20,18 +21,20 @@ export function useJobPanel() {
   );
   const open = useCallback(
     (job: number) => {
-      setParams((current) => {
-        current.set(NAME, String(job));
-        return current;
+      setParams(() => {
+        const next = newestParams();
+        next.set(NAME, String(job));
+        return next;
       });
     },
     [setParams],
   );
   const close = useCallback(() => {
     setParams(
-      (current) => {
-        current.delete(NAME);
-        return current;
+      () => {
+        const next = newestParams();
+        next.delete(NAME);
+        return next;
       },
       { replace: true, preventScrollReset: true },
     );

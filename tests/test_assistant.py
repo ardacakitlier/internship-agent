@@ -7,9 +7,11 @@ import anthropic
 import httpx2
 import pytest
 
-from internship_agent.assistant import AssistantError, ClaudeAssistant, RuleAssistant
+from internship_agent.assistant import ClaudeAssistant
 from internship_agent.budget import AiBudget
+from internship_agent.errors import AssistantError
 from internship_agent.models import Letter
+from internship_agent.rules import RuleAssistant
 from internship_agent.settings import CallLimits, load_settings
 from internship_agent.store import Store
 

@@ -91,7 +91,10 @@
     "other_site": "İstek başka bir siteden geldiği için reddedildi.",
     "unknown": "Bir şeyler ters gitti. Ayrıntılar InternOS'un çalıştığı terminalde.",
     "crash": "Bu sayfa çalışmayı durdurdu",
-    "crashHint": "Sayfayı yenile. Tekrar olursa nedeni tarayıcı konsolunda görünür."
+    "crashHint": "Sayfayı yenile. Tekrar olursa nedeni tarayıcı konsolunda görünür.",
+    "demo_only": "Demo ağı hiç kullanmaz, bu yüzden arama yapamaz.",
+    "search_running": "Şu an başka bir arama çalışıyor.",
+    "search_too_soon": "Son arama birkaç dakika önceydi. Biraz bekle."
   },
   "status": {
     "new": "Karar bekliyor",
@@ -175,7 +178,7 @@
     "evening": "İyi akşamlar",
     "greeting": "{{greeting}}, {{name}}",
     "empty": "Henüz staj yok",
-    "emptyHint": "Terminalde “internship-agent start” çalıştır. İlk arama bu sayfayı doldurur.",
+    "emptyHint": "Yukarıdaki “Yeni ilan ara” düğmesine bas. İlk arama bu sayfayı doldurur.",
     "discovered": "Bulunan stajlar",
     "discoveredWeek_one": "Son 7 günde {{count, number}}",
     "discoveredWeek_other": "Son 7 günde {{count, number}}",
@@ -198,11 +201,6 @@
     "activity": "Son hareketler",
     "activityEmpty": "Öneriler, mektuplar ve yanıtlar burada görünecek.",
     "automation": "Otomasyon",
-    "lastSearch": "Son başarılı arama",
-    "lastSearchNone": "Henüz kayıt yok",
-    "lastSearchResult": "{{found, number}} bulundu, {{offered, number}} önerildi",
-    "failedSources_one": "{{count, number}} kaynak tam okunamadı",
-    "failedSources_other": "{{count, number}} kaynak tam okunamadı",
     "schedule": "Zamanlama",
     "scheduleValue": "Program çalışırken her gün {{time}}",
     "assessments": "Değerlendirme",
@@ -211,6 +209,73 @@
     "nothingWaits": "Yanıtını bekleyen bir şey yok.",
     "aiUsed": "{{used, number}} / {{limit, number}}",
     "nextInterview": "Sıradaki görüşme: {{when}}, {{title}}"
+  },
+  "search": {
+    "title": "İlan arama",
+    "start": "Yeni ilan ara",
+    "running": "Aranıyor…",
+    "details": "Kaynaklar ve geçmiş",
+    "progress": "Okunan kaynaklar",
+    "sourcesDone_one": "{{done, number}} / {{count, number}} kaynak",
+    "sourcesDone_other": "{{done, number}} / {{count, number}} kaynak",
+    "foundSoFar_one": "Şu ana kadar uygun yerde {{count, number}} staj bulundu.",
+    "foundSoFar_other": "Şu ana kadar uygun yerde {{count, number}} staj bulundu.",
+    "newest": "Son okunan: {{name}}.",
+    "stage": {
+      "timetable": "Toplu taşıma tarifesi kontrol ediliyor",
+      "sources": "Kaynaklar okunuyor",
+      "judging": "İlanlar profilinle karşılaştırılıyor",
+      "done": "Arama bitti",
+      "offline": "Hiçbir kaynağa ulaşılamadı. İnternet bağlantını kontrol edip tekrar dene.",
+      "failed": "Arama bitmeden durdu. Yeniden başlatabilirsin."
+    },
+    "listings": "bulundu",
+    "listingsHint": "Kaynakların şu an gösterdiği, uygun yerdeki stajlar",
+    "new": "yeni",
+    "newHint": "Daha önce bilinmiyordu, listene eklendi",
+    "known": "tekrar",
+    "knownHint": "Zaten listendeydi ya da ikinci bir kaynakta da çıktı",
+    "suitable": "uygun",
+    "suitableHint": "Profiline göre önerilen ilanlar. Puan kuralları ve sınırlar aynı",
+    "never_one": "Henüz arama yapılmadı. {{count, number}} kaynak okunacak.",
+    "never_other": "Henüz arama yapılmadı. {{count, number}} kaynak okunacak.",
+    "last": "Son arama:",
+    "failedSources_one": "{{count, number}} kaynak tam okunamadı",
+    "failedSources_other": "{{count, number}} kaynak tam okunamadı",
+    "pause": "Yeni arama saat {{time}} itibarıyla başlatılabilir. İlanlar birkaç dakikada pek değişmez, bu ara siteleri de yormaz.",
+    "blocked": {
+      "demo": "Demodaki aramalar kurgusal. Demo ağı hiç kullanmaz, bu yüzden burada arama başlatılamaz.",
+      "profile": "Arama için profilin gerekli. Oluşturmak için terminalde “internship-agent setup” çalıştır."
+    },
+    "sources": "Kaynaklar",
+    "sourcesRead_one": "{{count, number}} kaynaktan {{read, number}} tanesi tam okundu",
+    "sourcesRead_other": "{{count, number}} kaynaktan {{read, number}} tanesi tam okundu",
+    "sourcesUnknown": "Hangi kaynakların okunduğu kaydedilmemiş.",
+    "withListings": "Uygun yerde stajı olanlar",
+    "withoutListings": "Okundu, şu an uygun stajı yok",
+    "problem": {
+      "unreachable": "Yanıt gelmedi. Sonraki arama yeniden dener.",
+      "refused": "Site şu an otomatik erişimi reddetti.",
+      "forbidden": "Site programlara izin vermiyor, bu yüzden okunmadı.",
+      "missing": "Sayfa artık yok. Şirket ilanlarını taşımış olabilir.",
+      "changed": "Yanıt bilinmeyen bir biçimdeydi, okunamadı.",
+      "partial": "Bazı ilanları okunamadı, diğerleri alındı.",
+      "settings": ".env dosyandaki anahtar veya parola kabul edilmedi."
+    },
+    "history": "Arama geçmişi",
+    "historyEmpty": "Biten aramalar burada görünecek.",
+    "when": "Bitiş",
+    "column": {
+      "listings": "Bulunan",
+      "new": "Yeni",
+      "known": "Tekrar",
+      "suitable": "Uygun"
+    },
+    "origin": {
+      "daily": "Günlük arama",
+      "panel": "Buradan başlatıldı"
+    },
+    "note": "Arama, herkese açık ilan sayfalarını okur ve bu bilgisayarda profilinle karşılaştırır. Ücretsizdir. Hiçbir yere başvurmaz; kimseye mail, mesaj, CV veya kişisel bilgi göndermez."
   },
   "attention": {
     "title": "Seni bekleyenler",
@@ -235,7 +300,6 @@
     "without_timeHint": "Telegram'da /takvim ile yaz"
   },
   "activity": {
-    "search": "Arama bitti: {{found, number}} bulundu, {{offered, number}} önerildi",
     "found": "Bulundu",
     "offered": "Sana önerildi",
     "skipped": "Geçildi",
@@ -253,7 +317,11 @@
     "rejection": "Ret kaydettin",
     "waiting": "Yeniden cevap bekleniyor olarak işaretledin",
     "planned": "Görüşmeyi takvime ekledin",
-    "unplanned": "Görüşme takvimden çıkarıldı"
+    "unplanned": "Görüşme takvimden çıkarıldı",
+    "search_one": "Arama bitti: {{count, number}} yeni ilan",
+    "search_other": "Arama bitti: {{count, number}} yeni ilan",
+    "searchOffered_one": "{{count, number}} önerildi",
+    "searchOffered_other": "{{count, number}} önerildi"
   },
   "detail": {
     "login": "Gmail girişi reddetti",
@@ -324,9 +392,10 @@
     "hours": "Saat",
     "found": "Bulundu",
     "empty": "Henüz staj yok",
-    "emptyHint": "Program ilk aramasında bu listeyi doldurur. “internship-agent start” çalıştır.",
+    "emptyHint": "Yukarıdaki “Yeni ilan ara” düğmesine bas. İlk arama bu listeyi doldurur.",
     "noMatch": "Bu filtrelere uyan staj yok",
-    "noMatchHint": "Bir filtreyi kaldır ya da eşleşme puanını düşür."
+    "noMatchHint": "Bir filtreyi kaldır ya da eşleşme puanını düşür.",
+    "field": "Alan"
   },
   "job": {
     "details": "Staj ayrıntıları",
@@ -358,7 +427,7 @@
     "noDescription": "Kaynak açıklama vermemiş.",
     "noLink": "Bu ilanın güvenli bir bağlantısı yok.",
     "cv": "CV’nle karşılaştır",
-    "telegramNote": "Yanıtını Telegram'da ver. InternOS yalnızca okur, bir şey gönderemez.",
+    "telegramNote": "Yanıtını Telegram'da ver. Bu panel hiçbir yere başvurmaz, bir şey göndermez.",
     "profileChanged": "Güncel değil: profilin o günden sonra değişti. İlan açık kaldıkça sonraki arama yeniden karar verir.",
     "lastAttempt": "Son deneme",
     "reason": "Neden",
@@ -367,7 +436,7 @@
     "retryUnsafe": "Henüz güvenli değil, çünkü mail gitmiş olabilir",
     "nextStep": "Ne yapmalı",
     "historyPartial": "Daha önceki adımlar eksik, çünkü o zaman kaydedilmiyordu.",
-    "trackNote": "Sonucu Telegram'da /basvurular ile kaydet. InternOS yalnızca okur, hiçbir şeyi değiştiremez.",
+    "trackNote": "Sonucu Telegram'da /basvurular ile kaydet. Bu panel bir başvuruyu değiştiremez.",
     "skills": "Beceriler",
     "skillsNone": "İlanda teknoloji adı geçmiyor",
     "or": " veya ",
@@ -390,7 +459,21 @@
     "skillsSum": "Beceri puanı: {{most, number}} × {{worth, number}} / {{asked, number}} = {{points, number}} (yuvarlanmış).",
     "skillsFew": "İlan çok az beceri yazıyor. Bu yüzden {{asked, number}} pay üzerinden sayıldı.",
     "skillsRule": "Zorunlu beceri, tercih edilenden daha çok pay taşır. Bir beceriyi ne kadar iyi biliyorsan payının o kadarını alırsın. Eksik beceri puanı düşürür ama başvurmana engel değildir: stajda öğrenilebilir.",
-    "skillsNoneCounted": "İlanda teknoloji adı geçmiyor, bu yüzden becerilerden puan gelmedi."
+    "skillsNoneCounted": "İlanda teknoloji adı geçmiyor, bu yüzden becerilerden puan gelmedi.",
+    "closes": "Son başvuru günü"
+  },
+  "listing": {
+    "closed": "İlan kapandı",
+    "closedHint": "Şirketin kendi sayfası bu ilanı artık göstermiyor",
+    "expired": "Süresi geçti",
+    "expiredHint": "İlanda yazan son başvuru günü geçti",
+    "unseen": "Artık görünmüyor",
+    "unseenHint": "30 gündür hiçbir kaynak bu ilanı göstermedi",
+    "until": "Son gün {{day}}",
+    "first_year": "1. sınıfa açık",
+    "first_yearHint": "İlanın kendisi böyle yazıyor",
+    "no_experience": "Deneyim gerekmiyor",
+    "no_experienceHint": "İlanın kendisi böyle yazıyor"
   },
   "channel": {
     "email": "E-posta",
@@ -913,7 +996,7 @@
     "dataReal": "Senin verin, bu bilgisayarda",
     "dataDemo": "Kurgusal, demoyu kapatınca silinir",
     "access": "Erişim",
-    "accessValue": "Yalnızca okuma, bu bilgisayardan",
+    "accessValue": "Bu bilgisayardan. İlanları okur ve arar, hiçbir şey göndermez, başvurmaz",
     "apiDocs": "API belgeleri",
     "use": {
       "worked": "{{when}} çalıştı",

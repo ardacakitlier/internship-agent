@@ -91,7 +91,10 @@
     "other_site": "The request came from another website, so it was refused.",
     "unknown": "Something went wrong. The terminal that runs InternOS shows more.",
     "crash": "This page stopped working",
-    "crashHint": "Reload it. If it happens again, the browser console shows the cause."
+    "crashHint": "Reload it. If it happens again, the browser console shows the cause.",
+    "demo_only": "The demo never uses the network, so it cannot search.",
+    "search_running": "Another search is already running.",
+    "search_too_soon": "The last search was a few minutes ago. Please wait a little."
   },
   "status": {
     "new": "Undecided",
@@ -175,7 +178,7 @@
     "evening": "Good evening",
     "greeting": "{{greeting}}, {{name}}",
     "empty": "No internships yet",
-    "emptyHint": "Run “internship-agent start” in the terminal. The first search fills this page.",
+    "emptyHint": "Press “Search for new listings” above. The first search fills this page.",
     "discovered": "Internships found",
     "discoveredWeek_one": "{{count, number}} in the last 7 days",
     "discoveredWeek_other": "{{count, number}} in the last 7 days",
@@ -198,11 +201,6 @@
     "activity": "Recent activity",
     "activityEmpty": "Suggestions, letters and answers will appear here.",
     "automation": "Automation",
-    "lastSearch": "Last successful search",
-    "lastSearchNone": "None recorded yet",
-    "lastSearchResult": "{{found, number}} found, {{offered, number}} suggested",
-    "failedSources_one": "{{count, number}} source could not be read completely",
-    "failedSources_other": "{{count, number}} sources could not be read completely",
     "schedule": "Schedule",
     "scheduleValue": "Every day at {{time}}, while the agent runs",
     "assessments": "Assessments",
@@ -211,6 +209,73 @@
     "nothingWaits": "Nothing waits for your answer.",
     "aiUsed": "{{used, number}} / {{limit, number}}",
     "nextInterview": "Next interview: {{when}}, {{title}}"
+  },
+  "search": {
+    "title": "Search for listings",
+    "start": "Search for new listings",
+    "running": "Searching…",
+    "details": "Sources and history",
+    "progress": "Sources that were read",
+    "sourcesDone_one": "{{done, number}} of {{count, number}} source",
+    "sourcesDone_other": "{{done, number}} of {{count, number}} sources",
+    "foundSoFar_one": "{{count, number}} internship in a suitable place so far.",
+    "foundSoFar_other": "{{count, number}} internships in a suitable place so far.",
+    "newest": "Read last: {{name}}.",
+    "stage": {
+      "timetable": "Checking the public transport timetable",
+      "sources": "Reading the sources",
+      "judging": "Comparing the listings with your profile",
+      "done": "The search is finished",
+      "offline": "No source could be reached. Check your internet connection and try again.",
+      "failed": "The search stopped before it was finished. You can start it again."
+    },
+    "listings": "found",
+    "listingsHint": "Internships in a suitable place that the sources show now",
+    "new": "new",
+    "newHint": "Not known before, added to your list",
+    "known": "repeated",
+    "knownHint": "Already on your list, or shown by a second source",
+    "suitable": "suitable",
+    "suitableHint": "Recommended for your profile, with the same score rules and limits as before",
+    "never_one": "No search yet. It will read {{count, number}} source.",
+    "never_other": "No search yet. It will read {{count, number}} sources.",
+    "last": "Last search:",
+    "failedSources_one": "{{count, number}} source could not be read completely",
+    "failedSources_other": "{{count, number}} sources could not be read completely",
+    "pause": "You can search again at {{time}}. Listings hardly change within minutes, and the pause spares the websites.",
+    "blocked": {
+      "demo": "The demo shows made-up searches. It never uses the network, so none can start here.",
+      "profile": "A search needs your profile. Run “internship-agent setup” in the terminal to create one."
+    },
+    "sources": "Sources",
+    "sourcesRead_one": "{{read, number}} of {{count, number}} source was read completely",
+    "sourcesRead_other": "{{read, number}} of {{count, number}} sources were read completely",
+    "sourcesUnknown": "Which sources were read was not recorded.",
+    "withListings": "With internships in a suitable place",
+    "withoutListings": "Read, without a suitable internship at the moment",
+    "problem": {
+      "unreachable": "No answer. The next search tries again.",
+      "refused": "The website refused automatic access for now.",
+      "forbidden": "The website does not allow programs, so it was not read.",
+      "missing": "The page does not exist any more. The company may have moved its listings.",
+      "changed": "The answer had an unknown form, so it could not be read.",
+      "partial": "Some of its listings could not be read. The others were kept.",
+      "settings": "The key or password in your .env file was not accepted."
+    },
+    "history": "Search history",
+    "historyEmpty": "Finished searches will appear here.",
+    "when": "Finished",
+    "column": {
+      "listings": "Found",
+      "new": "New",
+      "known": "Repeated",
+      "suitable": "Suitable"
+    },
+    "origin": {
+      "daily": "Daily search",
+      "panel": "Started here"
+    },
+    "note": "A search reads public pages with listings and compares them with your profile on this computer. It is free. It never applies, and it sends no email, message, CV or personal detail to anyone."
   },
   "attention": {
     "title": "Needs your attention",
@@ -235,7 +300,6 @@
     "without_timeHint": "Enter it in Telegram with /calendar"
   },
   "activity": {
-    "search": "Search finished: {{found, number}} found, {{offered, number}} suggested",
     "found": "Found",
     "offered": "Suggested to you",
     "skipped": "Skipped",
@@ -253,7 +317,11 @@
     "rejection": "You recorded a rejection",
     "waiting": "You set it back to waiting",
     "planned": "You put an interview in the calendar",
-    "unplanned": "The interview was taken out of the calendar"
+    "unplanned": "The interview was taken out of the calendar",
+    "search_one": "Search finished: {{count, number}} new listing",
+    "search_other": "Search finished: {{count, number}} new listings",
+    "searchOffered_one": "{{count, number}} suggested",
+    "searchOffered_other": "{{count, number}} suggested"
   },
   "detail": {
     "login": "Gmail refused the sign-in",
@@ -324,9 +392,10 @@
     "hours": "Hours",
     "found": "Found",
     "empty": "No internships yet",
-    "emptyHint": "The agent fills this list with its first search. Run “internship-agent start”.",
+    "emptyHint": "Press “Search for new listings” above. The first search fills this list.",
     "noMatch": "No internship matches these filters",
-    "noMatchHint": "Remove a filter, or lower the match score."
+    "noMatchHint": "Remove a filter, or lower the match score.",
+    "field": "Field"
   },
   "job": {
     "details": "Internship details",
@@ -358,7 +427,7 @@
     "noDescription": "The source gave no description.",
     "noLink": "This listing has no safe web link.",
     "cv": "Compare with your CV",
-    "telegramNote": "Answer in Telegram. InternOS only reads, so it cannot send anything.",
+    "telegramNote": "Answer in Telegram. This dashboard never applies or sends anything.",
     "profileChanged": "Outdated: your profile has changed since. The next search decides again while the listing is open.",
     "lastAttempt": "Last attempt",
     "reason": "Reason",
@@ -367,7 +436,7 @@
     "retryUnsafe": "Not safe yet, because the email may have left",
     "nextStep": "What to do",
     "historyPartial": "Earlier steps are missing, because they were not recorded yet.",
-    "trackNote": "Record how it went in Telegram with /applications. InternOS only reads, so it cannot change anything.",
+    "trackNote": "Record how it went in Telegram with /applications. This dashboard cannot change an application.",
     "skills": "Skills",
     "skillsNone": "The listing names no technology",
     "or": " or ",
@@ -390,7 +459,21 @@
     "skillsSum": "Points for skills: {{most, number}} × {{worth, number}} / {{asked, number}} = {{points, number}} (rounded).",
     "skillsFew": "The listing names very few skills, so they were counted out of {{asked, number}}.",
     "skillsRule": "A required skill weighs more than one that is nice to have, and the better you know it, the more of that weight you get. A missing skill lowers the score, but it does not stop you from applying: it can be learned during an internship.",
-    "skillsNoneCounted": "The listing names no technology, so skills brought no points."
+    "skillsNoneCounted": "The listing names no technology, so skills brought no points.",
+    "closes": "Last day to apply"
+  },
+  "listing": {
+    "closed": "No longer open",
+    "closedHint": "The company’s own page does not show this listing any more",
+    "expired": "Deadline is over",
+    "expiredHint": "The last day to apply that the listing names is over",
+    "unseen": "Not seen lately",
+    "unseenHint": "No source has shown this listing for 30 days",
+    "until": "Apply by {{day}}",
+    "first_year": "Open to first-year students",
+    "first_yearHint": "The listing says so itself",
+    "no_experience": "No experience needed",
+    "no_experienceHint": "The listing says so itself"
   },
   "channel": {
     "email": "Email",
@@ -913,7 +996,7 @@
     "dataReal": "Your own, on this computer",
     "dataDemo": "Made up, deleted when you stop the demo",
     "access": "Access",
-    "accessValue": "Read-only, from this computer",
+    "accessValue": "From this computer. It reads and searches for listings, and never sends or applies",
     "apiDocs": "API documentation",
     "use": {
       "worked": "Worked {{when}}",

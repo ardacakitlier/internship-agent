@@ -1,6 +1,6 @@
 import { Compass, SearchX, X } from "lucide-react";
 import { useTranslation } from "react-i18next";
-import type { JobStatus, JobSummary } from "@/api/client";
+import type { JobStatus, JobSummary, Position } from "@/api/client";
 import { useJobFilterOptions, useJobs } from "@/api/queries";
 import { Page } from "@/components/page";
 import { Pagination } from "@/components/pagination";
@@ -11,19 +11,25 @@ import { Button } from "@/components/ui/button";
 import { MultiSelect } from "@/components/ui/multi-select";
 import { Select } from "@/components/ui/select";
 import { SkeletonRows } from "@/components/ui/skeleton";
-import { CommuteText, Unknown } from "@/job/facts";
+import { CommuteText, SourceName, Unknown } from "@/job/facts";
 import { JobLink } from "@/job/job-link";
+import { ListingNotes } from "@/job/listing";
 import { EligibilityLabel } from "@/job/eligibility";
 import { Score } from "@/job/score";
 import { JobStatusIcon, JobStatusLabel } from "@/job/status";
 import { cn } from "@/lib/cn";
 import { useAddressFilters } from "@/lib/use-address-filters";
 import { useIsWide } from "@/lib/use-media-query";
+import { SearchPanel } from "@/search/search-panel";
 
 const STATUSES: JobStatus[] = ["new", "offered", "applied", "skipped", "rejected"];
 const SORTS = ["score", "found", "posted", "company"] as const;
 const WORK = ["remote", "hybrid", "office"] as const;
 const MATCHES = ["open"] as const;
+const POSITIONS: Position[] = [
+  ...(["software", "backend", "frontend", "fullstack", "mobile", "data", "ai"] as const),
+  ...(["testing", "support", "infrastructure", "security", "embedded", "other"] as const),
+];
 const SCORES = ["60", "70", "80", "90"] as const;
 /** A choice needs a value, and the empty text is not allowed as one. */
 const ANY = "any";
@@ -35,17 +41,18 @@ function useJobFilters() {
   const status = address.choices("status", STATUSES);
   const place = address.text("location");
   const work = address.choice("work", WORK);
+  const position = address.choice("field", POSITIONS);
   const score = Number(address.text("min_score"));
   const minScore = Number.isInteger(score) && score > 0 && score <= 100 ? score : undefined;
   const isOpenMatch = address.choice("match", MATCHES) === "open";
   const sort = address.choice("sort", SORTS) ?? "score";
   const page = address.page();
   return {
-    ...{ q, status, place, work, minScore, isOpenMatch, sort, page },
+    ...{ q, status, place, work, position, minScore, isOpenMatch, sort, page },
     change: address.change,
-    isFiltered: Boolean(q || status.length || place || work || minScore || isOpenMatch),
+    isFiltered: Boolean(q || status.length || place || work || position || minScore || isOpenMatch),
     clear: () => {
-      const names = ["q", "status", "location", "work", "min_score", "match"];
+      const names = ["q", "status", "location", "work", "field", "min_score", "match"];
       address.change(Object.fromEntries(names.map((name) => [name, null])));
     },
     minScoreLabel: (value: number) => t("discover.minScoreValue", { score: value }),
@@ -57,6 +64,7 @@ function useJobFilters() {
       order: sort === "company" ? ("asc" as const) : ("desc" as const),
       ...(place ? { location: place } : {}),
       ...(work ? { workplace: work } : {}),
+      ...(position ? { position } : {}),
       ...(minScore ? { min_score: minScore } : {}),
       ...(isOpenMatch ? { open_match: true } : {}),
     },
@@ -70,6 +78,7 @@ function FilterBar({ filters }: { filters: Filters }) {
   const { data: options } = useJobFilterOptions();
   const { change } = filters;
   const places = options?.locations ?? [];
+  const counts = new Map(options?.positions.map(({ value, count }) => [value, count]));
   const isKnownPlace = !filters.place || places.some(({ value }) => value === filters.place);
   const scores = new Set([...SCORES.map(Number), ...(filters.minScore ? [filters.minScore] : [])]);
   return (
@@ -95,6 +104,23 @@ function FilterBar({ filters }: { filters: Filters }) {
         onChange={(status) => {
           change({ status });
         }}
+      />
+      <Select
+        label={t("discover.field")}
+        value={filters.position ?? ANY}
+        isActive={Boolean(filters.position)}
+        options={[
+          { value: ANY, label: t("common.any") },
+          ...POSITIONS.map((position) => ({
+            value: position,
+            label: t(`analytics.position.${position}`),
+            ...(options ? { count: counts.get(position) ?? 0 } : {}),
+          })),
+        ]}
+        onChange={(position) => {
+          change({ field: position === ANY ? null : position });
+        }}
+        className="max-w-60"
       />
       <Select
         label={t("discover.place")}
@@ -202,6 +228,7 @@ function JobTable({ jobs }: { jobs: JobSummary[] }) {
               <span className="flex flex-wrap gap-x-4 text-muted">
                 {job.company || t("common.noCompany")}
                 <EligibilityLabel eligibility={job.match?.eligibility} />
+                <ListingNotes job={job} />
               </span>
             </td>
             <td className={cn(cell, "text-muted xl:min-w-40")}>{job.location || <Unknown />}</td>
@@ -216,6 +243,9 @@ function JobTable({ jobs }: { jobs: JobSummary[] }) {
             </td>
             <td className={cn(cell, "text-right whitespace-nowrap text-muted")}>
               <FoundAt job={job} />
+              <span className="hidden xl:block">
+                <SourceName source={job.source} />
+              </span>
             </td>
           </tr>
         ))}
@@ -247,6 +277,7 @@ function JobCards({ jobs }: { jobs: JobSummary[] }) {
           </div>
           <div className="mt-2 flex flex-wrap items-center gap-x-4 gap-y-1 text-sm">
             <EligibilityLabel eligibility={job.match?.eligibility} />
+            <ListingNotes job={job} />
             <JobStatusLabel status={job.application ?? job.status} />
             <span className="text-muted">{job.location || <Unknown />}</span>
             {job.workplace !== "remote" && job.commute && <CommuteText job={job} />}
@@ -265,6 +296,7 @@ export function Component() {
 
   return (
     <Page>
+      <SearchPanel />
       <FilterBar filters={filters} />
       <p className="text-sm text-muted" aria-live="polite">
         {data ? t("discover.count", { count: data.total }) : " "}
