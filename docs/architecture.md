@@ -47,6 +47,7 @@ flowchart LR
 | Only sites that allow programs | A source that has to be tricked breaks often and can end in a block. [Which ones, and why not the others](sources.md) |
 | Every company is a source of its own | One that fails is named and holds up nobody. Only a page that was read completely can say that a listing is gone |
 | Travel times are computed here | No map service learns where the student lives or looks for work |
+| A request for applications is read, not searched for | Every word from the address back to the request has to be known, in English or Polish. A list of bad words always misses one, and an unknown word here only means that the student applies on the page |
 | The recipient comes from fixed rules, and only from the company's own listing | A listing is text from strangers and could contain instructions for a model. A guessed address could give a CV to anybody |
 
 ## From a press to a draft
@@ -65,8 +66,9 @@ flowchart LR
     S -->|I applied| A[Applied]
 ```
 
-Four modules share this, and each has one job. `recipient.py` finds the one address that the company's own listing gives for
-applications, or none. `draft_check.py` compares listing, letter, CV and recipient. `google_account.py` signs in with OAuth 2.0
+Five modules share this, and each has one job. `application_request.py` reads whether a sentence asks for applications at an
+address. `recipient.py` finds the one address for which that is true in the whole listing, or none, and keeps the sentence
+for the preview. `draft_check.py` compares listing, letter, CV and recipient. `google_account.py` signs in with OAuth 2.0
 for desktop programs, with PKCE and an answer on 127.0.0.1, and keeps one key. `gmail.py` creates the draft and reads it again.
 Both of the last two get their web client from `drafting_client` in `web.py`, which knows five requests: exchange a code, take the
 permission back, see whose account it is, create a draft, and read one draft. It follows no redirects.
@@ -166,7 +168,7 @@ What else is guarded, and where:
 | A listing that tries to give the model instructions | The model only fills in facts. Decisions, limits and recipients come from code |
 | A search that does more than search | Its web client refuses everything but GET, it runs without the paid AI from the dashboard, and tests check that it loads no code for messages or drafts |
 | An email that the program sends | No module can: a test looks through all of them for mail protocols and for Gmail's addresses for sending. The web client for Gmail refuses every other request, and a pretend Gmail fails the tests as soon as anything asks it to send |
-| A CV that goes to a stranger | Only an address on the company's own domain counts, in a sentence of its own listing that asks for applications there. A doubt means no address |
+| A CV that goes to a stranger | Only an address on the company's own domain counts, in a sentence of its own listing that asks for applications there, word for word. A doubt or a contradiction means no address, and the preview shows the sentence |
 | A letter or CV for another company | Both are compared with the other listings before the preview, and again at the press |
 | The key for Gmail | It stands in `private/gmail` on this computer, readable only for its owner on Linux and macOS, and is left out of backups. It works for one permission. A sign-in with a wider one, or with another account, is refused and taken back |
 | Somebody else's answer to the sign-in | The program listens on 127.0.0.1 for a few minutes only, and takes one answer that carries its own random `state`. The code in it is useless without the secret half of PKCE |
@@ -211,7 +213,7 @@ What else is guarded, and where:
 | `pipeline.py` | the steps inside a search, from sources to offers |
 | `bot.py`, `telegram.py` | the conversation |
 | `message.py`, `drafts.py` | the finished email, and where a draft goes: into Gmail or into a file |
-| `recipient.py`, `draft_check.py` | the address for applications, and whether everything belongs to one listing |
+| `application_request.py`, `recipient.py`, `draft_check.py` | what a sentence asks for, the address for applications, and whether everything belongs to one listing |
 | `google_account.py`, `gmail.py` | the sign-in at Google, and the draft in Gmail |
 | `agenda.py` | clashes, free time, usual week and reminders |
 | `ics.py`, `when.py`, `planner.py` | calendar files, times written by hand, and the calendar on Telegram |

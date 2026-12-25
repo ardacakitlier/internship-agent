@@ -67,6 +67,7 @@ _TEXTS: dict[str, tuple[str, str]] = {
         "(Your name and contact details stand at the end of the email. They are not shown here.)",
     ),
     "to": ("Kime", "To"),
+    "recipient_source": ("Bu adresin ilandaki cümlesi", "The listing says"),
     "subject": ("Konu", "Subject"),
     "attachment": ("Ek", "Attached"),
     "show_cv": ("📄 CV'yi göster", "📄 Show the CV"),

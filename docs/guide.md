@@ -197,8 +197,9 @@ It has no code that sends one. You open the draft in Gmail, read it, and press S
 [Gmail drafts](gmail.md) shows how to connect your account. Without that, a draft is a file on your computer.
 
 1. **Prepare application** on Telegram writes the letter and shows the whole email: recipient, subject, text and the name
-   of the CV, with the link of the listing above it. Your signature is left out of the chat. "Show the CV" opens the
-   exact file that would go with it. To change the letter, reply to the message.
+   of the CV, with the link of the listing above it. Below the recipient stands the sentence of the listing that gives
+   the address, in its own words, so you can check it at a glance. Your signature is left out of the chat. "Show the
+   CV" opens the exact file that would go with it. To change the letter, reply to the message.
 2. **Create Gmail draft** puts exactly that into Drafts. The program then reads the draft back and compares it with
    the preview. The answer has a button that opens it in Gmail.
 3. **You send it in Gmail**, and then press **I applied**. A draft counts nowhere as an application, not in the lists, the
@@ -206,10 +207,14 @@ It has no code that sends one. You open the draft in Gmail, read it, and press S
 
 **When there is no draft.** The letter and the link of the listing come without a button for a draft, with the reason:
 
-- **No address that could be verified.** The company's own listing has to ask for applications at an address, and the
-  address has to be on a domain of that company. Addresses for privacy, support or questions do not count, two
-  possible addresses are none, and listings from search engines or alert emails are not enough. Most companies take
-  applications only on their own page, so this is the usual case. Nothing is ever guessed.
+- **No address that could be verified.** A sentence of the company's own listing has to ask for applications at the
+  address, as in "Send your CV to …" or "CV prosimy wysyłać na adres …", and the address has to be on a domain of that
+  company. "Apply" and an address in one sentence are not enough: "Apply through our portal, for more information
+  contact …" gives none. Addresses for information, support, questions, accessibility or privacy do not count, and
+  listings from search engines or alert emails are not enough. Nothing is ever guessed.
+- **The listing contradicts itself.** It gives two addresses for applications, takes no applications by email, or asks
+  you to apply on a page in another sentence. Only when it offers the choice ("or send your CV to …", "you can also …") is
+  the address used. Most companies take applications only on their own page, so the page is the usual case.
 - **The listing has ended**, or its source has not shown it for a while.
 - **Something does not belong together.** The letter names another company or another position from your listings, or
   the CV was made for another one.

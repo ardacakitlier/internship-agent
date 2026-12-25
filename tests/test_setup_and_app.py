@@ -70,6 +70,7 @@ def test_demo_runs_offline(tmp_path: Path) -> None:
     done = run_cli("demo", home=tmp_path)
     assert done.returncode == 0, done.stderr
     assert "To: jobs@made-up-maps.example" in done.stdout
+    assert "The listing says: Send your CV to jobs@made-up-maps.example." in done.stdout
     assert "there is no draft in Gmail" in done.stdout
     assert "invitation to an interview" in done.stdout
     assert "Senior Python Developer" not in done.stdout

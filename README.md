@@ -100,9 +100,11 @@ Recharts. The [architecture](docs/architecture.md) has the details and the reaso
 - **One listing, one draft.** One `UPDATE` claims it with every condition in it. If the answer of Gmail is lost, the
   program does not guess and does not try again: it asks you to look
   ([`claim_draft` in `store.py`](src/internship_agent/store.py)).
-- **It never guesses an address.** A draft needs an address that the company's own listing gives for applications, on a
-  domain of that company. With any doubt you get the page of the listing instead
-  ([`recipient.py`](src/internship_agent/recipient.py)).
+- **It never guesses an address.** A draft needs a sentence of the company's own listing that asks for applications at an
+  address, on a domain of that company. Every word of that request has to be understood, in English or Polish, and
+  the preview shows the sentence. With any doubt you get the page of the listing instead
+  ([`application_request.py`](src/internship_agent/application_request.py),
+  [`recipient.py`](src/internship_agent/recipient.py)).
 - **A route planner without a map service.** The
   [Connection Scan Algorithm](https://arxiv.org/abs/1703.05997) runs over about 168,000 hops of
   Warsaw's timetable and gives the time to every stop in about a second

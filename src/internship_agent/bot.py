@@ -304,7 +304,8 @@ class Bot:
             except MessageError as error:
                 self._chat.send(self._text("cv_problem", error=_esc(str(error))))
                 return
-            preview, approval = self._email_preview(message, cv), self._approval(stored, message)
+            preview = self._email_preview(message, cv, checked.source)
+            approval = self._approval(stored, message)
             create = self._text("save_trial" if self._drafts.is_test else "create_draft")
             buttons += [
                 [Button(self._text("show_cv"), f"cv:{stored.id}")],
@@ -331,8 +332,11 @@ class Bot:
         else:
             self._store.link_draft_message(stored.id, self._chat.send(preview, buttons))
 
-    def _email_preview(self, message: EmailMessage, cv: ChosenCv) -> str:
-        """Built from the finished email, so it cannot show something else than the draft holds."""
+    def _email_preview(self, message: EmailMessage, cv: ChosenCv, source: str) -> str:
+        """Built from the finished email, so it cannot show something else than the draft holds.
+
+        `source` is the sentence of the listing that gives the recipient.
+        """
         # The full name of the file names the student, and this goes through Telegram.
         files = [
             f"CV{cv.path.suffix} ({max(1, round(len(file.get_content()) / 1024))} KB)"
@@ -344,6 +348,7 @@ class Bot:
         return (
             f"<b>{self._text('preview_test' if self._drafts.is_test else 'preview_gmail')}</b>\n"
             f"{self._text('to')}: {_esc(str(message['To']))}\n"
+            f"{self._text('recipient_source')}: <i>{_esc(source)}</i>\n"
             f"{self._text('subject')}: {_esc(str(message['Subject']))}\n"
             f"{self._text('attachment')}: {_esc(', '.join(files))}\n\n"
             f"{self._without_signature(body_of(message))}"

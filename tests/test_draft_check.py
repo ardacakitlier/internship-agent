@@ -49,7 +49,7 @@ def write(subject: str = "", body: str = "") -> Letter:
 
 
 def test_what_belongs_together_has_a_recipient(world) -> None:
-    assert world.check() == Checked(JOBS)
+    assert world.check() == Checked(JOBS, f"Send your CV to {JOBS}")
     assert world.check(letter=write("Application", "About the PYTHON intern position")).recipient
     assert world.check(letter=write("Hello Acme", "I like it.")).recipient
 

@@ -11,7 +11,7 @@ from .cv_files import ChosenCv
 from .identity import company_key
 from .models import Letter
 from .profile import Profile
-from .recipient import application_address
+from .recipient import find_recipient
 from .store import ListingState, StoredJob
 from .text import normalize
 
@@ -28,6 +28,7 @@ class Checked:
     """A draft may be created only for a `recipient`, and there is one only when all is right."""
 
     recipient: str | None = None
+    source: str = ""  # the sentence of the listing that gives the recipient
     mismatch: Mismatch | None = None
     name: str = ""  # the other company or position that the letter names
 
@@ -36,8 +37,8 @@ def check_listing(stored: StoredJob, listing: ListingState) -> Checked:
     """What can be known before a letter is written, which can cost money."""
     if listing != "listed":
         return Checked(mismatch=listing)
-    recipient = application_address(stored.job)
-    return Checked(recipient) if recipient else Checked(mismatch="no_address")
+    found = find_recipient(stored.job)
+    return Checked(found.address, found.sentence) if found else Checked(mismatch="no_address")
 
 
 def check_draft(

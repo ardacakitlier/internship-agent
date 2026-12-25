@@ -4,100 +4,166 @@ Nothing is guessed. With any doubt there is no address, and the student gets the
 Being wrong here would hand a CV to a stranger, so all of these have to hold:
 
 1. The text comes from the company's own page, not from a search engine or an alert email.
-2. One sentence asks for applications at this address, and no sentence says something else about it.
-3. The address belongs to the company: its name is in the domain.
-4. It is the only address for which that is true.
+2. A sentence asks for applications at this address, word for word (`application_request.py`).
+3. Nothing else in the listing speaks against it: no refusal of emails, no other use of the address,
+   and no request to apply on a page, unless the listing says that either will do.
+4. The address belongs to the company: its name is in the domain.
+5. It is the only address for which that is true.
 """
 
 import re
+from collections.abc import Iterator
+from dataclasses import dataclass
 
+from .application_request import (
+    Verdict,
+    asks_elsewhere,
+    judge,
+    offers_a_choice,
+    plain,
+    refuses,
+    rules_out_email,
+)
 from .identity import FIRST_PARTY, company_key
 from .models import Job
-from .text import normalize
 
 _EMAIL = re.compile(r"[A-Za-z0-9._%+-]+@[A-Za-z0-9-]+(?:\.[A-Za-z0-9-]+)+")
 # A letter of another alphabet can look like a Latin one, so nothing may touch the address.
 _TOUCHES_START = re.compile(r"[\w@.%+-]$")
 _TOUCHES_END = re.compile(r"[\w@%+-]|\.\w")
 _SENTENCE_END = re.compile(r"(?<=[.!?;])\s+")
+_JOINS = re.compile(r"[^\w@]*(?:(?:or|and|and/or|lub|albo|i|oraz)\b)?[^\w@]*")
 
 # Polish listings nearly always include a data protection officer's address (IOD / RODO).
 # Applications must never go there.
 _NOT_FOR_APPLICATIONS = re.compile(
     r"^(iod|iodo|rodo|gdpr|dpo|privacy|dane|odo|daneosobowe|no-?reply|donotreply|"
-    r"accommodations?|accessibility|support|help|press|abuse|legal|security|sales)\b|"
+    r"accommodations?|accessibility|support|help|helpdesk|pomoc|press|media|abuse|legal|security|"
+    r"compliance|sales|billing|invoices?|faktury|complaints?|reklamacje|referrals?|polecenia|"
+    r"agenc(?:y|ies)|partners?|webmaster|postmaster)\b|"
     r"(iod|rodo|gdpr|privacy|ochronadanych|noreply|accommodation)",
     re.IGNORECASE,
-)
-# The patterns below read normalized text, with '@' in place of every address.
-_PAPERS = (
-    r"\b(?:cvs?|resumes?|applications?|cover letters?|documents|zgloszen\w*|aplikacj\w*|"
-    r"dokument\w*|zyciorys\w*|list\w* motywacyjn\w*|kandydatur\w*)\b"
-)
-_HAND_IN = (
-    r"\b(?:send|submit|e-?mail|forward|wysl(?:ij|a[cn])\w*|wysyla[cjn]\w*|przesl(?:ij|a[cn])\w*|"
-    r"przesyla[cjn]\w*|kier(?:uj|owa[cn])\w*|sklada[cjn]\w*)\b"
-)
-_APPLY = r"\b(?:apply|aplikuj\w*|aplikowac)\b"
-# The last one is a line such as 'Applications: jobs@…'. The address alone asks for nothing.
-_ASKS = re.compile(rf"{_APPLY}|(?=.*{_PAPERS}).*{_HAND_IN}|^\W*{_PAPERS}(?: \w+){{0,2}}\W*$")
-_REFUSES = r"\b(?:not|never|no longer|cannot|don'?t|won'?t|unable|nie)\b"
-# 'If you send your CV to jobs@…, it is deleted', 'for an accommodation, email …'
-_SAYS_SOMETHING_ELSE = re.compile(
-    rf"{_REFUSES}|\b(?:ignor\w*|delet\w*|discard\w*|disregard\w*|instead|usuwa\w*|"
-    r"questions?|pytan\w*|enquir\w*|inquir\w*|referr\w*|employees?|pracowni\w*|"
-    r"accommodat\w*|adjustment\w*|disabilit\w*|accessib\w*|niepelnosprawn\w*|"
-    r"(?:terms|rules|conditions|restrictions) (?:may )?apply|"
-    r"privacy|data protection|fraud\w*|scam\w*|phishing|agenc(?:y|ies)|agencj\w*|unsolicited)\b|"
-    r"\b(?:from|z adres\w*)(?:\W+\w+){0,2}\W*@"  # 'our recruiters only write from jobs@…'
-)
-# 'We cannot accept applications by email', wherever that stands
-_NO_EMAILS = re.compile(
-    rf"(?=.*{_REFUSES})(?=.*(?:{_APPLY}|{_PAPERS})).*\b(?:"
-    r"(?:by|via|through|per|droga|przez) (?:(?:e-?)?mail\w*|elektroniczn\w*)|"
-    r"(?:e-?)?mail(?:ed|em|owo|ow[aey]\w*)|e-?mail (?:applications?|cvs?|resumes?))\b"
 )
 # As in 'acme.com.pl', where the name stands one place further to the left.
 _SHARED_ENDINGS = frozenset({"com", "co", "org", "net", "edu", "gov", "ac"})
 _SHORTEST_BEGINNING = 4
+_SHOWN = 200  # characters on each side of the address
+
+
+@dataclass(frozen=True)
+class Recipient:
+    address: str
+    sentence: str  # in the listing's own words, so that the student can see why
 
 
 def application_address(job: Job) -> str | None:
+    found = find_recipient(job)
+    return found.address if found else None
+
+
+def find_recipient(job: Job) -> Recipient | None:
     if job.source not in FIRST_PARTY or not company_key(job.company):
         return None
-    asked: set[str] = set()
+    asked: dict[str, tuple[Verdict, str]] = {}
     doubted: set[str] = set()
-    before = ""
-    for sentence in _sentences(job.description):
-        words = normalize(_EMAIL.sub(" @ ", sentence))
-        if _NO_EMAILS.search(words):
+    possible: set[str] = set()
+    is_elsewhere = False
+    for sentence, context in _sentences(job.description):
+        words = plain(_EMAIL.sub(" @ ", sentence))
+        if rules_out_email(words):
             return None
-        if not re.search(r"[a-z]", words):
-            words = normalize(before)  # 'Send your CV to:' and then only the address
-        for match in _EMAIL.finditer(sentence):
-            address = match.group().rstrip(".").lower()
-            if _is_part_of_more(sentence, match) or _SAYS_SOMETHING_ELSE.search(words):
+        is_elsewhere = is_elsewhere or asks_elsewhere(words)
+        verdicts = list(_verdicts(context, words, job))
+        here = {address for address, verdict in verdicts if verdict in {"asked", "asked_too"}}
+        others = [one for one in verdicts if not _is_for_somebody_else(one[0])]
+        unclear = {address for address, verdict in others if verdict == "unclear"} - here
+        possible |= {address for address, verdict in others if verdict == "maybe"}
+        for address, verdict in verdicts:
+            if verdict == "something_else" or (address in here and unclear):
                 doubted.add(address)
-            elif _ASKS.search(words):
-                asked.add(address)
-        before = sentence
-    found = {one for one in asked - doubted if _may_go_to(one, job.company)}
-    return found.pop() if len(found) == 1 else None
+            elif address in here and (address not in asked or verdict == "asked_too"):
+                asked[address] = (verdict, context)
+    found = asked.keys() - doubted
+    if len(found) != 1 or possible - found:
+        return None
+    (address,) = found
+    verdict, source = asked[address]
+    # Two different instructions, and none of them says that the other one will do as well.
+    if is_elsewhere and verdict != "asked_too":
+        return None
+    if not _may_go_to(address, job.company):
+        return None
+    return Recipient(address, _excerpt(source, address))
 
 
-def _sentences(text: str) -> list[str]:
-    parts = (part for line in text.splitlines() for part in _SENTENCE_END.split(line))
-    return [part for part in parts if part.strip()]
+def _excerpt(sentence: str, address: str) -> str:
+    """The part around the address, if there is no end to it. Hidden characters are left out."""
+    sentence = "".join(char for char in sentence if char.isprintable())
+    place = re.search(re.escape(address), sentence, re.IGNORECASE)
+    first, last = place.span() if place else (0, len(sentence))
+    start, end = max(0, first - _SHOWN), last + _SHOWN
+    before, after = "…" if start else "", "…" if end < len(sentence) else ""
+    return f"{before}{sentence[start:end].strip()}{after}"
+
+
+def _sentences(text: str) -> Iterator[tuple[str, str]]:
+    """Every sentence, alone and with the question or heading that it answers.
+
+    'Need an adjustment? Write to …' and 'Send your CV to:' above the address say something only
+    together.
+    """
+    before = ""
+    for line in text.splitlines():
+        for part in _SENTENCE_END.split(line):
+            sentence = part.strip()
+            if not sentence:
+                continue
+            is_bare = not re.search(r"[^\W\d_]", _EMAIL.sub("", sentence))
+            goes_on = before.endswith(("?", ":")) or is_bare
+            yield sentence, f"{before} {sentence}".strip() if goes_on else sentence
+            before = sentence
+
+
+def _verdicts(context: str, sentence: str, job: Job) -> Iterator[tuple[str, Verdict]]:
+    """What each address in the sentence is for."""
+    is_refused, is_choice = refuses(sentence), offers_a_choice(sentence)
+    matches = list(_EMAIL.finditer(context))
+    ends = [0, *(match.end() for match in matches)]
+    verdict: Verdict = "unclear"
+    for number, match in enumerate(matches):
+        address = match.group().rstrip(".").lower()
+        before = context[ends[number] : match.start()]
+        has_next = number + 1 < len(matches)
+        after = context[match.end() : matches[number + 1].start() if has_next else None]
+        if is_refused or _is_part_of_more(context, match):
+            verdict = "something_else"
+        elif not (number and _JOINS.fullmatch(plain(before))):  # else the same as the one before
+            verdict = judge(_neutral(before, job), _neutral(after, job), has_next)
+            if verdict == "asked" and is_choice:
+                verdict = "asked_too"
+        yield address, verdict
+
+
+def _neutral(text: str, job: Job) -> str:
+    """Without the names in this listing: a 'Customer Support Intern' is no address for support."""
+    words = plain(text)
+    for name, instead in ((plain(job.title), "position"), (company_key(job.company), "us")):
+        if name:
+            words = re.sub(rf"(?<!\w){re.escape(name)}(?!\w)", instead, words)
+    return words
 
 
 def _is_part_of_more(sentence: str, match: re.Match[str]) -> bool:
-    before, after = sentence[: match.start()], sentence[match.end() :]
-    return bool(_TOUCHES_START.search(before) or _TOUCHES_END.match(after))
+    before = sentence[max(0, match.start() - 1) : match.start()]
+    return bool(_TOUCHES_START.search(before) or _TOUCHES_END.match(sentence, match.end()))
+
+
+def _is_for_somebody_else(address: str) -> bool:
+    return bool(_NOT_FOR_APPLICATIONS.search(address.partition("@")[0]))
 
 
 def _may_go_to(address: str, company: str) -> bool:
-    local, _, domain = address.partition("@")
-    return not _NOT_FOR_APPLICATIONS.search(local) and _is_of(domain, company)
+    return not _is_for_somebody_else(address) and _is_of(address.partition("@")[2], company)
 
 
 def _is_of(domain: str, company: str) -> bool:

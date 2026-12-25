@@ -334,6 +334,34 @@ def test_listing_without_address_goes_through_the_form(world) -> None:
     assert world.store.job(job_id).status == "applied"
 
 
+def test_the_preview_shows_the_sentence_that_gives_the_address(world) -> None:
+    text = "SQL <b>daily</b>. Please send your CV & transcript to jobs@acme.example. Good luck!"
+    job_id = world.offer(description=text)
+    world.press(f"apply:{job_id}")
+    shown = "To: jobs@acme.example\nThe listing says: <i>Please send your CV &amp; transcript to "
+    assert f"{shown}jobs@acme.example.</i>\nSubject: " in world.chat.last
+    # Only what the student sees. The email itself does not quote the listing.
+    world.press(f"gmail:{job_id}")
+    assert "transcript" not in world.drafts.made[0].as_string()
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "Apply through our portal, for more information contact info@acme.example.",
+        "Apply online only, for more information contact careers@acme.example.",
+        "Send your CV to jobs@acme.example. Applications are accepted only through our portal.",
+    ],
+)
+def test_an_address_for_information_leads_to_the_page_of_the_listing(world, text: str) -> None:
+    job_id = world.offer(description=text)
+    world.press(f"apply:{job_id}")
+    assert world.chat.actions() == [f"manual:{job_id}"], "no button for a draft"
+    assert "https://example.com/1" in world.chat.last and "@acme" not in world.chat.last
+    world.press(f"gmail:{job_id}")
+    assert world.drafts.made == []
+
+
 def test_test_mode_saves_the_draft(world, tmp_path: Path) -> None:
     world.bot = world.make_bot(FileDrafts(tmp_path / "outbox"))
     job_id = world.offer()
