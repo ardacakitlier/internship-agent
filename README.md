@@ -5,7 +5,7 @@
 [![CI](https://github.com/ardacakitlier/internship-agent/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/ardacakitlier/internship-agent/actions/workflows/ci.yml)
 
 InternOS looks for internships in Warsaw every morning, drops the ones that do not fit your
-timetable or commute, and sends you the rest on Telegram. If you press **Apply**, it writes the
+timetable or commute, and sends you the rest on Telegram. If you press **Prepare application**, it writes the
 email, shows you exactly what will be sent, and sends it only after you press **Send**. A dashboard
 on your own computer shows what was found, why it fits, and what happened to every application.
 
@@ -114,8 +114,8 @@ Recharts. The [architecture](docs/architecture.md) has the details and the reaso
 ## Safety
 
 - **You have the last word on every application.** An email leaves only after a button press on a preview of
-  that same email, and a yes to one application is no yes to another. If your CV or your details change in
-  between, you get a new preview.
+  that same email, and a yes to one application is no yes to another. The CV can be opened from the preview. If
+  the recipient, your CV or your details change in between, you get a new preview. No answer means no email.
 - Searching sends nothing about you: no name, no CV, no address. It applies nowhere and fills in no form.
 - Test mode is the default. Emails are saved as files until `SEND_EMAILS=true`. Every preview says
   which of the two Send does, and a preview from test mode never sends a real email.
@@ -123,7 +123,8 @@ Recharts. The [architecture](docs/architecture.md) has the details and the reaso
   where your home and university are.
 - The recipient is taken from the listing by a regular expression, never from the model, because a
   listing is text from strangers and could contain instructions.
-- The bot answers one Telegram chat: yours. The dashboard answers this computer only, and no other website
+- The bot listens to one Telegram account: the one that sent the code from your own terminal. Everybody else gets
+  no answer. The dashboard answers this computer only, and no other website
   can press its button.
 - `private/` and `.env` are ignored by git and stay out of the Docker image. This repository contains
   only a made-up profile.
@@ -137,6 +138,7 @@ After `python install.py`, activate the environment and answer some questions:
 internship-agent setup          # asks about you, your week and your keys
 internship-agent preview        # real listings in the terminal, nothing is sent
 internship-agent check          # tests every connection
+internship-agent demo --telegram   # made-up listings in your own bot, to try the buttons
 internship-agent start          # runs every day, talks on Telegram
 internship-agent dashboard      # in a second terminal: your data in the browser
 ```
