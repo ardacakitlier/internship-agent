@@ -34,17 +34,30 @@ def test_send_with_buttons() -> None:
 
 
 def message(chat_id: int, **extra) -> dict:
-    return {"message_id": 5, "chat": {"id": chat_id}, **extra}
+    return {"message_id": 5, "from": {"id": chat_id}, "chat": {"id": chat_id}, **extra}
 
 
 UPDATES = [
     {"update_id": 1, "message": message(666, text="/ara")},
     {
         "update_id": 2,
-        "callback_query": {"id": "q", "data": "send:1", "message": message(666)},
+        "callback_query": {
+            "id": "q",
+            "from": {"id": 666},
+            "data": "send:1",
+            "message": message(666),
+        },
     },
     {"update_id": 3, "message": message(42, text="hi", reply_to_message={"message_id": 4})},
-    {"update_id": 4, "callback_query": {"id": "q", "data": "send:1", "message": message(42)}},
+    {
+        "update_id": 4,
+        "callback_query": {
+            "id": "q",
+            "from": {"id": 42},
+            "data": "send:1",
+            "message": message(42),
+        },
+    },
 ]
 
 

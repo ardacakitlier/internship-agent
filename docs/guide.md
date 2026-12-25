@@ -190,14 +190,20 @@ the agent's own records prove, such as "Worked 10 hours ago", and otherwise "Fil
 
 ## Sending an application
 
+- **Preparing is not sending.** "Prepare application" writes the letter and shows the whole email: recipient,
+  subject, text and the name of the CV. "Show the CV" opens the exact file that would go with it.
 - **You have the last word.** An email leaves only after a button press on a preview of that same email.
   Pressing twice sends it once, and pressing an old preview sends nothing.
+- **No answer means no.** A preview can wait for weeks. Nothing is sent because of the time, a new search or a
+  new start.
+- **Only you can press.** The bot listens to your account in your private chat with it. Messages and buttons from
+  any other account or from a group are dropped without an answer.
 - **One yes, one application.** Each has its own preview and its own approval, also in the same minute and
   also with `SEND_EMAILS=true`. There is no setting that approves for you.
 - The program fills in no application form, accepts no interview and answers no email. It has no code for it.
 - Skipping an internship closes its open preview too.
-- If your CV or your details change after the preview, that preview cannot be sent. You get a new
-  one to approve.
+- If the recipient, your CV or your details change after the preview, that preview cannot be sent. You get a
+  new one to approve.
 - An email whose fate is unknown is never sent again by itself. That happens when the program is
   closed in the middle of sending, or when Gmail takes the text and the answer never arrives. The bot
   asks you to look in Sent, and only your answer decides what happens next.

@@ -71,7 +71,7 @@ def test_what_did_not_happen_is_not_recorded(offered: Store) -> None:
 
 def test_test_mode_is_recorded_as_a_test(offered: Store) -> None:
     offered.save_draft(1, "jobs@example.com", LETTER, "hash")
-    offered.set_draft_status(1, "draft")
+    offered.mark_tested(1)
     assert kinds(offered)[-1] == "tested"
 
 

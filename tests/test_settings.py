@@ -53,8 +53,11 @@ def test_limits_can_be_changed(make_settings) -> None:
     assert (settings.assess_max_tokens, settings.letter_max_tokens) == (2500, 8000)
 
 
-@pytest.mark.parametrize(("given", "used"), [("", "08:00"), ("7:05", "07:05"), ("23:59", "23:59")])
-def test_time_of_the_daily_search(make_settings, given: str, used: str) -> None:
+@pytest.mark.parametrize(
+    ("given", "used"),
+    [("", "08:00"), ("7:05", "07:05"), ("23:59", "23:59"), ("off", None), ("OFF", None)],
+)
+def test_time_of_the_daily_search(make_settings, given: str, used: str | None) -> None:
     assert make_settings(RUN_AT=given).run_at == used
 
 

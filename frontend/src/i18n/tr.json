@@ -203,6 +203,7 @@
     "automation": "Otomasyon",
     "schedule": "Zamanlama",
     "scheduleValue": "Program çalışırken her gün {{time}}",
+    "scheduleOff": "Kapalı. Yalnızca sen isteyince arar",
     "assessments": "Değerlendirme",
     "assessedByAi": "En iyi ilanları yapay zekâ okuyor",
     "assessedByRules": "Bütün ilanları ücretsiz kurallar okuyor",
@@ -755,7 +756,7 @@
     "lettersHint": "Onları Telegram’da okuyup onaylarsın. “{{command}}” birini, dosya isteyen formlar için PDF olarak kaydeder.",
     "withVersion": "CV sürümü {{number}} ile",
     "noLetters": "Henüz ön yazı yok",
-    "noLettersHint": "Telegram’da Başvur’a basınca yazılır."
+    "noLettersHint": "Telegram’da Başvuruyu hazırla’ya basınca yazılır."
   },
   "analytics": {
     "submitted": "Yapılan başvurular",
@@ -964,6 +965,7 @@
     "automationHint": ".env dosyandan okunur. Değiştirince InternOS'u yeniden başlat.",
     "schedule": "Günlük arama",
     "scheduleValue": "“internship-agent start” çalışırken {{time}}",
+    "scheduleOff": "Kapalı (RUN_AT=off)",
     "emails": "Başvurular",
     "emailsReal": "Gönder'e bastıktan sonra mail ile gider",
     "emailsTest": "Deneme modu: dosyaya kaydedilir, gönderilmez",

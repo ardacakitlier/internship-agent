@@ -15,7 +15,7 @@ flowchart LR
     R -->|best first, within your limits| E[Claude reads the listing]
     R -->|free mode, or no AI left today| F
     E --> F[Python decides: language, hours, commute, score]
-    F --> G[Telegram: Apply or Skip]
+    F --> G[Telegram: Prepare or Skip]
     G --> H[Exact email preview]
     H -->|Send pressed| I[Gmail]
     I -->|off by default| J[Rules notice an answer]
@@ -114,6 +114,10 @@ What else is guarded, and where:
 | A calendar from somebody else | Its size and the number of its events are limited, and events that make no sense are left out |
 | A backup that is damaged or not ours | Checked as a whole first: names of files, content, database, and whether every version of the CV has its file. Nothing can land outside `private/`, and nothing is replaced |
 | An old button on Telegram | It names one listing by number, and Send only holds for the email, the CV and the way of sending (test or real) in its own preview. After a restore, new numbers start at a random place |
+| Somebody else who writes to the bot | The owner is the account that sent the code from the student's own terminal. The number of the sender and of the chat both have to be the owner's, so a group never counts. Others get no answer |
+| A CV that is not the one that was approved | "Show the CV" takes the file out of the finished email. If that is not the email of the preview, it shows a new preview instead |
+| Folders of the computer in a chat | Messages name files without their folders, which often contain the student's name |
+| A trial that touches real data | `demo --telegram` has its own person, database in memory and numbers, and only the test mailer |
 | A key in a log | Addresses with keys are not logged, and errors are described without them. An unexpected problem is logged with its type and place, never its text |
 | Files that other accounts could read | On Linux and macOS, `setup`, `backup` and `restore` close `.env`, `private/` and the backup to them |
 | Something personal in the Docker image | `.dockerignore` lets in only the source files that are named there, and CI checks it with decoy files |
@@ -146,7 +150,8 @@ What else is guarded, and where:
 | `ics.py`, `when.py`, `planner.py` | calendar files, times written by hand, and the calendar on Telegram |
 | `inbox.py`, `replies.py` | reading the inbox, and what an answer seems to mean |
 | `store.py` | SQLite: what was seen, offered, sent and answered, and every AI request |
-| `cli.py`, `app.py`, `wizard.py` | the commands, the loop of `start`, and the questions of `setup` |
+| `cli.py`, `app.py`, `wizard.py` | the commands, the loop of `start`, and the questions of `setup` and `telegram` |
+| `demo.py` | the made-up student and listings, in the terminal or in the student's own bot |
 | `backup.py`, `private_files.py` | backup and restore, and files that only their owner may read |
 | `dashboard/api.py`, `security.py`, `server.py` | addresses, protection and the local server |
 | `dashboard/search.py` | the search that a page can start, and what it shows of it |

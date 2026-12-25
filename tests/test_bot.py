@@ -60,6 +60,10 @@ class Writer:
         return Letter(subject="Hello", body=f"Changed: {request}" if previous else "First version")
 
 
+def email_buttons(job_id: int) -> list[str]:
+    return [f"cv:{job_id}", f"send:{job_id}", f"cancel:{job_id}"]
+
+
 @pytest.fixture
 def world(store, profile, cvs, make_job, make_assessment):
     class World:
@@ -98,7 +102,7 @@ def test_nothing_is_sent_before_the_student_presses_send(world) -> None:
     assert world.mailer.sent == []
     for part in ("jobs@example.com", "Hello", "First version", "CV_Alex_Example.pdf"):
         assert part in world.chat.last
-    assert world.chat.actions() == [f"send:{job_id}", f"cancel:{job_id}"]
+    assert world.chat.actions() == email_buttons(job_id)
 
 
 def test_sent_email_is_exactly_the_preview(world) -> None:
@@ -225,7 +229,7 @@ def test_an_email_that_did_not_leave_needs_a_new_preview_and_a_new_press(world, 
     job_id, old_preview = unclear
     world.press(f"notsent:{job_id}")
     assert world.mailer.sent == [], "only Send sends"
-    assert world.chat.actions() == [f"send:{job_id}", f"cancel:{job_id}"]
+    assert world.chat.actions() == email_buttons(job_id)
     new_preview = len(world.chat.messages)
     world.press(f"send:{job_id}", old_preview)
     assert world.mailer.sent == []
@@ -427,7 +431,7 @@ def test_changed_cv_needs_a_new_preview(world, cv: Path) -> None:
     world.press(f"send:{job_id}", old_preview)
     assert world.mailer.sent == []
     assert "Nothing was sent" in world.chat.messages[-2][0]
-    assert world.chat.actions() == [f"send:{job_id}", f"cancel:{job_id}"]
+    assert world.chat.actions() == email_buttons(job_id)
     assert "First version" in world.chat.last, "the letter is not written again"
     assert len(world.writer.languages) == 1
 
@@ -525,7 +529,7 @@ def test_a_failed_revision_shows_the_unchanged_letter_again(world) -> None:
     world.bot.handle(Event(message_id=99, text="shorter", reply_to=len(world.chat.messages)))
     assert "was NOT changed: rate limit" in world.chat.last
     assert "First version" in world.chat.last
-    assert world.chat.actions() == [f"send:{job_id}", f"cancel:{job_id}"]
+    assert world.chat.actions() == email_buttons(job_id)
     world.press(f"send:{job_id}")
     assert "First version" in world.mailer.sent[0].get_body(("plain",)).get_content()
 
@@ -796,7 +800,7 @@ def test_a_letter_that_claims_too_much_is_marked(world, monkeypatch) -> None:
     job_id = world.offer()
     world.press(f"apply:{job_id}")
     assert "your profile does not: Kubernetes. Do not send it" in world.chat.last
-    assert world.chat.actions()[0] == f"send:{job_id}", "the student decides"
+    assert f"send:{job_id}" in world.chat.actions(), "the student decides"
 
 
 # --- Test mode and real sending ---
@@ -834,14 +838,15 @@ def test_a_button_from_test_mode_never_sends_for_real(world, outbox, pressed_in_
     old_preview = len(world.chat.messages)
     for _ in range(pressed_in_test_mode):
         world.press(f"send:{job_id}", old_preview)
-    assert outbox.saved == pressed_in_test_mode
+    saved = min(pressed_in_test_mode, 1)
+    assert outbox.saved == saved, "a second press saves no second email"
 
     outbox.start(world, is_test=False)
     world.press(f"send:{job_id}", old_preview)
     assert world.mailer.sent == [], "it was only agreed to save this email"
     assert "Nothing was sent" in world.chat.messages[-2][0]
     assert "Real email" in world.chat.last and "First version" in world.chat.last
-    assert world.chat.actions() == [f"send:{job_id}", f"cancel:{job_id}"]
+    assert world.chat.actions() == email_buttons(job_id)
     assert len(world.writer.languages) == 1, "the letter is not written again"
     new_preview = len(world.chat.messages)
     world.press(f"send:{job_id}", old_preview)
@@ -852,7 +857,7 @@ def test_a_button_from_test_mode_never_sends_for_real(world, outbox, pressed_in_
     world.press(f"send:{job_id}", new_preview)
     world.press(f"send:{job_id}", new_preview)
     assert len(world.mailer.sent) == 1
-    assert outbox.saved == pressed_in_test_mode
+    assert outbox.saved == saved
 
 
 def test_a_button_for_a_real_email_does_nothing_in_test_mode(world, outbox) -> None:

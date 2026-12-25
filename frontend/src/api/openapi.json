@@ -5316,8 +5316,16 @@
             ]
           },
           "run_at": {
-            "type": "string",
-            "title": "Run At"
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Run At",
+            "description": "None: there is no daily search"
           },
           "ai": {
             "$ref": "#/components/schemas/AiSummary"
@@ -6012,8 +6020,16 @@
       "SettingsView": {
         "properties": {
           "run_at": {
-            "type": "string",
-            "title": "Run At"
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Run At",
+            "description": "None: there is no daily search"
           },
           "sends_real_emails": {
             "type": "boolean",

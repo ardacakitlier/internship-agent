@@ -1842,8 +1842,11 @@ export interface components {
             /** Activity */
             activity: components["schemas"]["Activity"][];
             last_search: components["schemas"]["LastSearch"] | null;
-            /** Run At */
-            run_at: string;
+            /**
+             * Run At
+             * @description None: there is no daily search
+             */
+            run_at: string | null;
             ai: components["schemas"]["AiSummary"];
         };
         /**
@@ -2130,8 +2133,11 @@ export interface components {
         };
         /** SettingsView */
         SettingsView: {
-            /** Run At */
-            run_at: string;
+            /**
+             * Run At
+             * @description None: there is no daily search
+             */
+            run_at: string | null;
             /**
              * Sends Real Emails
              * @description False: test mode, emails are saved as files

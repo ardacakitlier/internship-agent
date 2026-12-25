@@ -42,7 +42,9 @@ from .settings import CallLimits
 JobStatus = Literal["new", "rejected", "offered", "skipped", "applied"]
 # 'unconfirmed' is an email of which nobody knows whether it left. Only the student can tell.
 DraftStatus = Literal["draft", "sending", "unconfirmed", "sent", "failed", "manual", "cancelled"]
-Claim = Literal["claimed", "changed", "unclear", "closed"]
+Claim = Literal["claimed", "changed", "repeated", "unclear", "closed"]
+# Before the approval of an email that test mode has already saved.
+_SAVED = "saved:"
 # 'studio' was made by this program. 'own' is a copy of the student's file, taken when it was sent.
 CvKind = Literal["studio", "own"]
 Operation = Literal["assessment", "letter", "revision"]
@@ -264,7 +266,6 @@ READINGS = TypeAdapter(list[Reading])
 # What a new state of a draft adds to the history.
 _EVENT_OF: dict[DraftStatus, EventKind] = {
     "sending": "sending",
-    "draft": "tested",
     "failed": "failed",
     "unconfirmed": "unconfirmed",
 }
@@ -316,6 +317,11 @@ class Draft:
     letter: Letter
     status: DraftStatus
     message_id: int | None
+    approval: str | None  # what a press of Send agrees to, see `claim_draft`
+
+    def shows(self, approval: str) -> bool:
+        """Whether its preview showed exactly this, also when test mode has saved it since."""
+        return self.approval is not None and self.approval.removeprefix(_SAVED) == approval
 
     @property
     def may_be_out(self) -> bool:
@@ -876,7 +882,8 @@ class Store:
 
         Every condition is in one UPDATE, so nothing can change between checking and claiming:
         - the job is still offered, not skipped or applied to
-        - the draft is open, so a double tap cannot send two emails
+        - the draft is open, so a double tap cannot send two emails. In test mode it stays open, and
+          'repeated' means that this email was already saved
         - the button belongs to the newest preview, because an older one must not send a text
           that the student has not seen above that button
         - the email, with its CV, is the one in that preview, and really leaves or is only saved
@@ -907,6 +914,8 @@ class Store:
             and draft.status in {"draft", "failed"}
             and draft.message_id == message_id
         )
+        if is_open and draft and draft.approval == _SAVED + content_hash:
+            return "repeated"
         return "changed" if is_open else "closed"
 
     def skip_job(self, job_id: int) -> bool:
@@ -962,6 +971,18 @@ class Store:
             )
             if status in _EVENT_OF:
                 self._note(job_id, _EVENT_OF[status], problem)
+
+    def mark_tested(self, job_id: int) -> None:
+        """The email was only saved. The draft stays open for a new preview, but not for the button
+        that saved it: a second press would look like a second email.
+        """
+        with self._db:
+            self._db.execute(
+                """UPDATE drafts SET status = 'draft', updated_at = CURRENT_TIMESTAMP,
+                       content_hash = ? || content_hash WHERE job_id = ?""",
+                (_SAVED, job_id),
+            )
+            self._note(job_id, "tested")
 
     def unconfirmed_sends(self) -> list[StoredJob]:
         """For the start of the program: no email can be on its way then, only interrupted."""
@@ -1413,4 +1434,5 @@ def _to_draft(row: sqlite3.Row) -> Draft:
         letter=Letter.model_validate_json(row["letter"]),
         status=row["status"],
         message_id=row["message_id"],
+        approval=row["content_hash"],
     )

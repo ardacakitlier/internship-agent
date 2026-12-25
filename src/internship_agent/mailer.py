@@ -161,5 +161,6 @@ class FileMailer:
             self._folder.mkdir(parents=True, exist_ok=True)
             path.write_bytes(bytes(message))
         except OSError as error:
-            raise MailError(f"{type(error).__name__}: {path}", "file") from error
+            # Only the name: the message goes through Telegram, and the folders name the student.
+            raise MailError(f"{type(error).__name__}: {path.name}", "file") from error
         return path

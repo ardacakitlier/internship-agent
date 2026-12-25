@@ -236,6 +236,16 @@ describe("overview", () => {
     expect(screen.getByText("Application sent")).toBeInTheDocument();
   });
 
+  it("says when there is no daily search", async () => {
+    const app = openApp("/", {
+      overview: { ...overview, run_at: null },
+      settings: { ...settings, run_at: null },
+    });
+    expect(await screen.findByText("Off. Searches only when you ask for one")).toBeInTheDocument();
+    await app.user.click(screen.getByRole("link", { name: "Settings" }));
+    expect(await screen.findByText("Off (RUN_AT=off)")).toBeInTheDocument();
+  });
+
   it("says exactly what waits for the student, and where to find it", async () => {
     const attention = {
       offered: 7,

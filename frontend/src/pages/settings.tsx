@@ -73,7 +73,9 @@ function Automation({ data }: { data: SettingsView }) {
     <Panel title={t("settings.automation")} hint={t("settings.automationHint")}>
       <Facts>
         <Fact name={t("settings.schedule")}>
-          {t("settings.scheduleValue", { time: data.run_at })}
+          {data.run_at
+            ? t("settings.scheduleValue", { time: data.run_at })
+            : t("settings.scheduleOff")}
         </Fact>
         <Fact name={t("settings.emails")}>
           {t(data.sends_real_emails ? "settings.emailsReal" : "settings.emailsTest")}

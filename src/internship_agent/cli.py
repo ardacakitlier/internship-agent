@@ -1,4 +1,4 @@
-"""Command line: setup, check, preview, start, usage, calendar, cv, dashboard, backup, demo."""
+"""The command line: every command of `internship-agent`."""
 
 import argparse
 import imaplib
@@ -23,7 +23,7 @@ from .app import App, serve
 from .backup import Backup, BackupError, restore_backup, write_backup
 from .budget import AiBudget, open_ledger
 from .cv_commands import CvCommands, CvProblem, read_details
-from .demo import ConsoleChat, print_not_offered, run_demo
+from .demo import ConsoleChat, print_not_offered, run_demo, run_telegram_demo
 from .filters import passes
 from .ics import CalendarError, download, read_calendar, write_calendar
 from .inbox import InboxError, open_inbox
@@ -33,9 +33,9 @@ from .sources import SourceError
 from .sources.adzuna import Adzuna
 from .store import LINKED_CALENDAR, Store, StoreError
 from .telegram import TelegramChat, TelegramError
-from .texts import Texts
+from .texts import Language, Texts
 from .web import http_client
-from .wizard import run_wizard, wait_for_chat
+from .wizard import connect_telegram, run_wizard
 
 
 class SetupProblem(Exception):
@@ -52,16 +52,38 @@ def _profile(settings: Settings) -> Profile:
         raise SetupProblem(f"{path}:\n{without_values(error)}") from None
 
 
-def setup(settings: Settings) -> None:
-    def find_chat(token: str) -> str | None:
-        with http_client() as client:
-            try:
-                return wait_for_chat(TelegramChat(client, token).updates)
-            except TelegramError as error:
-                print(error)
-                return None
+def _language(settings: Settings) -> Language:
+    """What the profile says, and Turkish as long as there is none."""
+    try:
+        return _profile(settings).message_language
+    except SetupProblem:
+        return "tr"
 
-    run_wizard(settings.home, find_chat)
+
+def setup(settings: Settings) -> None:
+    with http_client() as client:
+        run_wizard(settings.home, lambda token, owner: TelegramChat(client, token, owner))
+
+
+def telegram(settings: Settings) -> None:
+    with http_client() as client:
+        connect_telegram(
+            settings.home,
+            lambda token, owner: TelegramChat(client, token, owner),
+            settings.telegram_token,
+            _language(settings),
+        )
+
+
+def _own_chat(client: httpx.Client, settings: Settings) -> TelegramChat:
+    if not settings.telegram_token or not settings.telegram_chat_id:
+        raise SetupProblem("Telegram ayarlı değil / is not set up: internship-agent telegram")
+    # The number of a group begins with a minus. Every member would see what is written there.
+    if not (settings.telegram_chat_id.isascii() and settings.telegram_chat_id.isdigit()):
+        raise SetupProblem(
+            "TELEGRAM_CHAT_ID bir kişi değil / is not a person: internship-agent telegram"
+        )
+    return TelegramChat(client, settings.telegram_token, settings.telegram_chat_id)
 
 
 def check(settings: Settings) -> None:
@@ -112,13 +134,16 @@ def check(settings: Settings) -> None:
             pass
 
     with http_client() as client:
-        telegram = TelegramChat(client, settings.telegram_token, settings.telegram_chat_id)
         adzuna = Adzuna(client, settings.adzuna_app_id, settings.adzuna_app_key)
         print(f"✅ Profil / Profile: {profile.name}")
         show("CV", True, find_cv)
         details = settings.cv_details
         show(details.name, details.exists(), lambda: read_details(details))
-        show("Telegram", bool(settings.telegram_token), lambda: telegram.call("getMe", {}))
+        show(
+            "Telegram",
+            bool(settings.telegram_token),
+            lambda: _own_chat(client, settings).call("getMe", {}),
+        )
         show("Gmail", bool(settings.gmail_app_password), log_in_to_gmail)
         show(
             "Gmail: gelen kutusu / inbox", settings.read_alerts or settings.read_replies, read_inbox
@@ -184,19 +209,26 @@ def usage(settings: Settings) -> None:
 
 def start(settings: Settings) -> None:
     profile = _profile(settings)
-    if not settings.telegram_token or not settings.telegram_chat_id:
-        raise SetupProblem("Telegram ayarlı değil / is not set up: internship-agent setup")
     if settings.send_emails and not (settings.gmail_address and settings.gmail_app_password):
         raise SetupProblem("SEND_EMAILS=true, ama Gmail ayarlı değil / but Gmail is not set up")
     with http_client() as client:
+        chat = _own_chat(client, settings)
         store = Store(settings.database)
-        chat = TelegramChat(client, settings.telegram_token, settings.telegram_chat_id)
         app = App(settings, profile, client, store, chat, settings.home / profile.cv_path)
         try:
             serve(app, chat, store, settings.run_at)
         finally:
             app.close()
             store.close()
+
+
+def demo(settings_of: Callable[[], Settings], on_telegram: bool) -> None:
+    if not on_telegram:
+        run_demo()
+        return
+    settings = settings_of()
+    with http_client() as client:
+        run_telegram_demo(_own_chat(client, settings), _language(settings))
 
 
 def _regular_classes(store: Store) -> list[str]:
@@ -343,11 +375,11 @@ def _stop(*_: object) -> None:
 # Commands without options of their own.
 _COMMANDS: dict[str, tuple[Callable[[Settings], None], str]] = {
     "setup": (setup, "answer questions to create your profile and keys"),
+    "telegram": (telegram, "connect your Telegram bot, and only that"),
     "check": (check, "test every connection"),
     "preview": (preview, "search now and print the results, without sending anything"),
-    "start": (start, "run every day and talk to you on Telegram"),
+    "start": (start, "talk to you on Telegram, and search every day unless RUN_AT=off"),
     "usage": (usage, "show how much AI was used, and what is left of your limits"),
-    "demo": (lambda _: run_demo(), "see the whole flow offline, with made-up data"),
 }
 
 
@@ -366,6 +398,10 @@ def main() -> None:
     commands = parser.add_subparsers(dest="command", required=True)
     for name, (_, summary) in _COMMANDS.items():
         commands.add_parser(name, help=summary)
+    trial = commands.add_parser("demo", help="see the whole flow offline, with made-up data")
+    trial.add_argument(
+        "--telegram", action="store_true", help="the same made-up data in your own Telegram bot"
+    )
     page = commands.add_parser("dashboard", help="open InternOS, the web page about all of this")
     page.add_argument("--demo", action="store_true", help="with made-up data, and no accounts")
     page.add_argument("--port", type=int, choices=range(1024, 65536), default=8765, metavar="PORT")
@@ -400,6 +436,8 @@ def main() -> None:
     try:
         if args.command == "dashboard":
             dashboard(args.demo, args.port, not args.no_browser, args.container)
+        elif args.command == "demo":
+            demo(load_settings, args.telegram)
         elif args.command == "backup":
             backup(load_settings(), args.to, args.allow_missing)
         elif args.command == "restore":
@@ -412,6 +450,8 @@ def main() -> None:
             _COMMANDS[args.command][0](load_settings())
     except (SetupProblem, SettingsError, StoreError, CvProblem, BackupError) as problem:
         sys.exit(str(problem))
+    except TelegramError as problem:  # in the trial, `start` goes on after one
+        sys.exit(f"Telegram: {problem}")
     except sqlite3.Error as error:
         sys.exit(f"Veritabanı kullanılamıyor / The database cannot be used: {error}")
     except OSError as error:  # a full disk, or a file that belongs to somebody else

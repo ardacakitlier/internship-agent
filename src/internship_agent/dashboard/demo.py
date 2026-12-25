@@ -163,7 +163,7 @@ class _DemoStore(Store):
         self._details = CvDetails.model_validate(DEMO_CV)
         self._cvs = CvFiles(self, settings.home / profile.cv_path, settings.cvs)
         search = now.astimezone(_TIMEZONE).replace(
-            hour=int(settings.run_at[:2]), minute=0, second=0, microsecond=0
+            hour=int((settings.run_at or "08:00")[:2]), minute=0, second=0, microsecond=0
         )
         # The newest search is always over.
         self._last_search = search if search + timedelta(minutes=30) <= now else _days(search, 1)

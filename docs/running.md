@@ -34,7 +34,8 @@ scripts, use the Command Prompt.
 There is also a demo of the search itself, in the terminal. It needs only Python:
 
 ```
-internship-agent demo
+internship-agent demo                # in the terminal
+internship-agent demo --telegram     # the same in your own bot, see "Telegram" below
 ```
 
 ```
@@ -46,7 +47,7 @@ Commute: 18 min
 🔎 Judged by keywords, not read by the AI
 ➕ Python, SQL, backend, data
 ➕ Needs 12 h a week. The commute leaves 13.7 of your 22 free hours
-[ ✅ Apply ]   [ ⏭ Skip ]
+[ 📝 Prepare application ]   [ ⏭ Skip ]
 
 --- Kararsız, saklandı / Undecided, kept for later ---
 Staż w dziale IT (Zmyślona Firma): Needs 30 h a week, your classes leave 22 h; Needs Polish B2, you have A2
@@ -91,7 +92,7 @@ Desktop on Windows or macOS.
 
 | Service | Needed for | Cost |
 |---|---|---|
-| [Telegram bot](https://core.telegram.org/bots#how-do-i-create-a-bot) | `start` | free |
+| [Telegram bot](#telegram) | `start` | free |
 | [Adzuna API](https://developer.adzuna.com/) | more listings | free key |
 | [Gmail app password](https://myaccount.google.com/apppasswords) | sending, job alerts, noticing answers | free, needs 2-Step Verification |
 | Claude API | better reading and letters | paid, [prices](https://claude.com/pricing#api) |
@@ -102,9 +103,32 @@ The Claude API is optional. Without it, everything works in free mode. See
 
 Emails are saved to `private/outbox/` as files until you set `SEND_EMAILS=true`.
 
+## Telegram
+
+1. In Telegram, open [@BotFather](https://t.me/BotFather), the one with the blue check mark, and send `/newbot`.
+   Choose any name, and then a username that ends in `bot`.
+2. BotFather answers with a token. **Whoever has it controls the bot**, so treat it like a password: not in a
+   chat, not in a screenshot. If it ever gets out, let BotFather revoke it: `/mybots`, your bot, API Token.
+3. Send `/setjoingroups` to BotFather, choose the bot and press Disable. Your bot has no business in groups.
+4. Run `internship-agent telegram` and paste the token. It stays invisible and is written only to `.env` on this
+   computer. The program then shows a code. Send it to your bot: the account that knows the code becomes the
+   owner. Anybody can find a bot and write to it, so the first person who writes is not enough.
+5. Run `internship-agent demo --telegram`. It sends made-up listings to your bot, with a made-up person and CV, and
+   has no way to send an email. Stop it with Ctrl+C.
+6. Run `internship-agent start` when you are ready for your own listings.
+
+**What Telegram gets.** The bot writes to you through Telegram's servers, and chats with bots are not end-to-end
+encrypted. A listing shows its score and your travel time. A preview shows the whole email, with your name,
+address and phone number. Your CV goes there only when you press "Show the CV". You can also look at it on this
+computer, on the CV page of the dashboard. The trial in step 5 sends nothing about you.
+
+**Without a search of its own.** With `RUN_AT=off` in `.env`, `start` only talks to you, and searches when you send
+`/search`.
+
 ## Every day
 
-`start` has to keep running. It searches at `RUN_AT`, which is 08:00 if you do not change it. If the
+`start` has to keep running. It searches at `RUN_AT`, which is 08:00 if you do not change it, and never by itself
+with `RUN_AT=off`. If the
 computer was off at that time, it searches when you start it again. You can also search without it: press
 "Search for new listings" in the dashboard. That needs only a profile, no Telegram and no key.
 
@@ -176,5 +200,8 @@ settings stands in [AI modes and limits](ai-modes.md#updating-from-an-older-vers
 | `The database cannot be used` | Stop the program and look at the reason. If the file is damaged, rename `private/` to `private-old` and restore the newest backup |
 | `was written by a newer version` | Update the program |
 | `save this file as UTF-8` | Your editor saved `.env` or the profile in an older encoding. Save it again as UTF-8 |
-| `RUN_AT=…: use a time from 00:00 to 23:59` | For example `RUN_AT=08:30` |
+| `RUN_AT=…: use a time from 00:00 to 23:59, or off` | For example `RUN_AT=08:30` |
+| `Telegram … is not set up` or `is not a person` | Run `internship-agent telegram`. The owner is one person, never a group |
+| `Ignored from another Telegram account or chat` | Somebody else wrote to your bot and got no answer. Nothing to do |
+| `Conflict: terminated by other getUpdates request` | The bot runs twice, for example `start` and the trial. Stop one of them |
 | `not found. First: internship-agent setup` | There is no profile in this folder. Run the command in the folder of the program |

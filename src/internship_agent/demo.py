@@ -1,15 +1,21 @@
-"""The whole flow without any account, network or real person: internship-agent demo"""
+"""The whole flow without any account, network or real person: internship-agent demo
+
+With `--telegram`, the same made-up listings go to the student's own bot, to try every button there.
+"""
 
 import html
 import re
 import tempfile
+import time
 from collections.abc import Iterator, Sequence
 from datetime import UTC, date, datetime
 from email.message import EmailMessage
 from pathlib import Path
 
 from .bot import Bot
-from .cv_files import CvFiles
+from .cv import CvDetails
+from .cv_files import CvFiles, plan_cv
+from .cv_pdf import write_cv
 from .mailer import FileMailer
 from .models import Job
 from .pipeline import search
@@ -17,10 +23,14 @@ from .profile import Profile
 from .replies import find_replies
 from .rules import RuleAssistant
 from .sources import JobFilter
-from .store import Store
-from .telegram import Event, Keyboard
+from .store import Store, StoredJob
+from .telegram import Chat, Event, Keyboard, TelegramChat, TelegramError
 from .text import find_application_email
+from .texts import Language, Texts
 from .transit import RoughCommute
+
+_POLL_SECONDS = 25
+_RETRY_SECONDS = 5
 
 DEMO_PROFILE = Profile.model_validate(
     {
@@ -103,6 +113,9 @@ class ConsoleChat:
             print("   ".join(f"[ {button.text} ]" for button in row))
         return self._last_id
 
+    def send_file(self, name: str, content: bytes, caption: str) -> int:
+        return self.send(f"{caption}\n[ {name} ]")
+
     def remove_buttons(self, message_id: int) -> None:
         pass
 
@@ -164,33 +177,55 @@ def print_not_offered(store: Store) -> None:
             print(f"{stored.job.title} ({stored.job.company}): {reasons}")
 
 
+class _Demo:
+    """The real bot with a made-up student and listings, a database in memory and no way to send."""
+
+    def __init__(self, chat: Chat, folder: Path, language: Language) -> None:
+        self.profile = DEMO_PROFILE.model_copy(update={"message_language": language})
+        self.store = Store(":memory:")
+        # Its buttons stay in the chat. With these numbers, they never name a real listing.
+        self.store.continue_from_backup()
+        self.cv, self.outbox = folder / "cv.pdf", folder / "outbox"
+        self.cv.write_bytes(
+            write_cv(plan_cv(self.profile, CvDetails(), None).document, datetime.now(UTC)).content
+        )
+        self._assistant = RuleAssistant()
+        self.bot = Bot(
+            chat=chat,
+            store=self.store,
+            profile=self.profile,
+            assistant=self._assistant,
+            mailer=FileMailer(self.outbox),
+            cvs=CvFiles(self.store, self.cv, folder / "cv"),
+            search=self.offer_again,
+            run_at=None,
+        )
+
+    def search(self) -> list[StoredJob]:
+        commute = RoughCommute((self.profile.home.lat, self.profile.home.lon))
+        result = search(
+            [DemoSource()], self.store, self.profile, self._assistant, commute, lambda _: None
+        )
+        for stored in result.offers:
+            self.bot.offer(stored)
+            self.store.set_status(stored.id, "offered")
+        return result.offers
+
+    def offer_again(self) -> None:
+        for stored in self.store.jobs("offered"):
+            self.bot.offer(stored)
+
+
 def run_demo() -> None:
     with tempfile.TemporaryDirectory() as folder:
-        cv = Path(folder) / "cv.pdf"
-        cv.write_bytes(b"%PDF-1.4 demo")
-        store = Store(":memory:")
-        chat = ConsoleChat()
-        assistant = RuleAssistant()
-        bot = Bot(
-            chat=chat,
-            store=store,
-            profile=DEMO_PROFILE,
-            assistant=assistant,
-            mailer=FileMailer(Path(folder)),
-            cvs=CvFiles(store, cv, Path(folder) / "cv"),
-            search=lambda: None,
-            run_at="08:00",
-        )
+        demo = _Demo(ConsoleChat(), Path(folder), "en")
+        store, bot = demo.store, demo.bot
         print("=== 1. Search ===")
-        commute = RoughCommute((DEMO_PROFILE.home.lat, DEMO_PROFILE.home.lon))
-        result = search([DemoSource()], store, DEMO_PROFILE, assistant, commute, lambda _: None)
-        for stored in result.offers:
-            bot.offer(stored)
-            store.set_status(stored.id, "offered")
+        offers = demo.search()
         print_not_offered(store)
 
-        first = next(o for o in result.offers if find_application_email(o.job.description))
-        print("\n=== 2. The student presses Apply ===")
+        first = next(o for o in offers if find_application_email(o.job.description))
+        print("\n=== 2. The student presses Prepare application ===")
         bot.handle(Event(message_id=0, action=f"apply:{first.id}"))
         print("\n=== 3. The student presses Send ===")
         draft = store.draft(first.id)
@@ -201,3 +236,27 @@ def run_demo() -> None:
         show_answer(store, bot)
         bot.handle(Event(message_id=0, action=f"interview:{first.id}"))
         store.close()
+
+
+def run_telegram_demo(chat: TelegramChat, language: Language) -> None:
+    """Until Ctrl+C. Nothing of the student's profile, CV or listings is opened for it."""
+    text = Texts(language)
+    with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as folder:
+        demo = _Demo(chat, Path(folder), language)
+        chat.send(text("demo_start"))
+        demo.search()
+        print("Telegram'a bak, bitirmek için Ctrl+C / Look at Telegram, and stop with Ctrl+C.")
+        print(f"Uydurma CV / Made-up CV: {demo.cv}")
+        try:
+            while True:
+                try:
+                    for event in chat.events(_POLL_SECONDS):
+                        demo.bot.handle(event)
+                except TelegramError as error:
+                    print(error)
+                    time.sleep(_RETRY_SECONDS)
+        except KeyboardInterrupt:
+            chat.send(text("demo_end"))
+        saved = len(list(demo.outbox.glob("*.eml")))
+        demo.store.close()
+    print(f"🧪 {saved} deneme maili kaydedildi, 0 mail gönderildi / test emails saved, 0 sent")
