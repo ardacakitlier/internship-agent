@@ -231,7 +231,9 @@ describe("overview", () => {
     const usage = screen.getByRole("link", { name: /^AI usage today/ });
     expect(usage).toHaveTextContent("Readings 6 / 10");
     expect(usage).toHaveTextContent("Letters 1 / 3");
-    expect(screen.getByText("Every day at 08:30, while the agent runs")).toBeInTheDocument();
+    expect(
+      screen.getByText("Every day at 08:30 in Poland, if the daily run is on or the agent runs"),
+    ).toBeInTheDocument();
     expect(screen.getByText("Search finished: 4 new listings, 1 suggested")).toBeInTheDocument();
     expect(screen.getByText("Application sent")).toBeInTheDocument();
   });

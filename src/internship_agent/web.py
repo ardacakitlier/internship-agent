@@ -25,3 +25,21 @@ def reading_client() -> httpx.Client:
     client = http_client()
     client.event_hooks = {"request": [_refuse_to_send]}
     return client
+
+
+def _only_tell(request: httpx.Request) -> None:
+    if request.url.host != "api.telegram.org" or not request.url.path.endswith("/sendMessage"):
+        # Without the path, because the token stands in it.
+        raise OnlyTelling(f"the daily run may only write to its owner, not to {request.url.host}")
+
+
+class OnlyTelling(Exception):
+    """The daily run tried more than a message. That is a mistake in the program."""
+
+
+def telling_client() -> httpx.Client:
+    """For the daily run. It can write a message on Telegram: no file, and it reads nothing."""
+    client = http_client()
+    client.follow_redirects = False
+    client.event_hooks = {"request": [_only_tell]}
+    return client

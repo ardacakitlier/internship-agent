@@ -53,12 +53,13 @@ Operation = Literal["assessment", "letter", "revision"]
 CallStatus = Literal["started", "ok", "failed", "unsent", "cached"]
 # 'sent' is an email that left, and 'manual' an application the student made on the site.
 # 'tested' is an email that test mode saved as a file instead of sending it.
+# 'notified' is a line in the daily message, which asks for no answer, as 'offered' does.
 # 'answered' is an email from the company, and what follows is what the student said about it.
 # 'planned' is an interview that got a time, and 'unplanned' one that does not take place.
 EventKind = Literal[
     "found", "offered", "skipped", "drafted", "cancelled", "sending", "tested", "failed",
     "unconfirmed", "sent", "manual", "answered", "interview", "job_offer", "rejection", "waiting",
-    "planned", "unplanned",
+    "planned", "unplanned", "notified",
 ]  # fmt: skip
 
 # Version 0 is the first release, which did not number its databases.
@@ -226,6 +227,9 @@ CALENDAR_FAILED_AT = "calendar_failed_at"
 LINKED_CALENDAR = "link"
 # In `meta`: the version of the CV that goes with every application, instead of the student's file.
 CV_IN_USE = "cv_in_use"
+# In `meta`: the last day in Poland whose daily run is done, and how far the newest one is.
+LAST_RUN = "last_run"
+DAILY_RUN = "daily_run"
 # In `meta`: the `SearchProgress` of the search that runs now, or ran last.
 _SEARCH_PROGRESS = "search_progress"
 # In `meta`, only when the database is older than its events: since when they are recorded.
@@ -677,6 +681,23 @@ class Store:
             f"SELECT * FROM jobs WHERE status = 'new' AND {STILL_LISTED} ORDER BY id"
         )
         return [to_job(row) for row in rows]
+
+    def untold_jobs(self) -> list[StoredJob]:
+        """Openings that fit, that the student has not decided about, and that were not told yet."""
+        rows = self._db.execute(
+            f"""SELECT * FROM jobs WHERE status = 'new' AND {STILL_LISTED}
+                AND json_extract(decision, '$.keep') = 1
+                AND NOT EXISTS (SELECT 1 FROM events
+                                WHERE job_id = jobs.id AND kind = 'notified')
+                ORDER BY id"""
+        )
+        return [to_job(row) for row in rows]
+
+    def note_told(self, job_ids: Iterable[int]) -> None:
+        """They stay 'new': the message only told of them, and asked nothing."""
+        with self._db:
+            for job_id in job_ids:
+                self._note(job_id, "notified")
 
     def set_status(self, job_id: int, status: JobStatus, reason: str = "") -> None:
         with self._db:

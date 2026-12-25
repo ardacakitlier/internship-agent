@@ -1,5 +1,7 @@
-"""Why the AI gave no answer. Every message is safe to show to the student."""
+"""What to say about errors. Every message is safe to show, and safe in a log."""
 
+import traceback
+from pathlib import Path
 from typing import Literal
 
 from .texts import Texts
@@ -36,3 +38,10 @@ class BudgetExhausted(AssistantError):
 
 def explain(error: AssistantError, text: Texts) -> str:
     return text(f"budget_{error.period}") if isinstance(error, BudgetExhausted) else str(error)
+
+
+def place_of(error: Exception) -> str:
+    """Without the message, which could quote an email or a listing."""
+    steps = traceback.extract_tb(error.__traceback__)[-4:]
+    places = " > ".join(f"{Path(step.filename).name}:{step.lineno}" for step in steps)
+    return f"{type(error).__name__} at {places}"

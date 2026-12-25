@@ -342,7 +342,7 @@ export interface components {
         /** Activity */
         Activity: {
             /** Kind */
-            kind: "search" | ("found" | "offered" | "skipped" | "drafted" | "cancelled" | "sending" | "tested" | "failed" | "unconfirmed" | "sent" | "manual" | "answered" | "interview" | "job_offer" | "rejection" | "waiting" | "planned" | "unplanned");
+            kind: "search" | ("found" | "offered" | "skipped" | "drafted" | "cancelled" | "sending" | "tested" | "failed" | "unconfirmed" | "sent" | "manual" | "answered" | "interview" | "job_offer" | "rejection" | "waiting" | "planned" | "unplanned" | "notified");
             /**
              * At
              * Format: date-time
@@ -1517,7 +1517,7 @@ export interface components {
              * Kind
              * @enum {string}
              */
-            kind: "found" | "offered" | "skipped" | "drafted" | "cancelled" | "sending" | "tested" | "failed" | "unconfirmed" | "sent" | "manual" | "answered" | "interview" | "job_offer" | "rejection" | "waiting" | "planned" | "unplanned";
+            kind: "found" | "offered" | "skipped" | "drafted" | "cancelled" | "sending" | "tested" | "failed" | "unconfirmed" | "sent" | "manual" | "answered" | "interview" | "job_offer" | "rejection" | "waiting" | "planned" | "unplanned" | "notified";
             /**
              * At
              * Format: date-time

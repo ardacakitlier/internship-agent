@@ -1,8 +1,9 @@
 # Architecture
 
 One Python program with one SQLite file. `internship-agent start` searches, talks on Telegram and
-sends. `internship-agent dashboard` shows what is in the file, and can start a search. They share the
-modules that find and decide, but they run apart, and either works without the other.
+sends. `internship-agent dashboard` shows what is in the file, and can start a search. A task of Windows searches
+once a day and writes a summary. They share the modules that find and decide, but they run apart, and each works
+without the others.
 
 ## From a listing to an answer
 
@@ -15,7 +16,7 @@ flowchart LR
     R -->|best first, within your limits| E[Claude reads the listing]
     R -->|free mode, or no AI left today| F
     E --> F[Python decides: language, hours, commute, score]
-    F --> G[Telegram: Prepare or Skip]
+    F --> G[Telegram: daily summary,<br>and Prepare or Skip after /search]
     G --> H[Exact email preview]
     H -->|Send pressed| I[Gmail]
     I -->|off by default| J[Rules notice an answer]
@@ -32,19 +33,43 @@ flowchart LR
 | States change in one `UPDATE` with all its conditions | Two presses, or two programs at once, cannot send an email twice |
 | An unknown delivery stays unknown | Sending again could apply twice, and assuming success could lose an application. Only the student can look |
 | Searching and acting are apart | `discovery.py` can find, judge and store. Emails, messages and the paid AI are in modules that it does not import, so a mistake in a search cannot apply anywhere |
+| The daily run is a short program that is started often, not a service | Between two starts, nothing runs that could hang, leak or need a restart. The program decides what is due, so the time in Poland, sleep, restarts and a crash are ordinary code with ordinary tests, and not settings of the Task Scheduler |
+| How far a day is stands in the database, and is saved before each step | A program that ends anywhere goes on from there. A search that breaks is tried six times a day at most |
+| Told twice is better than never | A listing is noted after Telegram has taken it. Only a crash in between, or a lost answer, can repeat a message |
 | Applying only on Telegram | There is one way to send, with one approval for each application, and nothing on a web page can start it |
 | Only sites that allow programs | A source that has to be tricked breaks often and can end in a block. [Which ones, and why not the others](sources.md) |
 | Every company is a source of its own | One that fails is named and holds up nobody. Only a page that was read completely can say that a listing is gone |
 | Travel times are computed here | No map service learns where the student lives or looks for work |
 | The recipient of an email comes from a regular expression | A listing is text from strangers and could contain instructions for a model |
 
+## The daily run
+
+```mermaid
+flowchart LR
+    T[Windows: every 30 minutes,<br>and after signing in] --> Q{Past 08:00 in Poland,<br>today not done,<br>break over?}
+    Q -->|no| E[Ends after a second]
+    Q -->|yes| L{Lock free?}
+    L -->|no| E
+    L -->|yes| S[Search: GET only,<br>rules only]
+    S -->|nothing could be read| R[Noted, tried again<br>after a longer break]
+    S --> M[Summary: sendMessage only]
+    M -->|Telegram is down| R
+    M --> D[Listings and day<br>noted as done]
+```
+
+`start` makes the same step in its loop, with the same lock and the same notes. The lock is one of the operating
+system, which lets go of it when a program ends, however it ends.
+
 ## The dashboard
 
 ```mermaid
 flowchart LR
     subgraph agent [internship-agent start]
-        P[Daily search] --> W[(private/agent.db)]
+        P[Search] --> W[(private/agent.db)]
         T[Telegram: approve, send, track] --> W
+    end
+    subgraph daily [Windows task]
+        X[Daily search and summary] --> W
     end
     subgraph dashboard [internship-agent dashboard]
         W -->|read-only connection| V[Views: what may be shown]
@@ -111,6 +136,9 @@ What else is guarded, and where:
 |---|---|
 | A listing that tries to give the model instructions | The model only fills in facts. Decisions, limits and recipients come from code |
 | A search that does more than search | Its web client refuses everything but GET, it runs without the paid AI from the dashboard, and tests check that it loads no code that can send |
+| A daily run that does more than tell | It has two web clients: one refuses everything but GET, the other everything but `sendMessage` of Telegram. It loads neither the mailer nor the bot nor the paid AI, and a test checks that. The summary has no buttons |
+| Something personal in the daily summary | It is built from company, position, eligibility, score and link. Travel times and reasons are left out, because they tell where the student lives and when there are classes |
+| Two programs at once | A lock for the daily run, one for the bot, and one turn for every search in the database |
 | A calendar from somebody else | Its size and the number of its events are limited, and events that make no sense are left out |
 | A backup that is damaged or not ours | Checked as a whole first: names of files, content, database, and whether every version of the CV has its file. Nothing can land outside `private/`, and nothing is replaced |
 | An old button on Telegram | It names one listing by number, and Send only holds for the email, the CV and the way of sending (test or real) in its own preview. After a restore, new numbers start at a random place |
@@ -129,6 +157,8 @@ What else is guarded, and where:
 |---|---|
 | `sources/` | one module per kind of source, the list of companies, and `robots.txt` |
 | `discovery.py` | one search from start to end: its turn, progress, history, and what is closed |
+| `daily.py`, `windows_task.py` | the daily run with its summary, and the task with which Windows starts it |
+| `locks.py`, `startup.py` | one program at a time, and what each one needs before it starts |
 | `web.py` | the two web clients: an ordinary one, and one that can only read |
 | `assistant.py` | reads listings and writes letters, with Claude or with rules |
 | `budget.py` | limits, usage log and `/usage` |

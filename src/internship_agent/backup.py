@@ -25,8 +25,9 @@ _FORMAT = 1
 _MANIFEST = "internos-backup.json"
 _FOLDER = "private"
 _BACKUPS = "backups"
-# The timetable is downloaded again, and a backup does not hold the ones before it.
-_LEFT_OUT = {"transit", _BACKUPS}
+# The timetable is downloaded again, a backup does not hold the ones before it, and `run` belongs to
+# the programs that run now.
+_LEFT_OUT = {"transit", _BACKUPS, "run"}
 _UNREADABLE = (zipfile.BadZipFile, zlib.error, RuntimeError, EOFError, OSError)
 _TRIES = 3
 

@@ -454,7 +454,7 @@ def test_a_link_that_was_taken_out_is_in_no_reminder(linked, store, make_job, mo
     assert store.plan_interview(1, start, start + timedelta(hours=1), "", now)
     secret = CalendarEvent("Doctor", start, start + timedelta(hours=1))
     store.save_calendar(LINKED_CALENDAR, [secret])
-    store.set_meta("last_run", datetime.now().date().isoformat())
+    store.set_meta("last_run", datetime.now(WARSAW).date().isoformat())
     app = linked.app(address="")
 
     def stop(_: int) -> list[Event]:
@@ -462,7 +462,7 @@ def test_a_link_that_was_taken_out_is_in_no_reminder(linked, store, make_job, mo
 
     monkeypatch.setattr(linked.chat, "events", stop, raising=False)
     with pytest.raises(KeyboardInterrupt):
-        app_module.serve(app, linked.chat, store, "00:00")
+        app_module.serve(app, linked.chat, "00:00")
     assert "⏰" in linked.chat.last
     assert "Doctor" not in linked.chat.last
 

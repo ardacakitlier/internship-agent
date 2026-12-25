@@ -7,55 +7,42 @@ import signal
 import smtplib
 import sqlite3
 import sys
-from collections.abc import Callable
-from contextlib import closing, suppress
+from collections.abc import Callable, Iterator
+from contextlib import closing, contextmanager, suppress
 from dataclasses import replace
 from datetime import UTC, datetime
 from pathlib import Path
 
 import anthropic
 import httpx
-import yaml
-from pydantic import ValidationError
 
+from . import windows_task
 from .agenda import regular_blocks
 from .app import App, serve
 from .backup import Backup, BackupError, restore_backup, write_backup
 from .budget import AiBudget, open_ledger
 from .cv_commands import CvCommands, CvProblem, read_details
+from .daily import run_today
 from .demo import ConsoleChat, print_not_offered, run_demo, run_telegram_demo
 from .filters import passes
 from .ics import CalendarError, download, read_calendar, write_calendar
 from .inbox import InboxError, open_inbox
-from .profile import Profile, load_profile, without_values
+from .locks import only_one
 from .settings import Settings, SettingsError, load_settings
 from .sources import SourceError
 from .sources.adzuna import Adzuna
-from .store import LINKED_CALENDAR, Store, StoreError
+from .startup import SetupProblem, own_chat, own_profile
+from .store import LAST_RUN, LINKED_CALENDAR, Store, StoreError
 from .telegram import TelegramChat, TelegramError
 from .texts import Language, Texts
 from .web import http_client
 from .wizard import connect_telegram, run_wizard
 
 
-class SetupProblem(Exception):
-    """Something the student has to fix. Shown without a traceback."""
-
-
-def _profile(settings: Settings) -> Profile:
-    path = settings.private / "profile.yaml"
-    if not path.exists():
-        raise SetupProblem(f"{path} yok / not found. Önce / First: internship-agent setup")
-    try:
-        return load_profile(path)
-    except (ValidationError, yaml.YAMLError, UnicodeDecodeError) as error:
-        raise SetupProblem(f"{path}:\n{without_values(error)}") from None
-
-
 def _language(settings: Settings) -> Language:
     """What the profile says, and Turkish as long as there is none."""
     try:
-        return _profile(settings).message_language
+        return own_profile(settings).message_language
     except SetupProblem:
         return "tr"
 
@@ -75,19 +62,17 @@ def telegram(settings: Settings) -> None:
         )
 
 
-def _own_chat(client: httpx.Client, settings: Settings) -> TelegramChat:
-    if not settings.telegram_token or not settings.telegram_chat_id:
-        raise SetupProblem("Telegram ayarlı değil / is not set up: internship-agent telegram")
-    # The number of a group begins with a minus. Every member would see what is written there.
-    if not (settings.telegram_chat_id.isascii() and settings.telegram_chat_id.isdigit()):
-        raise SetupProblem(
-            "TELEGRAM_CHAT_ID bir kişi değil / is not a person: internship-agent telegram"
-        )
-    return TelegramChat(client, settings.telegram_token, settings.telegram_chat_id)
+@contextmanager
+def _only_bot(settings: Settings) -> Iterator[None]:
+    """Telegram gives every press to one program only, so a second one would take them away."""
+    with only_one(settings.bot_lock) as is_only:
+        if not is_only:
+            raise SetupProblem("InternOS Telegram'da zaten çalışıyor / is running already")
+        yield
 
 
 def check(settings: Settings) -> None:
-    profile = _profile(settings)
+    profile = own_profile(settings)
     cv = settings.home / profile.cv_path
 
     def show(name: str, is_set: bool, test: Callable[[], object]) -> None:
@@ -142,7 +127,7 @@ def check(settings: Settings) -> None:
         show(
             "Telegram",
             bool(settings.telegram_token),
-            lambda: _own_chat(client, settings).call("getMe", {}),
+            lambda: own_chat(client, settings).call("getMe", {}),
         )
         show("Gmail", bool(settings.gmail_app_password), log_in_to_gmail)
         show(
@@ -175,7 +160,7 @@ def preview(settings: Settings) -> None:
     The listings are not stored either. AI requests and answers are: they count against the same
     limits as `start`, and `start` does not have to ask again.
     """
-    profile = _profile(settings)
+    profile = own_profile(settings)
     with http_client() as client:
         store = Store(":memory:")
         chat = ConsoleChat()
@@ -198,7 +183,7 @@ def preview(settings: Settings) -> None:
 
 
 def usage(settings: Settings) -> None:
-    text = Texts(_profile(settings).message_language)
+    text = Texts(own_profile(settings).message_language)
     # Asking what was used must not create a database.
     ledger = open_ledger(settings) if settings.database.exists() else Store(":memory:")
     try:
@@ -208,18 +193,57 @@ def usage(settings: Settings) -> None:
 
 
 def start(settings: Settings) -> None:
-    profile = _profile(settings)
+    profile = own_profile(settings)
     if settings.send_emails and not (settings.gmail_address and settings.gmail_app_password):
         raise SetupProblem("SEND_EMAILS=true, ama Gmail ayarlı değil / but Gmail is not set up")
-    with http_client() as client:
-        chat = _own_chat(client, settings)
+    with _only_bot(settings), http_client() as client:
+        chat = own_chat(client, settings)
         store = Store(settings.database)
         app = App(settings, profile, client, store, chat, settings.home / profile.cv_path)
         try:
-            serve(app, chat, store, settings.run_at)
+            serve(app, chat, settings.run_at)
         finally:
             app.close()
             store.close()
+
+
+def daily(settings: Settings, action: str) -> None:
+    """Whether the search begins by itself every day, without this window and without `start`."""
+    if action == "off":
+        was_on = windows_task.switch_off()
+        print("✅ Kapatıldı / Switched off" if was_on else "➖ Zaten kapalı / Was off already")
+        return
+    if action == "on":
+        own_profile(settings)
+        with http_client() as client:
+            own_chat(client, settings)
+        if not settings.run_at:
+            raise SetupProblem("RUN_AT=off: önce bir saat yaz / set a time first, RUN_AT=08:00")
+        windows_task.switch_on(settings.home, settings.run_at, datetime.now(UTC))
+    _show_daily(settings)
+
+
+_TASK_STATES: dict[windows_task.State, str] = {
+    "on": "✅ Günlük çalışma açık / The daily run is on",
+    "paused": "⏸ Windows'ta duraklatılmış / Paused in Windows",
+    "off": "➖ Günlük çalışma kapalı / The daily run is off",
+}
+
+
+def _show_daily(settings: Settings) -> None:
+    print(_TASK_STATES[windows_task.state()])
+    print(f"Saat / Time: {settings.run_at or 'RUN_AT=off'} (Polonya / Poland)")
+    with closing(_existing_store(settings)) as store:
+        run, last_run = run_today(store, datetime.now(UTC)), store.get_meta(LAST_RUN)
+    if last_run == run.day.isoformat():
+        print(f"Bugün / Today: bitti / done, {run.told} ilan yazıldı / listings told")
+    elif run.search is not None:
+        print("Bugün / Today: arandı, mesaj bekliyor / searched, the message is waiting")
+    elif run.tries:
+        print(f"Bugün / Today: {run.tries} deneme, kaynak okunamadı / tries, nothing could be read")
+    else:
+        print("Bugün / Today: henüz aranmadı / no search yet")
+    print("Aç, kapat / On, off: internship-agent daily on | off")
 
 
 def demo(settings_of: Callable[[], Settings], on_telegram: bool) -> None:
@@ -227,8 +251,8 @@ def demo(settings_of: Callable[[], Settings], on_telegram: bool) -> None:
         run_demo()
         return
     settings = settings_of()
-    with http_client() as client:
-        run_telegram_demo(_own_chat(client, settings), _language(settings))
+    with _only_bot(settings), http_client() as client:
+        run_telegram_demo(own_chat(client, settings), _language(settings))
 
 
 def _regular_classes(store: Store) -> list[str]:
@@ -311,7 +335,7 @@ def calendar(settings: Settings, action: str, name: str | None) -> None:
 
 
 def cv(settings: Settings, action: str, number: int | None, open_it: bool) -> None:
-    profile = _profile(settings)
+    profile = own_profile(settings)
     # Only a new version is worth a new database.
     is_new = action == "build" and not settings.database.exists()
     with closing(Store(settings.database) if is_new else _existing_store(settings)) as store:
@@ -332,7 +356,7 @@ def backup(settings: Settings, target: Path | None, allow_missing: bool = False)
     if target is None:
         print("Başka bir diske de kopyala. / Copy it to another disk as well.")
     with suppress(SetupProblem):  # A mistake in the profile is no reason to have no backup.
-        cv = (settings.home / _profile(settings).cv_path).resolve()
+        cv = (settings.home / own_profile(settings).cv_path).resolve()
         if not cv.is_relative_to(settings.private.resolve()):
             print(f"⚠️ İçinde değil / Not in it: {cv}")
 
@@ -418,6 +442,10 @@ def main() -> None:
     diary = commands.add_parser("calendar", help="bring in a timetable, or take interviews out")
     diary.add_argument("action", choices=("import", "export", "list", "remove"))
     diary.add_argument("name", nargs="?", help="an .ics file; for `remove` the name in the list")
+    alone = commands.add_parser(
+        "daily", help="Windows: search every day without `start`, and tell you on Telegram"
+    )
+    alone.add_argument("action", nargs="?", default="status", choices=("on", "off", "status"))
     papers = commands.add_parser("cv", help="make, check and choose versions of your CV")
     papers.add_argument(
         "action",
@@ -444,6 +472,8 @@ def main() -> None:
             restore(load_settings(), args.file, args.allow_missing)
         elif args.command == "calendar":
             calendar(load_settings(), args.action, args.name)
+        elif args.command == "daily":
+            daily(load_settings(), args.action)
         elif args.command == "cv":
             cv(load_settings(), args.action, args.number, args.open)
         else:

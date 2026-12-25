@@ -3,7 +3,9 @@
 - [With Python](#with-python)
 - [With Docker](#with-docker)
 - [Accounts](#accounts)
-- [Every day](#every-day)
+- [Telegram](#telegram)
+- [Every day by itself](#every-day-by-itself)
+- [While `start` runs](#while-start-runs)
 - [Backup and restore](#backup-and-restore)
 - [Updating](#updating)
 - [When something goes wrong](#when-something-goes-wrong)
@@ -19,8 +21,9 @@ python install.py               # Windows: py install.py
 internship-agent setup          # asks about you, your week and your keys
 internship-agent preview        # real listings in the terminal, nothing is sent
 internship-agent check          # tests every connection
-internship-agent start          # runs every day, talks on Telegram
+internship-agent start          # talks on Telegram: search, prepare, approve, track
 internship-agent dashboard      # in a second terminal: your data in the browser
+internship-agent daily on       # Windows: a search and a short summary every morning
 ```
 
 `install.py` writes only into this folder: the environment `.venv`, `frontend/node_modules` and the
@@ -118,19 +121,79 @@ Emails are saved to `private/outbox/` as files until you set `SEND_EMAILS=true`.
 6. Run `internship-agent start` when you are ready for your own listings.
 
 **What Telegram gets.** The bot writes to you through Telegram's servers, and chats with bots are not end-to-end
-encrypted. A listing shows its score and your travel time. A preview shows the whole email, with your name,
+encrypted. The daily summary holds the company, the position, whether you may apply, the score and the link, and
+nothing about you. A listing that you ask for with `/search` also shows your travel time and the reasons, which can
+name your free hours. A preview shows the whole email, with your name,
 address and phone number. Your CV goes there only when you press "Show the CV". You can also look at it on this
 computer, on the CV page of the dashboard. The trial in step 5 sends nothing about you.
 
 **Without a search of its own.** With `RUN_AT=off` in `.env`, `start` only talks to you, and searches when you send
 `/search`.
 
-## Every day
+## Every day by itself
 
-`start` has to keep running. It searches at `RUN_AT`, which is 08:00 if you do not change it, and never by itself
-with `RUN_AT=off`. If the
-computer was off at that time, it searches when you start it again. You can also search without it: press
-"Search for new listings" in the dashboard. That needs only a profile, no Telegram and no key.
+On Windows, one command switches the daily search on. No window has to stay open, and neither `start` nor the
+dashboard has to run:
+
+```
+internship-agent daily on
+internship-agent daily              # is it on, and what happened today?
+internship-agent daily off          # also ends a search that runs right now
+```
+
+Every day at `RUN_AT`, which is 08:00 in Poland if you do not change it, it searches and writes one summary on
+Telegram:
+
+```
+📋 Daily summary, 28.12.2026
+New internship listings in today's search: 4.
+Listings that fit you and that I have not told you about yet: 1
+
+Backend Internship (Python)
+Made-up Maps
+✅ You can apply
+Technical match: 84/100
+Open listing
+```
+
+- **It only tells.** The summary has no buttons. Nothing is prepared, sent or filled in by itself. To prepare an
+  application, run `start` and send `/search`: that brings the same listings with their buttons.
+- **Each listing once.** What was in a summary is not in the next one, also when another site shows it. At most
+  `max_offers_per_day` of your profile are named, the best first. The others follow on the next days, and the
+  dashboard has all of them.
+- **The computer was off or asleep.** The search is made up for once, soon after you sign in or wake it up. Days
+  that were missed completely are not repeated, because a listing that is still open is found today too.
+- **No internet.** It tries six times at most: at once, and after half an hour, 1, 2, 3 and 4 more hours. Then the
+  next day begins. If only Telegram fails, the search is not repeated: the summary comes later, or the next day.
+- **It never runs twice.** Restarts, a second copy, `start` and the button of the dashboard share one database, which
+  knows what was done today.
+- **It is free.** Only the rules read the listings, whatever `AI_MODE` says.
+
+**How it works.** The command makes a task called `InternOS daily search` in the Task Scheduler of Windows, for your
+account, without administrator rights and without a password. It starts a small program every half hour and after you
+sign in. That program looks whether today is done and ends, which takes about a second. It does not wake the computer up.
+You can pause the task in the Task Scheduler, too.
+
+**When something is wrong,** `internship-agent daily` says how far today is, and `private/run/daily.log` says why. The
+log names no listing, no key and nothing about you. After you moved the folder of the program or changed `RUN_AT`, run
+`daily on` again. Run `daily off` before you delete the program.
+
+**On Linux and macOS,** let `cron` do the same, in the folder of the program:
+
+```
+*/30 * * * * cd /home/you/internship-agent && .venv/bin/python -m internship_agent.daily
+```
+
+With Docker, the service `agent` does it as long as it runs.
+
+You can also search without any of this: press "Search for new listings" in the dashboard. That needs only a
+profile, no Telegram and no key.
+
+## While `start` runs
+
+`start` talks to you: `/search`, preparing and approving applications, answers and reminders. It has to keep running for
+that, and only one can run at a time. It also makes the daily search with its summary when that is due, unless
+`RUN_AT=off`. Only this one uses the paid AI, if you have switched that on with `AI_MODE`.
 
 - If a connection fails, it tries again.
 - After a problem that it does not know, it goes on and tells you so on Telegram, at most once a day. The
@@ -203,5 +266,8 @@ settings stands in [AI modes and limits](ai-modes.md#updating-from-an-older-vers
 | `RUN_AT=…: use a time from 00:00 to 23:59, or off` | For example `RUN_AT=08:30` |
 | `Telegram … is not set up` or `is not a person` | Run `internship-agent telegram`. The owner is one person, never a group |
 | `Ignored from another Telegram account or chat` | Somebody else wrote to your bot and got no answer. Nothing to do |
-| `Conflict: terminated by other getUpdates request` | The bot runs twice, for example `start` and the trial. Stop one of them |
+| `InternOS … is running already` | `start` or the trial is open in another window. Use that one, or stop it |
+| `Conflict: terminated by other getUpdates request` | The bot runs twice, for example on two computers. Stop one of them |
+| `Windows … did not take the task` | The reason of Windows stands behind it. Run the command as yourself, not as another user |
+| The daily summary does not come | `internship-agent daily` says whether it is on and how far today is. The reason is in `private/run/daily.log` |
 | `not found. First: internship-agent setup` | There is no profile in this folder. Run the command in the folder of the program |

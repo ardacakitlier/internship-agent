@@ -1022,6 +1022,13 @@ def test_a_filled_in_key_is_not_a_working_connection(ask) -> None:
     assert set(uses(ask).values()) == {None}
 
 
+def test_the_daily_summary_shows_that_telegram_worked(add, agent: Store, ask) -> None:
+    ask.env = READY
+    agent.note_told([add()])
+    assert uses(ask)["telegram"]["worked"] is True
+    assert "notified" in {one["kind"] for one in ask("overview")["activity"]}
+
+
 def test_recorded_work_shows_that_a_connection_worked(add, agent: Store, ask) -> None:
     ask.env = READY
     add(status="offered")

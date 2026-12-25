@@ -140,6 +140,28 @@ _TEXTS: dict[str, tuple[str, str]] = {
     "marked_applied": ("Başvuruldu olarak kaydettim.", "Marked as applied."),
     "searching": ("İlanlara bakıyorum…", "Looking for internships…"),
     "search_failed": ("⚠️ Arama yarıda kaldı: {error}", "⚠️ The search stopped: {error}"),
+    "daily_head": ("📋 <b>Günlük özet, {date}</b>", "📋 <b>Daily summary, {date}</b>"),
+    "daily_found": (
+        "Bugünkü aramada {found} yeni staj ilanı vardı.",
+        "New internship listings in today's search: {found}.",
+    ),
+    "daily_fitting": (
+        "Sana uygun ve daha önce yazmadığım ilan: {count}",
+        "Listings that fit you and that I have not told you about yet: {count}",
+    ),
+    "daily_none": (
+        "Sana uygun yeni ilan yok.",
+        "There is no new listing that fits you.",
+    ),
+    "daily_more": (
+        "{count} uygun ilan daha var. Hepsi panelde, sonraki günlerde buraya da yazarım.",
+        "{count} more fit you. All of them are in the dashboard, and I will tell you about them "
+        "here in the next days.",
+    ),
+    "daily_offline": (
+        "⚠️ Bugün hiçbir ilan kaynağını okuyamadım. Yarın yeniden ararım.",
+        "⚠️ I could not read any source of listings today. I will search again tomorrow.",
+    ),
     "search_running": (
         "Şu anda başka bir arama sürüyor. Bu aramayı atladım.",
         "Another search is running right now, so I skipped this one.",
@@ -161,11 +183,13 @@ _TEXTS: dict[str, tuple[str, str]] = {
         "They are kept.",
     ),
     "help": (
-        "Merhaba! {schedule}\n/ara: şimdi ara\n/durum: sayılar\n"
+        "Merhaba! {schedule}\n/ara: şimdi ara, uygun ilanları başvuru düğmesiyle gönder\n"
+        "/durum: sayılar\n"
         "/basvurular: başvurularının sonucu\n/takvim: görüşmelerin ve boş saatlerin\n"
         "/kullanim: yapay zekâ kullanımı",
         "Hi! {schedule}\n"
-        "/search: search now\n/status: numbers\n/applications: how your applications went\n"
+        "/search: search now, and send what fits with a button to apply\n"
+        "/status: numbers\n/applications: how your applications went\n"
         "/calendar: your interviews and free hours\n/usage: AI usage",
     ),
     "search_daily": (
