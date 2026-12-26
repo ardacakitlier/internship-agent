@@ -208,6 +208,7 @@
     "schedule": "Schedule",
     "scheduleValue": "Every day at {{time}} in Poland, if the daily run is on or the agent runs",
     "scheduleOff": "Off. Searches only when you ask for one",
+    "overdue": "The last daily run that finished was on {{date}}. If you did not switch it off, run internship-agent daily on your computer to see why.",
     "assessments": "Assessments",
     "assessedByAi": "The AI reads the best listings",
     "assessedByRules": "Free rules read every listing",
@@ -314,6 +315,7 @@
     "found": "Found",
     "offered": "Suggested to you",
     "notified": "In your daily summary on Telegram",
+    "edited": "The company changed the listing",
     "skipped": "Skipped",
     "drafted": "Letter prepared",
     "cancelled": "Letter cancelled",
@@ -340,10 +342,12 @@
   },
   "detail": {
     "login": "Gmail is not connected, or the sign-in has ended",
+    "account": "The connected Gmail account is not the address in your profile",
     "recipient": "Gmail refused the recipient's address",
     "refused": "Gmail refused it",
     "connection": "Gmail could not be reached",
     "file": "A file on this computer could not be read or saved",
+    "addressed": "The email named a recipient, and InternOS creates no draft that has one",
     "not_in_sent": "You did not find it in Sent in Gmail",
     "in_sent": "You found it in Sent in Gmail",
     "received": "Seems to confirm that your application arrived",
@@ -357,10 +361,12 @@
   },
   "nextStep": {
     "login": "Run internship-agent gmail on on your computer, then press Create Gmail draft again in Telegram.",
+    "account": "Run internship-agent gmail status on your computer. If you have changed your profile, start InternOS again.",
     "recipient": "Look up the address on the original listing, or apply there yourself.",
     "refused": "Wait a while, then press Create Gmail draft again in Telegram.",
     "connection": "Check your internet connection, then press Create Gmail draft again in Telegram.",
     "file": "Check that the disk is not full, then press the button again in Telegram.",
+    "addressed": "This is a mistake in the program. Update InternOS, or apply yourself on the official listing.",
     "not_in_sent": "Press Create Gmail draft in the newest preview in Telegram.",
     "unknown": "Press Create Gmail draft again in Telegram. A new failure is recorded with its reason.",
     "creating": "Wait a moment. The answer of Gmail appears here and in Telegram.",
@@ -439,7 +445,6 @@
     "found": "Found",
     "id": "Number",
     "application": "Application",
-    "channel": "Channel",
     "history": "History",
     "historyEmpty": "Nothing was recorded for this listing.",
     "description": "Description",
@@ -479,7 +484,14 @@
     "skillsFew": "The listing names very few skills, so they were counted out of {{asked, number}}.",
     "skillsRule": "A required skill weighs more than one that is nice to have, and the better you know it, the more of that weight you get. A missing skill lowers the score, but it does not stop you from applying: it can be learned during an internship.",
     "skillsNoneCounted": "The listing names no technology, so skills brought no points.",
-    "closes": "Last day to apply"
+    "closes": "Last day to apply",
+    "openOfficial": "Open the official listing",
+    "notOfficial": "This link does not lead to the company's own page. Find the official listing on the company's site before you apply.",
+    "recipient": "Recipient of the draft",
+    "recipientEmpty": "Empty, you type it in",
+    "recipientHint": "InternOS never puts a recipient into a draft. Look the address up in the official listing, type it into Gmail and send the email yourself.",
+    "cvChosen": "CV for this application",
+    "cvInDraft": "CV in the draft"
   },
   "listing": {
     "closed": "No longer open",
@@ -494,9 +506,14 @@
     "no_experience": "No experience needed",
     "no_experienceHint": "The listing says so itself"
   },
-  "channel": {
-    "email": "Gmail draft",
-    "form": "Form on the site"
+  "method": {
+    "label": "How to apply",
+    "email": "Email",
+    "emailHint": "The listing asks for applications by email.",
+    "portal": "Only on the company's page",
+    "portalHint": "Open the official listing and apply there. InternOS prepares no Gmail draft for this one.",
+    "unknown": "Not stated",
+    "unknownHint": "Look at the official listing first. If it has a form, apply there. Use a Gmail draft only if the company takes applications by email."
   },
   "applications": {
     "count_one": "{{count, number}} tracked opportunity",
@@ -509,9 +526,8 @@
       "company": "Company"
     },
     "position": "Position",
-    "channel": "Channel",
     "changed": "Last change",
-    "note": "Every listing that was suggested to you is tracked here. Submitted are “Applied”, “Interview”, “Job offer” and “Rejection”. Letters, recipients and the buttons stay in Telegram.",
+    "note": "Every listing that was suggested to you is tracked here. Submitted are “Applied”, “Interview”, “Job offer” and “Rejection”. Letters and the buttons stay in Telegram.",
     "empty": "No applications yet",
     "emptyHint": "Listings appear here once the agent suggests them to you.",
     "noMatch": "No application matches these filters",
@@ -693,7 +709,7 @@
     "ownFile": "Your own file",
     "version": "Version {{number}}",
     "versionFor": "Version {{number}}, made for this listing",
-    "fileMissing": "The file is missing, empty or damaged, so no draft can be made with it.",
+    "fileMissing": "The file is missing, empty or changed, or nobody can verify it, so no draft can be made with it. Make it again with internship-agent cv build.",
     "notTailored": "This listing has no version of its own yet, so it gets the same one as all others.",
     "outdated": "Your profile or private/cv.yaml says something else by now. A new version would differ.",
     "checksNote": "Employers’ programs differ, and none of them tells its score. These are the things that they all depend on.",
@@ -717,7 +733,7 @@
       },
       "contact": {
         "good": "Your contact details were found",
-        "bad": "Not found: {{found}}"
+        "bad": "Not the same as in your profile: {{found}}. No draft can be made with it"
       },
       "headings": {
         "good": "It has the usual headings",
@@ -740,6 +756,7 @@
       "name": "name",
       "email": "email",
       "phone": "phone number",
+      "other_email": "another email address in it",
       "education": "education",
       "experience": "experience or projects",
       "skills": "skills"
@@ -763,7 +780,7 @@
     "general": "For all listings",
     "ownCopy": "Copy of your own file",
     "inUse": "Goes with every listing that has no version of its own",
-    "versionMissing": "Its file in private/cv is missing or damaged.",
+    "versionMissing": "Its file in private/cv is missing or changed, or nobody can verify it.",
     "sent": "In the draft for this company",
     "sentTo_one": "In a draft for {{count, number}} company",
     "sentTo_other": "In drafts for {{count, number}} companies",

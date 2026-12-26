@@ -348,7 +348,7 @@ def test_numbers_from_after_the_backup_are_not_used_again(
 def test_an_open_letter_has_to_be_approved_again(old_home: Settings, new_home: Settings) -> None:
     """It may be in Gmail since the backup, and its button can still be there."""
     with closing(Store(old_home.database)) as store:
-        store.save_draft(1, "jobs@example.com", Letter(subject="Hello", body="Text"), "hash")
+        store.save_draft(1, Letter(subject="Hello", body="Text"), "hash")
         store.link_draft_message(1, 7)
     restore_backup(new_home, write_backup(old_home, None, NOW).path)
     with closing(Store(new_home.database)) as store:

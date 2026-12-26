@@ -217,6 +217,24 @@ def test_the_status_says_how_far_today_is(windows, home, capsys, day, is_done, s
     assert said in capsys.readouterr().out
 
 
+def test_the_status_says_that_it_has_not_run_for_days(windows, home, capsys) -> None:
+    settings = load_settings(home)
+    store = Store(settings.database)
+    store.set_meta("last_run", "2026-12-01")
+    store.close()
+    cli.daily(settings, "status")
+    said = capsys.readouterr().out
+    assert "Last run that finished: 01.12.2026" in said and "daily.log" in said
+
+
+def test_the_status_names_a_broken_profile(windows, home, capsys) -> None:
+    (home / "private" / "profile.yaml").write_text("name: [Alex", encoding="utf-8")
+    Store(home / "private" / "agent.db").close()
+    cli.daily(load_settings(home), "status")
+    said = capsys.readouterr().out
+    assert "This keeps it from running" in said and "profile.yaml" in said and "Alex" not in said
+
+
 def test_other_systems_are_told_where_to_look(monkeypatch, home) -> None:
     monkeypatch.setattr(windows_task.sys, "platform", "linux")
     with pytest.raises(cli.SetupProblem, match=r"docs/running\.md"):

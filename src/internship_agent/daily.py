@@ -28,7 +28,13 @@ from .locks import only_one
 from .pipeline import SearchResult, best_first
 from .private_files import owner_only
 from .profile import Profile
-from .settings import Settings, SettingsError, home_folder, load_settings
+from .settings import (
+    Settings,
+    SettingsError,
+    home_folder,
+    load_settings,
+    settings_for_a_warning,
+)
 from .startup import SetupProblem, own_chat, own_profile
 from .store import DAILY_RUN, LAST_RUN, Store, StoredJob, StoreError
 from .telegram import LONGEST_MESSAGE, Chat, TelegramError
@@ -46,6 +52,13 @@ _WAITS = tuple(timedelta(minutes=minutes) for minutes in (30, 60, 120, 180, 240)
 _MOST_TRIES = len(_WAITS) + 1
 _LONGEST_NAME = 120
 _MOST_SOURCES = 5  # that are named when they could not be read
+# In both languages, because the profile that names the language can be what is broken.
+_CANNOT_RUN = (
+    "⚠️ Günlük arama çalışamadı. Nedenini görmek için bilgisayarında şunu çalıştır: "
+    "<code>internship-agent daily</code>\n\n"
+    "⚠️ The daily search could not run. To see why, run this on your computer: "
+    "<code>internship-agent daily</code>"
+)
 
 
 class DailyRun(BaseModel):
@@ -72,9 +85,13 @@ def is_due(now: datetime, run_at: str | None, last_run: str | None) -> bool:
     return here.date().isoformat() != last_run and (here.hour, here.minute) >= (hour, minute)
 
 
+def run_day(now: datetime) -> date:
+    return now.astimezone(WARSAW).date()
+
+
 def run_today(store: Store, now: datetime) -> DailyRun:
     """What was done today. A new day begins with nothing."""
-    today = now.astimezone(WARSAW).date()
+    today = run_day(now)
     with suppress(ValidationError):  # also when nothing is saved
         run = DailyRun.model_validate_json(store.get_meta(DAILY_RUN) or "")
         if run.day == today:
@@ -257,19 +274,44 @@ _SAID: dict[Outcome, str] = {
 }
 
 
+def _warn(home: Path, now: datetime) -> None:
+    """Says on Telegram that the run is broken, once a day at most, because nobody looks into a log.
+
+    The reason stays on this computer: it can name a file or a part of the profile. Without
+    Telegram, the dashboard and `internship-agent daily` still say how old the last run is.
+    """
+    settings = settings_for_a_warning(home)
+    if not is_due(now, settings.run_at, None):
+        return
+    marker, today = settings.daily_lock.with_name("daily.warned"), run_day(now).isoformat()
+    if marker.exists() and marker.read_bytes() == today.encode():
+        return
+    with telling_client() as teller:
+        chat = own_chat(teller, settings)
+        marker.write_bytes(today.encode())  # Before the message: without it, one would follow
+        try:  # every half hour.
+            chat.send(_CANNOT_RUN)
+        except TelegramError:
+            marker.unlink()
+            raise
+
+
 def main() -> None:
-    home = home_folder()
+    home, now = home_folder(), datetime.now(UTC)
     _log_to(home / "private" / "run" / "daily.log")
     try:
-        outcome = make_step(load_settings(home), datetime.now(UTC))
+        outcome = make_step(load_settings(home), now)
     except (SetupProblem, SettingsError, StoreError) as problem:
         log.error("Nothing was done. %s", problem)
-        sys.exit(1)
     except Exception as error:
         log.error("Unexpected problem: %s", place_of(error))
-        sys.exit(1)
-    if outcome != "nothing":
-        log.info("%s", _SAID[outcome])
+    else:
+        if outcome != "nothing":
+            log.info("%s", _SAID[outcome])
+        return
+    with suppress(SetupProblem, SettingsError, TelegramError, OSError):
+        _warn(home, now)
+    sys.exit(1)
 
 
 if __name__ == "__main__":

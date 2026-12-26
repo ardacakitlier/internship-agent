@@ -73,7 +73,6 @@ _FROM = "FROM jobs LEFT JOIN drafts ON drafts.job_id = jobs.id"
 _COLUMNS = f"""jobs.*, {LISTING_STATE} AS listing, {_STATE} AS state,
     {_FOUND_AT} AS found_at, {_CHANGED_AT} AS changed_at,
     {_ATTEMPTED_AT} AS attempted_at, {_PROBLEM} AS problem, {_OPEN_REPLY} AS open_reply,
-    drafts.job_id IS NOT NULL AS has_draft, drafts.recipient IS NOT NULL AS has_recipient,
     CASE WHEN {IN_GMAIL} THEN drafts.cv_id END AS cv_id"""
 # Still possible, and recommended: listed, and neither answered nor ruled out.
 _OPEN_MATCH = f"""jobs.status IN ('new', 'offered') 
@@ -111,8 +110,6 @@ class JobRow:
     attempted_at: str | None
     problem: MailProblem | None
     open_reply: ReplyKind | None
-    has_draft: bool
-    has_recipient: bool
     cv_id: int | None  # the version of the CV in the draft, once there is one
 
 
@@ -415,7 +412,8 @@ class ReadOnlyStore(Store):
         """The newest event that says whether Gmail could be reached."""
         events = self._events(
             """WHERE (kind IN ('created', 'sent') AND detail IS NULL)
-                  OR (kind = 'failed' AND detail IN ('login', 'connection', 'recipient', 'refused'))
+                  OR (kind = 'failed' AND detail IN
+                      ('login', 'account', 'connection', 'recipient', 'refused'))
                ORDER BY events.id DESC LIMIT 1""",
             (),
         )
@@ -495,7 +493,5 @@ def _to_row(row: sqlite3.Row) -> JobRow:
         attempted_at=row["attempted_at"],
         problem=row["problem"],
         open_reply=row["open_reply"],
-        has_draft=bool(row["has_draft"]),
-        has_recipient=bool(row["has_recipient"]),
         cv_id=row["cv_id"],
     )

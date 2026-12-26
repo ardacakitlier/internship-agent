@@ -40,6 +40,12 @@ _TEXTS: dict[str, tuple[str, str]] = {
         "🔎 Judged by keywords, not read by the AI",
     ),
     "open": ("İlanı aç", "Open listing"),
+    "open_official": ("Resmî ilanı aç", "Open the official listing"),
+    "open_copy": (
+        "İlanı aç (şirketin kendi sayfası değil)",
+        "Open the listing (not the company's own page)",
+    ),
+    "place_unknown": ("Konum ilanda yazmıyor", "The listing gives no place"),
     "apply": ("📝 Başvuruyu hazırla", "📝 Prepare application"),
     "skip": ("⏭ Geç", "⏭ Skip"),
     "create_draft": ("✉️ Gmail taslağı oluştur", "✉️ Create Gmail draft"),
@@ -66,10 +72,36 @@ _TEXTS: dict[str, tuple[str, str]] = {
         "(Adın ve iletişim bilgilerin mailin sonunda yer alır, burada göstermiyorum.)",
         "(Your name and contact details stand at the end of the email. They are not shown here.)",
     ),
-    "to": ("Kime", "To"),
-    "recipient_source": ("Bu adresin ilandaki cümlesi", "The listing says"),
+    "listing_edited": (
+        "⚠️ Şirket bu ilanı sana önerdikten sonra değiştirmiş. Puanı ve nedenleri eski metne ait. "
+        "İlanı kendi sayfasından yeniden oku.",
+        "⚠️ The company has changed this listing since I suggested it. The score and its reasons "
+        "are about the old text. Read the listing again on its own page.",
+    ),
+    # How the company takes applications, see application_method.py
+    "method_email": (
+        "Başvuru yöntemi: E-posta. İlan, başvuruyu e-postayla istiyor.",
+        "How to apply: by email. The listing asks for applications by email.",
+    ),
+    "method_portal": (
+        "Başvuru yöntemi: Yalnızca şirketin kariyer sayfası. E-postayla başvurma.",
+        "How to apply: only on the company's page. Do not apply by email.",
+    ),
+    "method_unknown": (
+        "Başvuru yöntemi: İlanda açıkça yazmıyor. Önce resmî ilana bak. Orada bir başvuru formu "
+        "varsa oradan başvur. Taslağı yalnızca şirket e-postayla başvuru alıyorsa kullan.",
+        "How to apply: the listing does not say it clearly. Look at the official listing first. "
+        "If it has a form, apply there. Use the draft only if the company takes applications by "
+        "email.",
+    ),
+    "no_recipient": (
+        "Kime: <b>boş</b>. Alıcıyı InternOS yazmaz. Adresi resmî ilandan kontrol edip Gmail'de "
+        "kendin yazacaksın.",
+        "To: <b>empty</b>. InternOS never fills in a recipient. Look the address up in the "
+        "official listing and type it into Gmail yourself.",
+    ),
     "subject": ("Konu", "Subject"),
-    "attachment": ("Ek", "Attached"),
+    "chosen_cv": ("Seçilen CV", "Chosen CV"),
     "show_cv": ("📄 CV'yi göster", "📄 Show the CV"),
     "cv_shown": (
         "📄 Taslağa eklenecek dosya. Şirkete gönderilmedi.",
@@ -80,6 +112,7 @@ _TEXTS: dict[str, tuple[str, str]] = {
         "CV sürümü {number}, bu ilan için hazırlandı",
         "CV version {number}, made for this listing",
     ),
+    "cv_own": ("kendi dosyan", "your own file"),
     "letter_claims": (
         "⚠️ Mektupta geçiyor, profilinde yok: {names}. Doğru değilse kullanma.",
         "⚠️ The letter names this, and your profile does not: {names}. Do not use it unless it "
@@ -103,11 +136,21 @@ _TEXTS: dict[str, tuple[str, str]] = {
         "⚠️ The letter was NOT changed: {error}\nBelow is the previous version.",
     ),
     # Why there is no button for a draft, next to the letter that could go into a form
-    "no_draft_no_address": (
-        "ℹ️ Şirketin kendi ilanında doğrulayabildiğim bir başvuru e-postası yok, bu yüzden taslak "
-        "hazırlamıyorum. Başvuruyu şirketin sayfasından yap. Formda kullanabileceğin mektup:",
-        "ℹ️ The company's own listing gives no address for applications that I could verify, so "
-        "there will be no draft. Apply on the company's page. A letter you can paste there:",
+    "no_draft_portal": (
+        "ℹ️ <b>Başvuru yöntemi: Yalnızca şirketin kariyer sayfası.</b> İlan, başvuruyu orada "
+        "istiyor, bu yüzden Gmail taslağı hazırlamıyorum. Resmî ilanı açıp oradan başvur. Formda "
+        "kullanabileceğin mektup:",
+        "ℹ️ <b>How to apply: only on the company's page.</b> The listing asks for applications "
+        "there, so there will be no Gmail draft. Open the official listing and apply there. A "
+        "letter you can paste into the form:",
+    ),
+    "no_draft_text_gone": (
+        "ℹ️ <b>Başvuru yöntemi: Şu an bilinmiyor.</b> Şirketin sayfası bu ilanın metnini artık "
+        "göstermiyor, bu yüzden taslak hazırlamıyorum. Önce resmî ilana bak, hâlâ açıksa oradan "
+        "başvur. Eski metne göre yazılmış mektup:",
+        "ℹ️ <b>How to apply: not known right now.</b> The company's page no longer shows the text "
+        "of this listing, so there will be no draft. Look at the official listing first, and "
+        "apply there if it is still open. A letter that was written for the old text:",
     ),
     "no_draft_closed": (
         "⛔ Şirket bu ilanı kapatmış. Taslak hazırlamıyorum.",
@@ -145,17 +188,27 @@ _TEXTS: dict[str, tuple[str, str]] = {
     ),
     "draft_created": (
         "✅ <b>Taslak Gmail'inde hazır. Başvuru henüz GÖNDERİLMEDİ.</b>\n"
-        "Taslağı aç; alıcıyı, metni ve CV'yi kontrol et, sonra Gmail'den kendin gönder. "
-        "Gönderdikten sonra buradan Başvurdum'a bas.",
+        "Taslağı aç. Önce sağ üstte başvuru e-posta hesabının açık olduğuna bak, değilse hesabı "
+        "değiştir. Alıcı alanı boş: başvuru adresini resmî ilandan kontrol edip kendin yaz. Metni "
+        "ve CV'yi de kontrol et, sonra Gmail'den kendin gönder. Gönderdikten sonra buradan "
+        "Başvurdum'a bas.",
         "✅ <b>The draft is in your Gmail. The application has NOT been sent.</b>\n"
-        "Open it, check the recipient, the text and the CV, then send it yourself in Gmail. "
-        "After that, press I applied here.",
+        "Open it. First look at the top right whether your account for applications is open, and "
+        "switch to it if it is not. The field for the recipient is empty: look the address up in "
+        "the official listing and type it in yourself. Check the text and the CV too, then send "
+        "it yourself in Gmail. After that, press I applied here.",
+    ),
+    "draft_outdated": (
+        "⚠️ Şirket bu taslaktan sonra ilanı değiştirmiş ya da kapatmış. Göndermeden önce ilanın "
+        "sayfasına bak. Artık uymuyorsa taslağı Gmail'de sil.",
+        "⚠️ The company has changed or closed this listing since the draft was made. Look at its "
+        "page before you send it, and delete the draft in Gmail if it does not fit any more.",
     ),
     "draft_not_checked": (
-        "⚠️ Gmail'deki taslağın önizlemeyle aynı olduğunu doğrulayamadım. Göndermeden önce her "
-        "satırını kontrol et.",
-        "⚠️ I could not confirm that the draft in Gmail equals the preview. Check every line "
-        "before you send it.",
+        "⚠️ Gmail'deki taslağın önizlemeyle aynı ve alıcısının boş olduğunu doğrulayamadım. "
+        "Göndermeden önce alıcı alanlarını ve her satırı kontrol et.",
+        "⚠️ I could not confirm that the draft in Gmail equals the preview and has no recipient. "
+        "Check the fields for recipients and every line before you send it.",
     ),
     "dry_run": (
         "🧪 Deneme modu: Gmail'de taslak yok, hiçbir şey gönderilmedi. Dosya: {path}",
@@ -177,19 +230,41 @@ _TEXTS: dict[str, tuple[str, str]] = {
         "Gmail is not connected, or the sign-in has ended. Run this on your computer: "
         "internship-agent gmail on",
     ),
+    "draft_account": (
+        "Bağlı Gmail hesabı, profilindeki adres ve bu e-postanın göndereni aynı değil. "
+        "Bilgisayarında şunu çalıştır: internship-agent gmail status. Profilini yeni "
+        "değiştirdiysen InternOS'u yeniden başlat.",
+        "The connected Gmail account, the address in your profile and the sender of this email are "
+        "not the same. Run this on your computer: internship-agent gmail status. If you have just "
+        "changed your profile, start InternOS again.",
+    ),
     "draft_refused": ("Gmail taslağı kabul etmedi.", "Gmail refused the draft."),
     "draft_connection": ("Gmail'e ulaşılamadı.", "Gmail could not be reached."),
     "draft_file": ("Dosya kaydedilemedi.", "The file could not be saved."),
+    "draft_addressed": (
+        "E-postada bir alıcı vardı. InternOS alıcısı olan bir taslak oluşturmaz.",
+        "The email named a recipient. InternOS creates no draft that has one.",
+    ),
     "cv_problem": (
         "⚠️ Önizleme hazırlanamadı: {error}\nDüzeltip Başvuruyu hazırla'ya tekrar bas.",
         "⚠️ Could not prepare the preview: {error}\nFix it and press Prepare application again.",
     ),
+    "cv_not_as_saved": (
+        "CV sürümü {number} kaydedildiği gibi değil ya da bunu doğrulayamıyorum. Bilgisayarında "
+        "şunu çalıştır: internship-agent cv build",
+        "CV version {number} is not the file that was saved, or I cannot verify it. Run this on "
+        "your computer: internship-agent cv build",
+    ),
+    "cv_fix": (
+        "Bilgisayarında internship-agent cv check ile bak. Yenisini cv build yapar, cv use seçer.",
+        "Look at it on your computer with internship-agent cv check. cv build makes a new one, and "
+        "cv use chooses it.",
+    ),
     "content_changed": (
-        "⚠️ Bu önizlemeden sonra ilan, alıcı, CV'n, bilgilerin ya da Gmail bağlantın değişmiş. "
+        "⚠️ Bu önizlemeden sonra ilan, CV'n, bilgilerin ya da Gmail bağlantın değişmiş. "
         "Taslak oluşturmadım. Güncel hali aşağıda, uygunsa oradan devam et.",
-        "⚠️ The listing, the recipient, your CV, your details or the connection to Gmail have "
-        "changed since this preview. No draft was created. Check the new one below and go on from "
-        "there.",
+        "⚠️ The listing, your CV, your details or the connection to Gmail have changed since this "
+        "preview. No draft was created. Check the new one below and go on from there.",
     ),
     "already_handled": ("Bu zaten işlendi.", "This was already handled."),
     "draft_unclear": (
@@ -659,7 +734,10 @@ _TEXTS: dict[str, tuple[str, str]] = {
         "Some letters cannot be read, so a search may not find your words",
     ),
     "cv_contact_good": ("İletişim bilgilerin bulundu", "Your contact details were found"),
-    "cv_contact_bad": ("Bulunamadı: {found}", "Not found: {found}"),
+    "cv_contact_bad": (
+        "CV'deki iletişim bilgileri profilindekiyle aynı değil: {found}",
+        "The contact details in the CV are not those of your profile: {found}",
+    ),
     "cv_headings_good": ("Bilinen başlıklar var", "It has the usual headings"),
     "cv_headings_bad": (
         "Tek başına bir satırda duran bilinen başlık yok: {found}",
@@ -688,6 +766,7 @@ _TEXTS: dict[str, tuple[str, str]] = {
     "cv_part_name": ("ad", "name"),
     "cv_part_email": ("e-posta", "email"),
     "cv_part_phone": ("telefon", "phone"),
+    "cv_part_other_email": ("içinde başka bir e-posta adresi var", "another email address in it"),
     "cv_part_education": ("eğitim", "education"),
     "cv_part_experience": ("deneyim ya da projeler", "experience or projects"),
     "cv_part_skills": ("beceriler", "skills"),

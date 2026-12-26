@@ -29,7 +29,7 @@ test("finds an internship, reads it, and comes back to the same list", async ({ 
   await row.click();
   const panel = page.getByRole("dialog", { name: /Data Platform Intern/ });
   await expect(panel.getByRole("heading", { name: "How it fits you" })).toBeVisible();
-  await expect(panel.getByRole("link", { name: /Open original listing/ })).toHaveAttribute(
+  await expect(panel.getByRole("link", { name: /Open the official listing/ })).toHaveAttribute(
     "href",
     /^https:\/\/example\.com\//,
   );

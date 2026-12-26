@@ -33,7 +33,7 @@ from . import schemas, views
 from .analytics import analytics_view
 from .calendar import Calendar
 from .commute import commute_view
-from .cv import cv_view
+from .cv import cv_files, cv_view
 from .positions import Position
 from .queries import ApplicationSort, JobRow, JobSort, Order, Page, ReadOnlyStore
 from .search import Searches, SearchRunning, next_search_at, search_view
@@ -228,9 +228,10 @@ def _router(
 
     @router.get("/jobs/{job_id}", tags=["jobs"], responses=not_found)
     def job(data: Data, job_id: JobNumber) -> schemas.JobDetail:
-        """Everything known about one listing. The letter and its recipient stay in Telegram."""
-        row = data.job(job_id)
-        return views.Jobs(data.profile_or_none()).detail(row, data.store, data.interviews(job_id))
+        """Everything known about one listing. The letter stays in Telegram."""
+        row, profile = data.job(job_id), data.profile_or_none()
+        cv = cv_files(data.store, profile, settings).chosen_for(job_id) if profile else None
+        return views.Jobs(profile).detail(row, data.store, data.interviews(job_id), cv)
 
     @router.get("/search", tags=["search"])
     def search_state(data: Data) -> schemas.SearchView:

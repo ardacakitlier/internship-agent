@@ -208,6 +208,7 @@
     "schedule": "Zamanlama",
     "scheduleValue": "Günlük çalışma açıksa ya da program çalışıyorsa her gün {{time}} (Polonya saati)",
     "scheduleOff": "Kapalı. Yalnızca sen isteyince arar",
+    "overdue": "Biten son günlük çalışma: {{date}}. Sen kapatmadıysan nedenini görmek için bilgisayarında internship-agent daily komutunu çalıştır.",
     "assessments": "Değerlendirme",
     "assessedByAi": "En iyi ilanları yapay zekâ okuyor",
     "assessedByRules": "Bütün ilanları ücretsiz kurallar okuyor",
@@ -314,6 +315,7 @@
     "found": "Bulundu",
     "offered": "Sana önerildi",
     "notified": "Telegram'daki günlük özetinde yazıldı",
+    "edited": "Şirket ilanı değiştirdi",
     "skipped": "Geçildi",
     "drafted": "Mektup hazırlandı",
     "cancelled": "Mektuptan vazgeçildi",
@@ -340,10 +342,12 @@
   },
   "detail": {
     "login": "Gmail bağlı değil ya da oturumun süresi doldu",
+    "account": "Bağlı Gmail hesabı profilindeki adres değil",
     "recipient": "Gmail alıcının adresini reddetti",
     "refused": "Gmail kabul etmedi",
     "connection": "Gmail'e ulaşılamadı",
     "file": "Bu bilgisayardaki bir dosya okunamadı veya kaydedilemedi",
+    "addressed": "E-postada bir alıcı vardı, InternOS alıcısı olan taslak oluşturmaz",
     "not_in_sent": "Gmail'de Gönderilenler'de bulamadın",
     "in_sent": "Gmail'de Gönderilenler'de buldun",
     "received": "Başvurunun ulaştığını doğruluyor gibi",
@@ -357,10 +361,12 @@
   },
   "nextStep": {
     "login": "Bilgisayarında internship-agent gmail on komutunu çalıştır, sonra Telegram'da yeniden Gmail taslağı oluştur'a bas.",
+    "account": "Bilgisayarında internship-agent gmail status komutunu çalıştır. Profilini değiştirdiysen InternOS'u yeniden başlat.",
     "recipient": "Asıl ilandaki adrese bak ya da oradan kendin başvur.",
     "refused": "Bir süre bekle, sonra Telegram'da yeniden Gmail taslağı oluştur'a bas.",
     "connection": "İnternet bağlantını kontrol et, sonra Telegram'da yeniden Gmail taslağı oluştur'a bas.",
     "file": "Diskte yer olduğunu kontrol et, sonra Telegram'da düğmeye yeniden bas.",
+    "addressed": "Bu programdaki bir hatadır. InternOS'u güncelle ya da başvuruyu resmî ilandan kendin yap.",
     "not_in_sent": "Telegram'daki en yeni önizlemede Gmail taslağı oluştur'a bas.",
     "unknown": "Telegram'da yeniden Gmail taslağı oluştur'a bas. Yeni bir hata, nedeniyle birlikte kaydedilir.",
     "creating": "Biraz bekle. Gmail'in yanıtı burada ve Telegram'da görünür.",
@@ -439,7 +445,6 @@
     "found": "Bulundu",
     "id": "Numara",
     "application": "Başvuru",
-    "channel": "Kanal",
     "history": "Geçmiş",
     "historyEmpty": "Bu ilan için kayıt yok.",
     "description": "Açıklama",
@@ -479,7 +484,14 @@
     "skillsFew": "İlan çok az beceri yazıyor. Bu yüzden {{asked, number}} pay üzerinden sayıldı.",
     "skillsRule": "Zorunlu beceri, tercih edilenden daha çok pay taşır. Bir beceriyi ne kadar iyi biliyorsan payının o kadarını alırsın. Eksik beceri puanı düşürür ama başvurmana engel değildir: stajda öğrenilebilir.",
     "skillsNoneCounted": "İlanda teknoloji adı geçmiyor, bu yüzden becerilerden puan gelmedi.",
-    "closes": "Son başvuru günü"
+    "closes": "Son başvuru günü",
+    "openOfficial": "Resmî ilanı aç",
+    "notOfficial": "Bu bağlantı şirketin kendi sayfası değil. Başvurmadan önce resmî ilanı şirketin sitesinde bul.",
+    "recipient": "Taslağın alıcısı",
+    "recipientEmpty": "Boş, sen yazacaksın",
+    "recipientHint": "InternOS taslağa hiçbir zaman alıcı eklemez. Adresi resmî ilandan kontrol et, Gmail'de kendin yaz ve kendin gönder.",
+    "cvChosen": "Başvuruya eklenecek CV",
+    "cvInDraft": "Taslaktaki CV"
   },
   "listing": {
     "closed": "İlan kapandı",
@@ -494,9 +506,14 @@
     "no_experience": "Deneyim gerekmiyor",
     "no_experienceHint": "İlanın kendisi böyle yazıyor"
   },
-  "channel": {
-    "email": "Gmail taslağı",
-    "form": "Sitedeki form"
+  "method": {
+    "label": "Başvuru yöntemi",
+    "email": "E-posta",
+    "emailHint": "İlan, başvuruyu e-postayla istiyor.",
+    "portal": "Yalnızca şirketin sayfası",
+    "portalHint": "Resmî ilanı açıp başvuruyu orada yap. InternOS bu ilan için Gmail taslağı hazırlamaz.",
+    "unknown": "İlanda yazmıyor",
+    "unknownHint": "Önce resmî ilana bak. Orada bir başvuru formu varsa oradan başvur. Gmail taslağını yalnızca şirket e-postayla başvuru alıyorsa kullan."
   },
   "applications": {
     "count_one": "Takip edilen {{count, number}} ilan",
@@ -509,9 +526,8 @@
       "company": "Şirket"
     },
     "position": "Pozisyon",
-    "channel": "Kanal",
     "changed": "Son değişiklik",
-    "note": "Sana önerilen her ilan burada takip edilir. Başvurusu yapılanlar “Başvuruldu”, “Görüşme”, “İş teklifi” ve “Ret” durumundakilerdir. Mektuplar, alıcılar ve düğmeler Telegram'da kalır.",
+    "note": "Sana önerilen her ilan burada takip edilir. Başvurusu yapılanlar “Başvuruldu”, “Görüşme”, “İş teklifi” ve “Ret” durumundakilerdir. Mektuplar ve düğmeler Telegram'da kalır.",
     "empty": "Henüz başvuru yok",
     "emptyHint": "Program sana bir ilan önerince burada görünür.",
     "noMatch": "Bu filtrelere uyan başvuru yok",
@@ -693,7 +709,7 @@
     "ownFile": "Kendi dosyan",
     "version": "Sürüm {{number}}",
     "versionFor": "Sürüm {{number}}, bu ilan için hazırlandı",
-    "fileMissing": "Dosya yerinde değil, boş ya da hasarlı. Bu yüzden onunla taslak oluşturulamaz.",
+    "fileMissing": "Dosya yerinde değil, boş, değişmiş ya da doğrulanamıyor. Bu yüzden onunla taslak oluşturulamaz. internship-agent cv build ile yenisini hazırla.",
     "notTailored": "Bu ilanın henüz kendi sürümü yok, diğerleriyle aynı dosyayı alır.",
     "outdated": "Profilin ya da private/cv.yaml artık farklı. Yeni bir sürüm değişik olur.",
     "checksNote": "Şirketlerin programları birbirinden farklı ve hiçbiri puanını söylemez. Bunlar hepsinin ihtiyaç duyduğu şeyler.",
@@ -717,7 +733,7 @@
       },
       "contact": {
         "good": "İletişim bilgilerin bulundu",
-        "bad": "Bulunamadı: {{found}}"
+        "bad": "Profilindekiyle aynı değil: {{found}}. Bununla taslak oluşturulamaz"
       },
       "headings": {
         "good": "Bilinen başlıklar var",
@@ -740,6 +756,7 @@
       "name": "ad",
       "email": "e-posta",
       "phone": "telefon numarası",
+      "other_email": "içinde başka bir e-posta adresi var",
       "education": "eğitim",
       "experience": "deneyim ya da projeler",
       "skills": "beceriler"
@@ -763,7 +780,7 @@
     "general": "Bütün ilanlar için",
     "ownCopy": "Kendi dosyanın kopyası",
     "inUse": "Kendi sürümü olmayan her ilana bu gider",
-    "versionMissing": "private/cv klasöründeki dosyası yok ya da hasarlı.",
+    "versionMissing": "private/cv klasöründeki dosyası yok, değişmiş ya da doğrulanamıyor.",
     "sent": "Bu şirketin taslağında",
     "sentTo_one": "{{count, number}} şirketin taslağında",
     "sentTo_other": "{{count, number}} şirketin taslağında",

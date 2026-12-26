@@ -1,8 +1,9 @@
 # Gmail drafts
 
-InternOS can put a finished application into your Gmail as a draft: recipient, subject, letter and CV. You
-open it in Gmail, read it, and send it yourself. **The program never sends an email.** Without this setup
-everything works too, and a draft is then a file in `private/outbox/`.
+InternOS can put an application into your Gmail as a draft: subject, letter, signature and CV. **The recipient is
+always empty.** You open the draft in Gmail, look the address up in the official listing, type it in, read everything
+once more, and send it yourself. The program never sends an email. Without this setup everything works too, and a
+draft is then a file in `private/outbox/`.
 
 - [What the permission says, and what the program does](#what-the-permission-says-and-what-the-program-does)
 - [Before you start](#before-you-start)
@@ -24,6 +25,12 @@ makes sending impossible:
 - The only way to Google is a web client with [a short list](../src/internship_agent/web.py) of what may leave:
   sign in, sign out, see whose account it is, create a draft, and read that one draft again. Everything else is
   refused before it leaves your computer.
+- The same client looks into each draft before it leaves. Only an email whose headers are the sender, the subject and
+  three technical ones gets through. With To, Cc, Bcc or any other header it is refused, however that is written.
+- The draft is then read back. If Gmail shows a recipient, or anything else than the preview, a warning stands beside
+  the draft from then on.
+- Right before each draft, Google is asked whose account this is. If that is not the address in your profile, there is
+  no draft.
 - `SEND_EMAILS` of older versions has no effect, whatever it says.
 
 What is kept is one key for drafts, in `private/gmail/token.json` on this computer. It never goes to a log, to
@@ -34,11 +41,13 @@ Telegram or into a backup. Treat both files in that folder like a password.
 - It takes about ten minutes, once.
 - **It is free.** Every new project is on Google's
   [Standard Tier](https://developers.google.com/workspace/guides/quota-usage-tiers), which never leads to a bill and allows
-  5,000 requests a day. A draft needs two. Link no billing account and do not switch to the "Scaled Tier": both are
+  5,000 requests a day. A draft needs four. Link no billing account and do not switch to the "Scaled Tier": both are
   for programs with many users.
-- The Gmail address in your profile (`email` in `private/profile.yaml`) is the account that is connected.
-  Any other account is refused. If the address in your profile is not a Gmail address, write the Gmail address
-  as `GMAIL_ADDRESS` in `.env`.
+- **One address for everything.** The Gmail address in your profile (`email` in `private/profile.yaml`) is the account
+  that is connected, the sender of the draft, and the address in your signature and in your CV. Any other account is
+  refused. Leave `GMAIL_ADDRESS` in `.env` empty, or write the same address there: two different ones are refused too.
+- If you change the address in your profile later, run `internship-agent gmail on` with the new account, start
+  `internship-agent start` again, and make a new CV with `internship-agent cv build`.
 
 ## Step by step
 
@@ -78,6 +87,10 @@ Leave the project in "Testing". Google then warns that it has not checked the ap
 yours. In this mode [a sign-in ends after seven days](https://support.google.com/cloud/answer/15549945), and you run
 `internship-agent gmail on` again. A project that was set up as External cannot become Personal later: make a new one.
 
+**Which account is open in the browser?** The button "Open the draft in Gmail" cannot name an account, because the address
+of the page would then hold your email address. If you use several accounts in one browser, Google may open another
+one. Look at the picture at the top right first, and switch to the account for your applications.
+
 ## Switching it off
 
 ```
@@ -95,7 +108,9 @@ To remove everything, delete the project in the Google Cloud console, and the fo
 | there is no client file from Google yet | The file has to be exactly `private/gmail/client.json`. Windows can hide the end of a name: `client.json.json` is a common result |
 | the file is not of a client of the type 'Desktop app' | Create a client of that type, and download its file |
 | the Gmail API is not switched on in your Google project | Step 5, for the project that the client belongs to. It can take a few minutes |
-| this is another account than the one in your profile | Sign in with the account of your profile, or write the right one as `GMAIL_ADDRESS` |
+| this is another account than the one in your profile | `internship-agent gmail on`, and sign in with the account of your profile. Or put the right address into the profile |
+| `GMAIL_ADDRESS` and `email` are different addresses | Make them the same, or leave `GMAIL_ADDRESS` empty |
+| the connected Gmail account, the address in your profile and the sender are not the same | `internship-agent gmail status` says which it is. After a change of the profile, start `internship-agent start` again |
 | no sign-in, or it has ended | `internship-agent gmail on`. It ends when you change your Google password, take the access back, do not use it for six months, or after seven days in "Testing" |
 | `client_user_mismatch` on Google's page | The project is Personal and belongs to another account than the one that you signed in with |
 

@@ -9,8 +9,9 @@ import logging
 import re
 from collections.abc import Iterator
 from typing import Literal, NamedTuple
+from urllib.parse import unquote
 
-from pypdf import PdfReader
+from pypdf import PageObject, PdfReader
 from pypdf.errors import PyPdfError
 
 from .cv import not_in_profile
@@ -22,10 +23,15 @@ CheckName = Literal[
     "opens", "text", "letters", "contact", "headings", "length", "skills", "extra_skills"
 ]
 CheckState = Literal["good", "warning", "problem"]
+# 'other_email': another address stands in the file or behind a link, beside the right one.
+ContactPart = Literal["name", "email", "phone", "other_email"]
 
 _MOST_PAGES = 10  # more is no CV, and would take long
 _LEAST_TEXT = 100  # letters. Less means that the page is a picture
 _MOST_STRANGE = 0.01  # share of letters that could not be read
+_EMAIL = re.compile(r"[\w.+%-]+@[\w-]+(?:\.[\w-]+)+")
+_SHORTEST_PHONE = 7  # digits
+_BETWEEN = r"[ ().\-/\u2010-\u2015]{0,3}"  # the digits of a phone number
 
 # In the languages of the listings, and in Turkish. A heading is a short line of its own.
 _HEADINGS = {
@@ -49,6 +55,7 @@ class Check(NamedTuple):
 class PdfText(NamedTuple):
     text: str
     pages: int
+    links: tuple[str, ...] = ()  # addresses behind the words, as in 'mailto:'
 
 
 def read_pdf(content: bytes) -> PdfText | None:
@@ -59,11 +66,33 @@ def read_pdf(content: bytes) -> PdfText | None:
             return None
         pages = len(reader.pages)
         text = "\n".join(page.extract_text() for page in reader.pages[:_MOST_PAGES])
+        links = tuple(link for page in reader.pages[:_MOST_PAGES] for link in _links_on(page))
     except (PyPdfError, ValueError, KeyError, TypeError, IndexError, AttributeError,
             RecursionError, NotImplementedError, OSError, ImportError):  # fmt: skip
         # A damaged file fails in the library in many ways. For an ATS it is the same.
         return None
-    return PdfText(text, pages) if pages else None
+    return PdfText(text, pages, links) if pages else None
+
+
+def _links_on(page: PageObject) -> Iterator[str]:
+    for note in page.annotations or ():
+        action = note.get_object().get("/A")
+        address = action.get_object().get("/URI") if action else None
+        if address:
+            yield str(address.get_object())
+
+
+def contact_problem(content: bytes, profile: Profile) -> Check | None:
+    """What keeps a CV out of an application: nobody can read it, or it names another address,
+    phone or student than the email that it goes with.
+    """
+    pdf = read_pdf(content)
+    if pdf is None:
+        return Check("opens", "problem")
+    if len(re.sub(r"\s", "", pdf.text)) < _LEAST_TEXT:
+        return Check("text", "problem")
+    wrong = tuple(wrong_contact(pdf, profile))
+    return Check("contact", "problem", wrong) if wrong else None
 
 
 def check_cv(content: bytes, profile: Profile) -> list[Check]:
@@ -82,7 +111,7 @@ def _checks(pdf: PdfText, profile: Profile) -> Iterator[Check]:
     strange = len(re.findall(r"[\ufffd\ue000-\uf8ff]|\(cid:\d+\)", pdf.text))
     is_readable = strange <= _MOST_STRANGE * len(pdf.text)
     yield Check("letters", "good" if is_readable else "problem")
-    yield check("contact", _missing_contact(pdf.text, profile), "problem")
+    yield check("contact", list(wrong_contact(pdf, profile)), "problem")
     headings = {normalize(line).strip(" :.-") for line in pdf.text.splitlines()}
     yield check(
         "headings",
@@ -97,18 +126,50 @@ def _checks(pdf: PdfText, profile: Profile) -> Iterator[Check]:
     yield check("extra_skills", not_in_profile(pdf.text, profile))
 
 
-def _missing_contact(text: str, profile: Profile) -> list[str]:
-    """Without spaces, because a program may see some where a person sees none."""
-    seen = re.sub(r"\s", "", normalize(text))
-    digits = re.sub(r"\D", "", text)
-    phone = re.sub(r"\D", "", profile.phone)
-    has = {
-        "name": re.sub(r"\s", "", normalize(profile.name)) in seen,
-        "email": normalize(profile.email) in seen,
-        # The country code is often left out.
-        "phone": phone[-9:] in digits,
-    }
-    return [name for name, is_there in has.items() if not is_there]
+def wrong_contact(pdf: PdfText, profile: Profile) -> Iterator[ContactPart]:
+    """What in the CV does not fit the profile. Only the names of the parts, never a value.
+
+    Whole details are compared: 'old.alex@example.com' is not 'alex@example.com'.
+    """
+    text = "\n".join(normalize(line) for line in pdf.text.splitlines())
+    own = _whole(profile.email, more="@.+%-")
+    if not _whole(profile.name).search(text):
+        yield "name"
+    if not own.search(text):
+        yield "email"
+    if not _has_phone(text, profile.phone):
+        yield "phone"
+    mailto = [unquote(link[7:]) for link in pdf.links if link.lower().startswith("mailto:")]
+    if _EMAIL.search(own.sub(" ", "\n".join([text, *map(normalize, mailto)]))):
+        yield "other_email"
+
+
+def _whole(detail: str, more: str = "") -> re.Pattern[str]:
+    """A program may see spaces where a person sees none, so they may stand anywhere in it.
+
+    `more` are signs that would make a longer detail of it, besides letters and digits.
+    """
+    letters = r"\s*".join(re.escape(letter) for letter in normalize(detail) if letter != " ")
+    return re.compile(rf"(?<![\w{more}]){letters}(?![\w@-]|\.\w)")
+
+
+def _has_phone(text: str, phone: str) -> bool:
+    """With any signs between the digits, and also without the country code. A profile without a
+    phone number asks for none.
+    """
+    digits, is_complete = re.sub(r"\D", "", phone), phone.strip().startswith(("+", "00"))
+    digits = digits.removeprefix("00")
+    for left_out in range(4):  # digits of a country code
+        part = digits[left_out:]
+        if not digits or (left_out and (not is_complete or len(part) < _SHORTEST_PHONE)):
+            break
+        number = _BETWEEN.join(part)
+        for match in re.finditer(rf"(?<!\d)(?:0{{1,2}}{_BETWEEN})?{number}(?!\d)", text):
+            before = re.search(rf"(\+|\b00)?\d+{_BETWEEN}$", text[: match.start()])
+            # Digits in front belong to it, unless they are a country code that the profile lacks.
+            if not before or (before[1] and not is_complete):
+                return True
+    return not digits
 
 
 def _skills_left_out(text: str, profile: Profile) -> list[str]:

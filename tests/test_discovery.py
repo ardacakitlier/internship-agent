@@ -246,6 +246,48 @@ def test_a_search_engine_neither_closes_nor_opens(store, make_job) -> None:
     assert closed(store) == [1], "engines go on showing what a company has closed"
 
 
+@pytest.mark.parametrize("copy_first", [True, False])
+def test_a_copy_in_the_same_search_does_not_hide_that_the_company_closed_it(
+    store, make_job, copy_first
+) -> None:
+    """The company's page was read to the end without it, and a search engine still shows it."""
+    own = at_acme(make_job, 1)
+    # Another site can write the name in its own way, and it may have been the first to be found.
+    engine = make_job(
+        source="adzuna", title="Intern 1", company="ACME", provider_id="adzuna:7", description="…"
+    )
+    store.add_search_results([engine if copy_first else own])
+    store.add_search_results([own, engine], ACME)
+    assert closed(store) == [] and len(store.jobs("new")) == 1
+    store.add_search_results([engine], ACME)
+    assert closed(store) == [1]
+
+
+def test_a_listing_that_moved_to_another_page_of_the_company_stays_open(store, make_job) -> None:
+    old = at_acme(make_job, 1, description="Send your CV to old@acme.example")
+    new = make_job(
+        source="lever", title="Intern 1", provider_id="lever:a", description="Apply here"
+    )
+    both = [*ACME, ("lever", "Acme")]
+    store.add_search_results([old, new], both)
+    store.set_status(1, "offered")
+    assert store.job(1).job.description == old.description
+
+    store.add_search_results([new], [("lever", "Acme")])
+    assert store.job(1).job.description == old.description, "the old page could not be read"
+    store.add_search_results([new], both)
+    assert closed(store) == []
+    assert store.job(1).job.description == "Apply here", "the text of the page that is left counts"
+    assert store.was_edited_since(1, "offered")
+
+    # Both are gone, and later one of them is back.
+    store.add_search_results([], both)
+    assert closed(store) == [1]
+    store.add_search_results([old], ACME)
+    assert closed(store) == []
+    assert store.job(1).job.description == old.description
+
+
 def test_an_expired_or_closed_listing_is_not_offered(make_search, store, make_job) -> None:
     yesterday = (datetime.now(UTC) - timedelta(days=1)).date()
     late = at_acme(make_job, 1, description=f"Python and SQL. Apply by {yesterday.isoformat()}.")

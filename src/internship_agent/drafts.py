@@ -1,6 +1,7 @@
 """Where a finished application waits for the student: as a draft in Gmail, or as a file in a trial.
 
-Nothing here sends. The student alone does that, by hand, inside Gmail.
+Nothing here sends, and nothing here names a recipient. The student types that into Gmail and sends
+the email there, alone and by hand.
 """
 
 from collections.abc import Mapping
@@ -11,13 +12,16 @@ from email.message import EmailMessage
 from pathlib import Path
 from typing import Protocol
 
+from .message import recipients_in
 from .models import DraftProblem
 
 _MEANING: Mapping[DraftProblem, str] = {
     "login": "Gmail is not connected, or the sign-in has ended",
+    "account": "the connected Gmail account is not the one that this email comes from",
     "refused": "Gmail refused the draft",
     "connection": "Gmail could not be reached",
     "file": "the draft could not be saved as a file",
+    "addressed": "the email names a recipient, and only the student may add one",
 }
 
 
@@ -40,7 +44,8 @@ class OutcomeUnknown(Exception):
 class GmailDraft:
     id: str
     message_id: str
-    is_confirmed: bool  # Gmail showed the same recipient, subject, text and files again
+    # Gmail showed the same subject, text and files again, and no recipient
+    is_confirmed: bool
 
 
 class DraftBox(Protocol):
@@ -53,7 +58,12 @@ class DraftBox(Protocol):
 
 
 def as_bytes(message: EmailMessage) -> bytes:
-    """As an email travels: with the line ends that every mail program expects."""
+    """As an email travels: with the line ends that every mail program expects.
+
+    Everything that becomes a draft goes through here, and nothing with a recipient gets out.
+    """
+    if recipients_in(message):
+        raise DraftError("addressed")
     return message.as_bytes(policy=policy.SMTP)
 
 

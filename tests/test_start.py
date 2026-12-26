@@ -120,7 +120,7 @@ def test_an_interrupted_draft_is_asked_about_when_the_program_starts(
     monkeypatch.setenv("USE_CLAUDE", "false")
     store.add_job(make_job())
     store.set_status(1, "offered")
-    store.save_draft(1, "jobs@example.com", Letter(subject="Hello", body="Text"), "hash")
+    store.save_draft(1, Letter(subject="Hello", body="Text"), "hash")
     store.set_draft_status(1, "creating")
     telegram = PretendTelegram()
     client = httpx.Client(transport=httpx.MockTransport(telegram))
@@ -149,7 +149,7 @@ def test_an_unexpected_problem_does_not_end_the_program(
     def fail_once(event) -> None:
         handled.extend([event.action] if event.action else [])
         if len(handled) == 1:
-            store.save_draft(1, "jobs@example.com", Letter(subject="Hi", body="Text"), "hash")
+            store.save_draft(1, Letter(subject="Hi", body="Text"), "hash")
             store.set_draft_status(1, "creating")
             raise ValueError("private text of an email")
         handle(event)

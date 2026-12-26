@@ -52,7 +52,7 @@ _MEANING: dict[AccountProblem, str] = {
     "answer": "Google beklenmedik bir cevap verdi / Google gave an unexpected answer",
     "permission": "Google taslak izninden başka bir izin verdi / "
     "Google gave another permission than the one for drafts",
-    "other_account": "bu, profilindeki Gmail adresi değil / "
+    "other_account": "bağlı hesap, profilindeki Gmail adresi değil / "
     "this is another account than the one in your profile",
     "api_off": "Google projende Gmail API açık değil / "
     "the Gmail API is not switched on in your Google project",
@@ -138,19 +138,22 @@ def _token_in(answer: dict[str, Any]) -> str:
     return token
 
 
-def _account_of(client: httpx.Client, token: str) -> str:
+def confirm_account(client: httpx.Client, token: str, account: str) -> None:
+    """Asks Google whose key this is, and refuses every other account than `account`."""
     answer = _ask(client, "GET", _PROFILE, headers=bearer(token))
-    return str(answer.get("emailAddress", ""))
+    found = str(answer.get("emailAddress", ""))
+    if not found or found.casefold() != account.casefold():
+        raise AccountError("other_account")
 
 
 def bearer(token: str) -> dict[str, str]:
     return {"Authorization": f"Bearer {token}"}
 
 
-def check_account(files: AccountFiles, connect: Connect = drafting_client) -> None:
-    """Whether a draft could be created now. Creates none."""
+def check_account(files: AccountFiles, account: str, connect: Connect = drafting_client) -> None:
+    """Whether a draft could be created now, in this account. Creates none."""
     with connect() as client:
-        _account_of(client, access_token(client, files))
+        confirm_account(client, access_token(client, files), account)
 
 
 class _Answer(BaseHTTPRequestHandler):
@@ -242,8 +245,7 @@ def sign_in(
             token = _token_in(answer)
             if not isinstance(lasting, str) or not lasting:
                 raise AccountError("answer")
-            if _account_of(client, token).casefold() != account.casefold():
-                raise AccountError("other_account")
+            confirm_account(client, token, account)
         except AccountError:
             _revoke(client, lasting or answer.get("access_token"))
             raise

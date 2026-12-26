@@ -75,6 +75,9 @@ export function requirement(
 export const jobDetail: JobDetail = {
   ...job,
   url: "https://example.com/jobs/1",
+  is_official: true,
+  method: "email",
+  chosen_cv: { version: 2, is_for_listing: false },
   description: "First line\n<img src=x onerror=alert(1)>",
   sources: ["linkedin alert", "greenhouse"],
   office_address: "ul. Przykładowa 1",
@@ -100,7 +103,6 @@ export const jobDetail: JobDetail = {
   interview: null,
   application_detail: {
     state: "draft",
-    channel: "email",
     changed_at: "2026-12-21T09:00:00Z",
     attempted_at: null,
     problem: null,
@@ -150,6 +152,9 @@ export const keywords: NonNullable<NonNullable<JobDetail["score"]>["keywords"]> 
 export const unknownDetail: JobDetail = {
   ...unknownJob,
   url: null,
+  is_official: false,
+  method: "unknown",
+  chosen_cv: null,
   description: "",
   sources: ["adzuna"],
   office_address: null,
@@ -370,6 +375,7 @@ export const overview: Overview = {
   ],
   last_search: { finished_at: "2026-12-21T08:00:00Z", found: 4, offered: 1, failed_sources: 1 },
   run_at: "08:30",
+  overdue_since: null,
   ai: {
     mode: "economy",
     assessments_today: quota,
@@ -416,7 +422,7 @@ export const applications: ApplicationPage = {
       company: "Quillstack",
       source: "adzuna",
       state: "applied",
-      channel: "form",
+      method: "portal",
       match: job.match,
       changed_at: null,
       open_reply: null,

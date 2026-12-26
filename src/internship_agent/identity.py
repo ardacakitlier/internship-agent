@@ -9,6 +9,8 @@ Showing an opening twice costs a glance. Hiding one costs an internship. So when
 unclear, both are kept.
 """
 
+import hashlib
+import json
 import re
 from datetime import UTC, datetime
 from urllib.parse import parse_qsl, urlencode, urlsplit
@@ -106,6 +108,12 @@ def company_key(company: str) -> str:
     return _COMPANY_FORM.sub("", " ".join(re.findall(r"[a-z0-9]+", normalize(company))))
 
 
+def revision(job: Job) -> str:
+    """The same as long as the page says the same. Changes in case and spaces do not count."""
+    content = (normalize(f"{job.title} {job.description}"), normalize(job.location), job.is_remote)
+    return hashlib.sha256(json.dumps(content).encode()).hexdigest()
+
+
 def has_changed(stored: Job, seen: Job) -> bool:
     """True when the company edited its own page in a way that can change the answer.
 
@@ -114,12 +122,7 @@ def has_changed(stored: Job, seen: Job) -> bool:
     """
     if seen.source != stored.source or seen.source not in FIRST_PARTY or not seen.description:
         return False
-
-    def content(job: Job) -> tuple[str, str, bool]:
-        text = normalize(f"{job.title} {job.description}")
-        return text, normalize(job.location), job.is_remote
-
-    return content(stored) != content(seen)
+    return revision(stored) != revision(seen)
 
 
 def _periods(job: Job) -> set[tuple[str, str]]:

@@ -11,7 +11,7 @@ from pypdf import PdfReader, PdfWriter
 
 from internship_agent import cli
 from internship_agent.cv import CvDetails, compose
-from internship_agent.cv_check import check_cv, read_pdf
+from internship_agent.cv_check import PdfText, check_cv, contact_problem, read_pdf, wrong_contact
 from internship_agent.cv_files import CvFiles, plan_cv
 from internship_agent.cv_pdf import count_pages, write_cv, write_letter
 from internship_agent.models import Decision, Letter
@@ -95,6 +95,94 @@ def test_what_a_program_misses_is_named(student, pdf) -> None:
     assert states(pdf, without)["contact"] == "good", "a phone number is optional"
 
 
+def cv_with(text: str, phone: str = "+48 000 000 000", link: str = "") -> PdfText:
+    links = (link,) if link else ()
+    return PdfText(f"Alex Example\n{text}\n{phone}\nPython, SQL", 1, links)
+
+
+@pytest.mark.parametrize(
+    ("text", "wrong"),
+    [
+        ("alex@example.com", []),
+        ("Alex@Example.com | Warszawa", []),
+        ("alex @ example . com", []),  # A program may see spaces between the parts.
+        ("Email: alex@example.com.", []),
+        ("(alex@example.com)", []),
+        ("old.alex@example.com", ["email", "other_email"]),
+        ("alex@example.com.pl", ["email", "other_email"]),
+        ("alex@example.community", ["email", "other_email"]),
+        ("alex@example.com-old.pl", ["email", "other_email"]),
+        ("palex@example.com", ["email", "other_email"]),
+        ("alex+cv@example.com", ["email", "other_email"]),
+        ("alex@example.com, old.alex@example.com", ["other_email"]),
+        ("alex@example.com\nkim@example.org", ["other_email"]),
+        ("no address", ["email"]),
+    ],
+)
+def test_the_whole_address_counts(profile, text: str, wrong: list[str]) -> None:
+    assert list(wrong_contact(cv_with(text), profile)) == wrong
+
+
+@pytest.mark.parametrize(
+    ("link", "wrong"),
+    [
+        ("mailto:alex@example.com", []),
+        ("MAILTO:Alex%40example.com?subject=CV", []),
+        ("mailto:old@example.com", ["other_email"]),
+        ("mailto:old.alex@example.com", ["other_email"]),
+        ("https://example.com/@alex", []),
+    ],
+)
+def test_the_address_behind_a_link_counts_too(profile, link: str, wrong: list[str]) -> None:
+    assert list(wrong_contact(cv_with("alex@example.com", link=link), profile)) == wrong
+
+
+@pytest.mark.parametrize(
+    ("own", "written", "is_right"),
+    [
+        ("+48 512 345 678", "+48 512 345 678", True),
+        ("+48 512 345 678", "+48512345678", True),
+        ("+48 512 345 678", "0048 512-345-678", True),
+        ("+48 512 345 678", "(+48) 512 345 678", True),
+        ("+48 512 345 678", "512 345 678", True),
+        ("+48 512 345 678", "Tel. 512.345.678, Warszawa", True),
+        ("+90 532 123 45 67", "0532 123 45 67", True),
+        ("512 345 678", "+48 512 345 678", True),
+        ("0048 512 345 678", "512 345 678", True),
+        ("+48 512 345 678", "+48 512 345 679", False),
+        ("+48 512 345 678", "+49 512 345 678", False),
+        ("+48 512 345 678", "512 345 6789", False),
+        ("+48 512 345 678", "9512 345 678", False),
+        ("+48 512 345 678", "345 678", False),
+        ("+48 512 345 678", "", False),
+        ("512 345 678", "77 512 345 678", False),
+        ("", "", True),
+    ],
+)
+def test_the_whole_phone_number_counts(profile, own: str, written: str, is_right: bool) -> None:
+    student = profile.model_copy(update={"phone": own})
+    wrong = list(wrong_contact(cv_with("alex@example.com", written), student))
+    assert wrong == ([] if is_right else ["phone"])
+
+
+def test_the_whole_name_counts(profile) -> None:
+    for name, is_there in (("Alex Example", True), ("Alex Examp", False), ("lex Example", False)):
+        student = profile.model_copy(update={"name": name})
+        assert ("name" not in wrong_contact(cv_with("alex@example.com"), student)) == is_there
+
+
+def test_the_links_of_a_real_file_are_read(student, pdf) -> None:
+    assert f"mailto:{student.email}" in read_pdf(pdf).links
+    assert contact_problem(pdf, student) is None
+    moved = student.model_copy(update={"email": "new@example.com"})
+    assert contact_problem(pdf, moved) == ("contact", "problem", ("email", "other_email"))
+
+
+def test_a_cv_that_nobody_can_read_is_a_problem(student) -> None:
+    assert contact_problem(b"PK\x03\x04 a Word file", student).name == "opens"
+    assert contact_problem(picture(), student).name == "text"
+
+
 def picture() -> bytes:
     writer, file = PdfWriter(), BytesIO()
     writer.add_blank_page(595, 842)
@@ -130,7 +218,7 @@ def offered(store: Store, make_job):
 
 def sent_with(store: Store, job_id: int, cv_id: int) -> None:
     letter = Letter(subject="Hello", body="I know Python.")
-    assert store.save_draft(job_id, "jobs@example.com", letter, "hash")
+    assert store.save_draft(job_id, letter, "hash")
     store.link_draft_message(job_id, 7)
     assert store.claim_draft(job_id, 7, "hash", "mail", cv_id) == "claimed"
 
@@ -308,7 +396,7 @@ def test_the_stored_letter_becomes_a_file(command, tmp_path: Path) -> None:
         command("letter", "1")
     assert "Press Apply in Telegram first" in str(problem.value)
     store = Store(tmp_path / "private" / "agent.db")
-    store.save_draft(1, None, Letter(subject="Hello", body="I know Docker."), None)
+    store.save_draft(1, Letter(subject="Hello", body="I know Docker."), None)
     store.close()
     said = command("letter", "1")
     assert "your profile does not: Docker" in said
@@ -369,6 +457,66 @@ def test_a_damaged_version_that_was_sent_is_not_touched(cvs, store, student, off
     assert again.is_new
     assert built.path.read_bytes() == cut(built.pdf.content)
     assert [(use.cv_id, use.job_id) for use in store.cv_uses()] == [(1, stored.id)]
+
+
+def test_another_readable_file_is_not_the_version(cvs, store, student) -> None:
+    """The same number of pages and good contact details do not make it the approved file."""
+    built = cvs.build(plan_cv(student, CvDetails(), None), None, NOW)
+    other = student.model_copy(update={"skills": ["Fortran"]})
+    replaced = write_cv(compose(other, CvDetails()), NOW).content
+    assert read_pdf(replaced).pages == built.version.pages
+    assert contact_problem(replaced, student) is None
+    built.path.write_bytes(replaced)
+    assert not cvs.is_usable(built.version)
+    again = cvs.build(plan_cv(student, CvDetails(), None), None, NOW)
+    assert (again.is_new, again.version.id) == (True, 2) and cvs.is_usable(again.version)
+    assert built.path.read_bytes() == replaced, "nothing is written over"
+
+
+def forget_digests(store: Store) -> None:
+    """As in a database from before version 10."""
+    with store._db:
+        store._db.execute("UPDATE cvs SET digest = NULL")
+
+
+def test_an_older_version_is_verified_by_drawing_it_again(cvs, store, student) -> None:
+    plan = plan_cv(student, CvDetails(), None)
+    built = cvs.build(plan, None, NOW)
+    forget_digests(store)
+    assert not cvs.is_usable(store.cv(1)), "nobody knows what the file was"
+    again = cvs.build(plan, None, NOW.replace(day=9))
+    assert (again.is_new, again.version.id) == (False, 1)
+    assert again.path.read_bytes() == built.pdf.content and cvs.is_usable(store.cv(1))
+
+
+def test_an_older_version_that_differs_is_never_verified(cvs, store, student) -> None:
+    plan = plan_cv(student, CvDetails(), None)
+    built = cvs.build(plan, None, NOW)
+    forget_digests(store)
+    other = student.model_copy(update={"skills": ["Fortran"]})
+    built.path.write_bytes(write_cv(compose(other, CvDetails()), NOW).content)
+    assert cvs.build(plan, None, NOW).version.id == 2
+    assert store.cv(1).digest is None and not cvs.is_usable(store.cv(1))
+
+
+def test_a_digest_is_never_replaced(cvs, store, student) -> None:
+    cvs.build(plan_cv(student, CvDetails(), None), None, NOW)
+    before = store.cv(1).digest
+    store.set_cv_digest(1, "0" * 64)
+    assert before and store.cv(1).digest == before
+
+
+def test_a_cv_with_an_old_address_cannot_be_chosen(command, tmp_path: Path) -> None:
+    command("build")
+    path = tmp_path / "private" / "profile.yaml"
+    values = yaml.safe_load(path.read_text(encoding="utf-8"))
+    path.write_text(yaml.safe_dump(values | {"email": "new@example.com"}), encoding="utf-8")
+    with pytest.raises(SystemExit) as problem:
+        command("use", "1")
+    assert "another email address" in str(problem.value)
+    assert "@example.com" not in str(problem.value), "only the name of the detail"
+    command("build")
+    assert "0002-general.pdf" in command("use", "2")
 
 
 def test_a_damaged_version_cannot_be_chosen(command, tmp_path: Path) -> None:

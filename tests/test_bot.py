@@ -11,6 +11,7 @@ from internship_agent.cv import CvDetails
 from internship_agent.cv_files import CvFiles, plan_cv
 from internship_agent.drafts import DraftError, FileDrafts, GmailDraft, OutcomeUnknown
 from internship_agent.errors import AssistantError, BudgetExhausted
+from internship_agent.message import recipients_in
 from internship_agent.models import Decision, Letter
 from internship_agent.rules import RuleAssistant
 from internship_agent.telegram import Event, TelegramError
@@ -49,6 +50,7 @@ class Drafts:
     def create(self, message) -> GmailDraft:
         if self.error:
             raise self.error
+        assert not recipients_in(message)
         self.made.append(message)
         number = len(self.made)
         return GmailDraft(f"draft{number}", f"message{number}", self.is_confirmed)
@@ -108,8 +110,9 @@ def test_no_draft_exists_before_the_student_asks_for_it(world) -> None:
     job_id = world.offer()
     world.press(f"apply:{job_id}")
     assert world.drafts.made == []
-    for part in ("jobs@acme.example", "Hello", "First version", "CV.pdf"):
+    for part in ("To: <b>empty</b>", "Hello", "First version", "CV.pdf"):
         assert part in world.chat.last
+    assert "jobs@acme.example" not in world.chat.last, "the student looks it up in the listing"
     assert world.chat.actions() == draft_buttons(job_id)
 
 
@@ -119,7 +122,7 @@ def test_the_draft_is_exactly_the_preview(world) -> None:
     preview = world.chat.last
     world.press(f"gmail:{job_id}")
     (message,) = world.drafts.made
-    assert message["To"] == "jobs@acme.example"
+    assert not recipients_in(message)
     letter, _, signature = message.get_body(("plain",)).get_content().partition("Best regards,\n")
     assert letter.strip() in preview
     assert signature.split("\n")[0] == "Alex Example"
@@ -150,7 +153,7 @@ def test_the_same_email_for_two_listings_needs_two_approvals(world) -> None:
     for job_id in (first, second):
         world.press(f"apply:{job_id}")
     one, other = (world.store.draft(job_id) for job_id in (first, second))
-    assert one.letter == other.letter and one.recipient == other.recipient
+    assert one.letter == other.letter
     assert one.approval != other.approval
 
 
@@ -237,7 +240,8 @@ def test_a_draft_that_may_exist_is_never_created_again_by_itself(world, unclear)
 def test_the_student_finds_the_draft_in_gmail(world, unclear) -> None:
     job_id, preview = unclear
     world.press(f"indrafts:{job_id}")
-    assert "has NOT been sent" in world.chat.last and "Check every line" in world.chat.last
+    assert "has NOT been sent" in world.chat.last
+    assert "Check the fields for recipients and every line" in world.chat.last
     assert world.store.job(job_id).status == "offered"
     assert world.store.draft(job_id).status == "created"
     world.press(f"notindrafts:{job_id}", preview)
@@ -324,25 +328,45 @@ def test_a_trial_file_that_cannot_be_saved_is_a_failure(world, tmp_path: Path) -
     assert world.store.draft(job_id).status == "failed"
 
 
-def test_listing_without_address_goes_through_the_form(world) -> None:
-    job_id = world.offer(description="Data protection: iod@example.com")
+@pytest.mark.parametrize("text", ["Python and SQL.", "Data protection: iod@example.com"])
+def test_a_listing_that_does_not_say_how_to_apply_still_gets_a_draft(world, text: str) -> None:
+    """The student is told to look first, and can apply on the page as well."""
+    job_id = world.offer(description=text)
     world.press(f"apply:{job_id}")
-    assert world.chat.actions() == [f"manual:{job_id}"]
+    assert world.chat.actions() == draft_buttons(job_id)
+    assert "the listing does not say it clearly" in world.chat.last
+    assert "If it has a form, apply there" in world.chat.last
+    assert "@example.com" not in world.chat.last
     world.press(f"gmail:{job_id}")
-    assert world.drafts.made == []
+    assert len(world.drafts.made) == 1
     world.press(f"manual:{job_id}")
     assert world.store.job(job_id).status == "applied"
 
 
-def test_the_preview_shows_the_sentence_that_gives_the_address(world) -> None:
+def test_everything_that_the_student_needs_stands_in_the_preview(world) -> None:
     text = "SQL <b>daily</b>. Please send your CV & transcript to jobs@acme.example. Good luck!"
-    job_id = world.offer(description=text)
+    job_id = world.offer(description=text, location="Warszawa, Wola")
     world.press(f"apply:{job_id}")
-    shown = "To: jobs@acme.example\nThe listing says: <i>Please send your CV &amp; transcript to "
-    assert f"{shown}jobs@acme.example.</i>\nSubject: " in world.chat.last
-    # Only what the student sees. The email itself does not quote the listing.
+    title, place, link, _, way, how, to, subject, cv = world.chat.last.splitlines()[:9]
+    assert title == "<b>Python Intern</b>, Acme" and place == "📍 Warszawa, Wola"
+    assert link == '<a href="https://example.com/1">Open the official listing</a>'
+    assert way.startswith("<b>") and how.startswith("How to apply: by email.")
+    assert to.startswith("To: <b>empty</b>. InternOS never fills in a recipient.")
+    assert subject == "Subject: Hello Acme"
+    assert cv.startswith("Chosen CV: CV.pdf (") and cv.endswith(" KB), your own file")
+    # And it is said again when the draft is there.
     world.press(f"gmail:{job_id}")
-    assert "transcript" not in world.drafts.made[0].as_string()
+    for part in ("The field for the recipient is empty", "Open the official listing", how):
+        assert part in world.chat.last
+    assert "transcript" not in world.drafts.made[0].as_string(), "the email quotes no listing"
+
+
+def test_a_copy_of_a_listing_is_not_called_official(world) -> None:
+    job_id = world.offer(source="adzuna")
+    world.press(f"apply:{job_id}")
+    assert "not the company's own page" in world.chat.last
+    assert "Open the official listing" not in world.chat.last
+    assert "the listing does not say it clearly" in world.chat.last, "a copy proves nothing"
 
 
 @pytest.mark.parametrize(
@@ -353,11 +377,15 @@ def test_the_preview_shows_the_sentence_that_gives_the_address(world) -> None:
         "Send your CV to jobs@acme.example. Applications are accepted only through our portal.",
     ],
 )
-def test_an_address_for_information_leads_to_the_page_of_the_listing(world, text: str) -> None:
+def test_a_company_that_takes_applications_only_on_its_page_gets_no_draft(world, text) -> None:
+    """The letter can still go into the form there."""
     job_id = world.offer(description=text)
     world.press(f"apply:{job_id}")
     assert world.chat.actions() == [f"manual:{job_id}"], "no button for a draft"
     assert "https://example.com/1" in world.chat.last and "@acme" not in world.chat.last
+    for part in ("only on the company's page", "there will be no Gmail draft", "First version",
+                 "Chosen CV: CV.pdf"):  # fmt: skip
+        assert part in world.chat.last
     world.press(f"gmail:{job_id}")
     assert world.drafts.made == []
 
@@ -369,7 +397,7 @@ def test_test_mode_saves_the_draft(world, tmp_path: Path) -> None:
     world.press(f"gmail:{job_id}")
     (saved,) = (tmp_path / "outbox").glob("*.eml")
     message = email.message_from_bytes(saved.read_bytes(), policy=email.policy.default)
-    assert message["To"] == "jobs@acme.example"
+    assert not recipients_in(message)
     assert "there is no draft in Gmail" in world.chat.last
     assert world.store.job(job_id).status == "offered"
 
@@ -471,11 +499,12 @@ def sent_files(message) -> list[bytes]:
     return [file.get_content() for file in message.iter_attachments()]
 
 
-def test_changed_cv_needs_a_new_preview(world, cv: Path) -> None:
+def test_changed_cv_needs_a_new_preview(world, cv: Path, cv_pdf) -> None:
     job_id = world.offer()
     world.press(f"apply:{job_id}")
     old_preview = len(world.chat.messages)
-    cv.write_bytes(b"%PDF-1.4 new version")
+    new_version = cv_pdf(skills=["Python", "SQL", "Git"])
+    cv.write_bytes(new_version)
 
     world.press(f"gmail:{job_id}", old_preview)
     assert world.drafts.made == []
@@ -489,20 +518,61 @@ def test_changed_cv_needs_a_new_preview(world, cv: Path) -> None:
     assert world.drafts.made == [], "the old button stays closed"
     world.press(f"gmail:{job_id}", new_preview)
     (message,) = world.drafts.made
-    assert sent_files(message) == [b"%PDF-1.4 new version"]
+    assert sent_files(message) == [new_version]
 
 
-def test_changed_profile_needs_a_new_preview(world, profile) -> None:
+def test_changed_profile_needs_a_new_preview(world, profile, cv: Path, cv_pdf) -> None:
     """The signature comes from the profile, which can be edited between two starts."""
     job_id = world.offer()
     world.press(f"apply:{job_id}")
+    old_preview = len(world.chat.messages)
     profile.phone = "+48 111 111 111"
-    world.press(f"gmail:{job_id}")
+    world.press(f"gmail:{job_id}", old_preview)
+    assert world.drafts.made == []
+    assert "not those of your profile: phone" in world.chat.last, "the CV has the old number"
+    cv.write_bytes(cv_pdf())
+    world.press(f"gmail:{job_id}", old_preview)
     assert world.drafts.made == []
     assert "your details" in world.chat.messages[-2][0]
-    assert "+48 111 111 111" not in world.chat.last, "Telegram does not get to know it"
+    assert not any("111 111" in text for text, *_ in world.chat.messages), "not for Telegram"
     world.press(f"gmail:{job_id}")
     assert "+48 111 111 111" in world.drafts.made[0].get_body(("plain",)).get_content()
+
+
+@pytest.mark.parametrize(
+    ("changes", "part"),
+    [
+        ({"email": "old.alex@example.com"}, "email"),
+        ({"email": "old@example.org"}, "another email address"),
+        ({"phone": "+48 999 999 999"}, "phone"),
+        ({"name": "Kim Other"}, "name"),
+    ],
+)
+def test_a_cv_with_other_contact_details_makes_no_draft(
+    world, cv: Path, cv_pdf, changes, part
+) -> None:
+    good = cv.read_bytes()
+    cv.write_bytes(cv_pdf(**changes))
+    job_id = world.offer()
+    world.press(f"apply:{job_id}")
+    assert "not those of your profile" in world.chat.last and part in world.chat.last
+    assert world.chat.actions() == [] and world.writer.languages == []
+    assert not any(value in world.chat.last for value in changes.values()), "only what it is"
+    cv.write_bytes(good)
+    world.press(f"apply:{job_id}", 1)
+    preview = len(world.chat.messages)
+    cv.write_bytes(cv_pdf(**changes))
+    world.press(f"gmail:{job_id}", preview)
+    world.press(f"cv:{job_id}", preview)
+    assert world.drafts.made == [] and "not those of your profile" in world.chat.last
+
+
+@pytest.mark.parametrize("content", [b"PK\x03\x04 a Word file", b"%PDF-1.4 broken"])
+def test_a_cv_that_is_no_readable_pdf_makes_no_draft(world, cv: Path, content: bytes) -> None:
+    cv.write_bytes(content)
+    job_id = world.offer()
+    world.press(f"apply:{job_id}")
+    assert "does not open as a PDF" in world.chat.last and world.chat.actions() == []
 
 
 def test_same_cv_saved_again_is_not_a_change(world, cv: Path) -> None:
@@ -980,6 +1050,6 @@ def test_a_damaged_version_is_not_used(world, cvs, profile, size: int, is_previe
     built.path.write_bytes(built.path.read_bytes()[:size])
     world.press(f"{'gmail' if is_previewed else 'apply'}:{job_id}")
     assert world.drafts.made == []
-    problem = "damaged" if size else "empty"
-    assert f"CV is {problem}: {built.path.name}" in world.chat.last
+    problem = "is not the file that was saved" if size else f"CV is empty: {built.path.name}"
+    assert problem in world.chat.last
     assert len(world.writer.languages) == is_previewed

@@ -13,7 +13,6 @@ from itertools import count
 from pathlib import Path
 
 from .cv import CvDetails, CvDocument, compose, fit, tailor
-from .cv_check import read_pdf
 from .cv_pdf import Pdf, count_pages, is_same_pdf, write_cv
 from .models import Job
 from .profile import Profile
@@ -86,37 +85,44 @@ class CvFiles:
 
         A version whose file is gone or damaged stays as it is, and a new one is made. That can
         also happen once after an update, when a library draws the same content differently.
+        A version from before digests were kept gets one here, when its file is what is drawn now.
         """
         job_id = stored.id if stored else None
         key = plan.document.key
         pdf = write_cv(plan.document, now)
         same = [one for one in self._store.cvs() if one.kind == "studio" and one.job_id == job_id]
-        if same and same[0].key == key and is_same_pdf(self._read(same[0]), pdf.content):
-            return Built(same[0], self.path_of(same[0]), pdf, is_new=False)
+        if same and same[0].key == key:
+            content = self._read(same[0])
+            if same[0].digest is None and is_same_pdf(content, pdf.content):
+                self._store.set_cv_digest(same[0].id, _digest(content))
+            known = self._store.cv(same[0].id)
+            if known and self.is_usable(known, content) and is_same_pdf(content, pdf.content):
+                return Built(known, self.path_of(known), pdf, is_new=False)
         about = f"{stored.job.company} {stored.job.title}" if stored else "general"
-        version = self._store.add_cv(
-            "studio", key, job_id, pdf.pages, self._writer(_file_name(about), ".pdf", pdf.content)
-        )
+        write = self._writer(_file_name(about), ".pdf", pdf.content)
+        digest = _digest(pdf.content)
+        version = self._store.add_cv("studio", key, job_id, pdf.pages, write, digest)
         return Built(version, self.path_of(version), pdf, is_new=True)
 
     def keep_own(self, content: bytes) -> CvVersion:
         """A copy of the student's own file, because that file may change after the draft."""
-        key = hashlib.sha256(content).hexdigest()
+        key = _digest(content)
         for version in self._store.cvs():
             # Read again, because the file could have been changed or damaged since.
             if version.kind == "own" and version.key == key and self._read(version) == content:
                 return version
         write = self._writer("own", self._own.suffix, content)
-        return self._store.add_cv("own", key, None, None, write)
+        return self._store.add_cv("own", key, None, None, write, key)
 
     def is_usable(self, version: CvVersion, content: bytes | None = None) -> bool:
-        """Whether the file is still what was made. `content` is what was read from it."""
+        """Whether the file is, byte for byte, what was saved. `content` is what was read from it.
+
+        Nobody can tell that about a version without a digest. `build` finds out.
+        """
         if content is None:
             content = self._read(version)
-        if version.kind == "own":  # any kind of file, so it is only compared
-            return hashlib.sha256(content).hexdigest() == version.key
-        pdf = read_pdf(content)
-        return pdf is not None and pdf.pages == version.pages
+        saved = version.key if version.kind == "own" else version.digest
+        return saved is not None and _digest(content) == saved
 
     def _read(self, version: CvVersion) -> bytes:
         """Empty when it cannot be read, which no version is."""
@@ -149,6 +155,10 @@ class CvFiles:
             raise AssertionError("count() never ends")
 
         return write
+
+
+def _digest(content: bytes) -> str:
+    return hashlib.sha256(content).hexdigest()
 
 
 def _file_name(text: str) -> str:

@@ -43,7 +43,7 @@ def apply(add, agent: Store):
 
     def build(moment: datetime = YESTERDAY, by_email: bool = False, **changes) -> int:
         job = add(status="offered", **changes)
-        agent.save_draft(job, "jobs@example.com" if by_email else None, LETTER, "hash")
+        agent.save_draft(job, LETTER, "hash")
         agent.mark_applied(job, "sent" if by_email else "manual")
         agent._db.execute("UPDATE drafts SET updated_at = ? WHERE job_id = ?", (stamp(moment), job))
         agent._db.commit()
@@ -89,7 +89,7 @@ def test_every_step_is_a_part_of_an_earlier_one(add, apply, note, agent: Store, 
     add(status="rejected")
     agent.skip_job(add(status="offered"))
     letter = add(status="offered")
-    agent.save_draft(letter, None, LETTER, "hash")
+    agent.save_draft(letter, LETTER, "hash")
     apply()
     note(apply(), "interview")
     steps = [
@@ -110,7 +110,7 @@ def test_every_step_is_a_part_of_an_earlier_one(add, apply, note, agent: Store, 
 def test_the_numbers_are_those_of_the_other_pages(add, apply, note, agent: Store, ask) -> None:
     agent.skip_job(add(status="offered"))
     unknown = add(status="offered")
-    agent.save_draft(unknown, "jobs@example.com", LETTER, "hash")
+    agent.save_draft(unknown, LETTER, "hash")
     agent.set_draft_status(unknown, "unclear")
     agent.skip_job(unknown)
     note(apply(), "rejection")

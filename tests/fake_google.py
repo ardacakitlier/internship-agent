@@ -1,9 +1,12 @@
-"""Google's servers as the tests need them. A test fails as soon as anything asks them to send."""
+"""Google's servers as the tests need them. A test fails as soon as anything asks them to send, and
+as soon as a draft arrives that names a recipient.
+"""
 
 import base64
 import email
 import email.policy
 import json
+import re
 from collections.abc import Callable
 from email.message import EmailMessage
 from pathlib import Path
@@ -76,6 +79,8 @@ class FakeGoogle:
 
     def _create(self, request: httpx.Request) -> dict:
         raw = base64.urlsafe_b64decode(json.loads(request.content)["message"]["raw"])
+        # Looked up in the bytes, and not with a function of the program.
+        assert not re.search(rb"^[\w-]*(to|cc)[ \t]*:", _headers(raw), re.I | re.M), "A RECIPIENT"
         self.drafts.append(email.message_from_bytes(raw, policy=email.policy.default))
         number = len(self.drafts)
         return {"id": f"r-{number}", "message": {"id": f"m{number}", "labelIds": ["DRAFT"]}}
@@ -83,6 +88,10 @@ class FakeGoogle:
     def _read(self, request: httpx.Request) -> dict:
         number = int(request.url.path.rpartition("r-")[2])
         return {"id": f"r-{number}", "message": {"raw": as_raw(self.drafts[number - 1])}}
+
+
+def _headers(raw: bytes) -> bytes:
+    return re.split(rb"\r?\n\r?\n", raw, maxsplit=1)[0]
 
 
 def as_raw(message: EmailMessage) -> str:

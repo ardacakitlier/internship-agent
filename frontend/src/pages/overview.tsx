@@ -1,4 +1,4 @@
-import { Compass, Search } from "lucide-react";
+import { Compass, Search, TriangleAlert } from "lucide-react";
 import type { ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import { Link } from "react-router";
@@ -26,6 +26,7 @@ const ACTIVITY_ICONS: Record<Exclude<Activity["kind"], "search">, AnyStatus | "a
   found: "new",
   offered: "offered",
   notified: "offered",
+  edited: "new",
   skipped: "skipped",
   drafted: "draft",
   cancelled: "cancelled",
@@ -223,6 +224,7 @@ function FoundPerDay({ data }: { data: Data }) {
 
 function Automation({ data }: { data: Data }) {
   const { t } = useTranslation();
+  const format = useFormat();
   const { ai } = data;
   return (
     <Panel title={t("overview.automation")}>
@@ -236,6 +238,12 @@ function Automation({ data }: { data: Data }) {
           {t(ai.mode === "free" ? "overview.assessedByRules" : "overview.assessedByAi")}
         </Fact>
       </Facts>
+      {data.overdue_since && (
+        <p className="flex gap-2 border-t px-4 py-3 text-sm">
+          <TriangleAlert className="mt-0.5 size-4 shrink-0 text-warning" aria-hidden />
+          {t("overview.overdue", { date: format.day(data.overdue_since) })}
+        </p>
+      )}
       {ai.fallback && (
         <div className="border-t px-4 py-3">
           <FallbackStatus fallback={ai.fallback} />

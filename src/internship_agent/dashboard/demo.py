@@ -303,11 +303,8 @@ class _DemoStore(Store):
         if outcome == "skipped":
             self.skip_job(job_id)
             return {"skipped": reaction}
-        # As the bot does it: an address only from the company's own page.
-        has_address = listing.source in FIRST_PARTY and outcome != "manual"
-        recipient = "jobs@example.com" if has_address else None
         letter = Letter(subject="Demo application", body="This letter is made up.")
-        self.save_draft(job_id, recipient, letter, "demo")
+        self.save_draft(job_id, letter, "demo")
         self.link_draft_message(job_id, job_id)
         steps = {"drafted": reaction}
         answer = reaction + self._random.uniform(4, 40)
@@ -320,7 +317,7 @@ class _DemoStore(Store):
             steps["creating"] = answer
             answer += 0.5
         if outcome in {"created", "by_draft"}:
-            self.mark_created(job_id, f"demo-{job_id}", f"demo-{job_id}")
+            self.mark_created(job_id, f"demo-{job_id}", f"demo-{job_id}", is_confirmed=True)
         if outcome == "by_draft":
             steps["created"] = answer
             answer += self._random.uniform(5, 60)
@@ -459,6 +456,15 @@ def _working_model(listing: Listing) -> str:
     return f"\n• Hybrid work{days}"
 
 
+def _how_to_apply(listing: Listing) -> list[str]:
+    """Search engines and alert emails leave this out, so then it stays open."""
+    if listing.source not in FIRST_PARTY:
+        return []
+    if listing.outcome == "manual":
+        return ["How to apply\nPlease apply through our careers page only."]
+    return ["How to apply\nSend your CV to jobs@example.com."]
+
+
 def _description(listing: Listing) -> str:
     role = ROLES[listing.role]
     names = {"en": "English", "pl": "Polish"}
@@ -474,5 +480,6 @@ def _description(listing: Listing) -> str:
         *(["Nice to have\n" + "\n".join(f"• {item}" for item in role.bonus)] if role.bonus else []),
         f"Details\n• Working time: {hours}\n• Period: {period}\n• Languages: {languages}\n"
         f"• Office: {place}" + _working_model(listing),
+        *_how_to_apply(listing),
     ]
     return "\n\n".join(parts)

@@ -26,7 +26,7 @@ def offered(store: Store, make_job) -> Store:
 
 
 def test_an_email_application_leaves_its_steps(offered: Store) -> None:
-    offered.save_draft(1, "jobs@example.com", LETTER, "hash")
+    offered.save_draft(1, LETTER, "hash")
     offered.link_draft_message(1, 7)
     assert offered.claim_draft(1, 7, "hash") == "claimed"
     offered.set_draft_status(1, "failed")
@@ -39,7 +39,7 @@ def test_an_email_application_leaves_its_steps(offered: Store) -> None:
 
 
 def test_a_failure_keeps_its_kind_but_no_text(offered: Store) -> None:
-    offered.save_draft(1, "jobs@example.com", LETTER, "hash")
+    offered.save_draft(1, LETTER, "hash")
     offered.set_draft_status(1, "failed", "login")
     offered.set_draft_status(1, "unclear")
     offered.mark_created(1, None, None)
@@ -48,13 +48,13 @@ def test_a_failure_keeps_its_kind_but_no_text(offered: Store) -> None:
 
 
 def test_other_answers_are_recorded_too(offered: Store, make_job) -> None:
-    offered.save_draft(1, None, LETTER, "hash")
+    offered.save_draft(1, LETTER, "hash")
     offered.link_draft_message(1, 7)
     assert offered.cancel_draft(1, 7)
     assert offered.skip_job(1)
     offered.add_job(make_job(title="Data Intern", url="https://example.com/2"))
     offered.set_status(2, "offered")
-    offered.save_draft(2, None, LETTER, "hash")
+    offered.save_draft(2, LETTER, "hash")
     offered.mark_applied(2, "manual")
     assert kinds(offered) == [
         "found", "offered", "drafted", "cancelled", "skipped", "found", "offered", "drafted",
@@ -66,12 +66,12 @@ def test_what_did_not_happen_is_not_recorded(offered: Store) -> None:
     before = kinds(offered)
     assert not offered.cancel_draft(1, 7), "there is no draft"
     assert not offered.skip_job(99)
-    assert not offered.save_draft(99, None, LETTER, "hash")
+    assert not offered.save_draft(99, LETTER, "hash")
     assert kinds(offered) == before
 
 
 def test_test_mode_is_recorded_as_a_test(offered: Store) -> None:
-    offered.save_draft(1, "jobs@example.com", LETTER, "hash")
+    offered.save_draft(1, LETTER, "hash")
     offered.mark_tested(1)
     assert kinds(offered)[-1] == "tested"
 
@@ -115,7 +115,7 @@ def test_a_phase_3_database_keeps_its_events(tmp_path: Path, make_job) -> None:
     store = Store(path)
     store.add_job(make_job())
     store.set_status(1, "offered")
-    store.save_draft(1, "jobs@example.com", LETTER, "hash")
+    store.save_draft(1, LETTER, "hash")
     store.set_draft_status(1, "failed")
     store.close()
     db = sqlite3.connect(path)

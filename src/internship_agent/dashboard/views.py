@@ -7,8 +7,12 @@ from datetime import UTC, date, datetime, timedelta
 from urllib.parse import urlsplit
 from zoneinfo import ZoneInfo
 
+from ..agenda import overdue_since
 from ..budget import AiBudget
+from ..cv_files import ChosenCv
+from ..draft_check import way_to_apply
 from ..eligibility import Trip, check
+from ..identity import FIRST_PARTY
 from ..models import Decision, Job
 from ..profile import WEEKDAYS, Profile
 from ..requirements import welcome_for_beginners
@@ -23,7 +27,7 @@ from ..schedule import (
 from ..scoring import trip_of
 from ..settings import CallLimits, Settings
 from ..skills import Keywords, Need, StudentSkills, keywords
-from ..store import AiUsage
+from ..store import LAST_RUN, AiUsage
 from ..texts import Texts
 from ..workplace import place_of
 from . import schemas
@@ -168,7 +172,11 @@ class Jobs:
         )
 
     def detail(
-        self, row: JobRow, store: ReadOnlyStore, interviews: Sequence[schemas.PlannedInterview]
+        self,
+        row: JobRow,
+        store: ReadOnlyStore,
+        interviews: Sequence[schemas.PlannedInterview],
+        cv: ChosenCv | None,
     ) -> schemas.JobDetail:
         stored = row.stored
         assessment = stored.assessment
@@ -177,6 +185,13 @@ class Jobs:
         return schemas.JobDetail(
             **self.summary(row).model_dump(),
             url=web_link(stored.job.url),
+            is_official=stored.job.source in FIRST_PARTY,
+            method=way_to_apply(stored),
+            chosen_cv=schemas.ChosenCv(
+                version=cv.version.id if cv.version else None, is_for_listing=cv.is_for_listing
+            )
+            if cv
+            else None,
             description=stored.job.description,
             sources=store.sources_of(stored.id) or [stored.job.source],
             office_address=assessment.office_address if assessment else None,
@@ -246,7 +261,6 @@ class Jobs:
         was_tried = state in {"creating", "unclear", "unconfirmed", "failed"}
         return schemas.ApplicationDetail(
             state=state,
-            channel=_channel(row),
             changed_at=as_time(row.changed_at) if row.changed_at else None,
             attempted_at=as_time(row.attempted_at) if was_tried and row.attempted_at else None,
             problem=row.problem if state == "failed" else None,
@@ -263,17 +277,11 @@ class Jobs:
             company=row.stored.job.company,
             source=row.stored.job.source,
             state=row.application,
-            channel=_channel(row),
+            method=way_to_apply(row.stored),
             match=self.match(row),
             changed_at=as_time(row.changed_at) if row.changed_at else None,
             open_reply=row.open_reply,
         )
-
-
-def _channel(row: JobRow) -> schemas.Channel | None:
-    if not row.has_draft:
-        return None
-    return "email" if row.has_recipient else "form"
 
 
 def _with_timezone(job: Job) -> datetime | None:
@@ -330,6 +338,7 @@ def overview(
         if last
         else None,
         run_at=settings.run_at,
+        overdue_since=overdue_since(now, settings.run_at, store.get_meta(LAST_RUN)),
         ai=_ai_summary(settings, budget),
     )
 
@@ -533,7 +542,7 @@ def _last_uses(store: ReadOnlyStore) -> dict[schemas.Integration, schemas.Integr
         uses["telegram"] = schemas.IntegrationUse(worked=True, at=as_time(offer.at))
     if mail := store.last_mail_result():
         # A refused draft still means that Gmail accepted the sign-in.
-        worked = mail.detail not in {"login", "connection"}
+        worked = mail.detail not in {"login", "account", "connection"}
         uses["gmail"] = schemas.IntegrationUse(worked=worked, at=as_time(mail.at))
     if inbox := store.last_inbox_result():
         uses["replies"] = schemas.IntegrationUse(

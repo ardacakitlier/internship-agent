@@ -64,7 +64,9 @@ class Letter(BaseModel):
 
 
 # Why there is no draft. Only this word is stored, never the answer of the server.
-DraftProblem = Literal["login", "refused", "connection", "file"]
+# 'account': Gmail, the profile and the email do not name the same address.
+# 'addressed': the email named a recipient, which no draft of this program may do.
+DraftProblem = Literal["login", "account", "refused", "connection", "file", "addressed"]
 # 'not_in_drafts': the student looked into Gmail, and it is not there. Versions that could still
 # send emails also left 'recipient' and 'not_in_sent' in the history.
 MailProblem = DraftProblem | Literal["not_in_drafts", "recipient", "not_in_sent"]

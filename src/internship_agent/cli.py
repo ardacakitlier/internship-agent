@@ -16,7 +16,7 @@ import anthropic
 import httpx
 
 from . import windows_task
-from .agenda import regular_blocks
+from .agenda import overdue_since, regular_blocks
 from .app import App, build_drafts, serve
 from .backup import Backup, BackupError, restore_backup, write_backup
 from .budget import AiBudget, open_ledger
@@ -32,7 +32,7 @@ from .locks import only_one
 from .settings import Settings, SettingsError, load_settings
 from .sources import SourceError
 from .sources.adzuna import Adzuna
-from .startup import SetupProblem, own_chat, own_profile
+from .startup import SetupProblem, drafts_account, own_chat, own_profile
 from .store import LAST_RUN, LINKED_CALENDAR, Store, StoreError
 from .telegram import TelegramChat, TelegramError
 from .texts import Language, Texts
@@ -131,7 +131,7 @@ def check(settings: Settings) -> None:
         show(
             "Gmail: taslaklar / drafts",
             settings.gmail.token.exists(),
-            lambda: check_account(settings.gmail),
+            lambda: check_account(settings.gmail, drafts_account(settings)),
         )
         show(
             "Gmail: gelen kutusu / inbox", settings.read_alerts or settings.read_replies, read_inbox
@@ -235,8 +235,9 @@ _TASK_STATES: dict[windows_task.State, str] = {
 def _show_daily(settings: Settings) -> None:
     print(_TASK_STATES[windows_task.state()])
     print(f"Saat / Time: {settings.run_at or 'RUN_AT=off'} (Polonya / Poland)")
+    now = datetime.now(UTC)
     with closing(_existing_store(settings)) as store:
-        run, last_run = run_today(store, datetime.now(UTC)), store.get_meta(LAST_RUN)
+        run, last_run = run_today(store, now), store.get_meta(LAST_RUN)
     if last_run == run.day.isoformat():
         print(f"Bugün / Today: bitti / done, {run.told} ilan yazıldı / listings told")
     elif run.search is not None:
@@ -245,6 +246,14 @@ def _show_daily(settings: Settings) -> None:
         print(f"Bugün / Today: {run.tries} deneme, kaynak okunamadı / tries, nothing could be read")
     else:
         print("Bugün / Today: henüz aranmadı / no search yet")
+    if since := overdue_since(now, settings.run_at, last_run):
+        print(f"⚠️ Biten son çalışma / Last run that finished: {since:%d.%m.%Y}")
+    try:
+        own_profile(settings)
+    except SetupProblem as problem:
+        print(f"⚠️ Bu yüzden çalışamıyor / This keeps it from running: {problem}")
+    if last_run != run.day.isoformat():
+        print("Ayrıntılar / Details: private/run/daily.log")
     print("Aç, kapat / On, off: internship-agent daily on | off")
 
 
@@ -269,13 +278,13 @@ def gmail(settings: Settings, action: str) -> None:
         print("➖ Gmail bağlı değil, taslaklar dosya olur / Not connected, drafts are files")
         print("Bağla / Connect: internship-agent gmail on")
         return
-    check_account(files)
+    check_account(files, drafts_account(settings))
     print("✅ Gmail bağlı, taslak oluşturabilirim / Connected, drafts can be created")
     print(NEVER_SENDS)
 
 
 def _connect_gmail(settings: Settings) -> None:
-    account = settings.gmail_address or own_profile(settings).email
+    account = drafts_account(settings)
     if not settings.gmail.client.exists():
         raise SetupProblem(
             f"Önce Google'dan inen dosyayı buraya koy / First put the file from Google here:\n"
