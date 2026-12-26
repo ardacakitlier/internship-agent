@@ -93,7 +93,7 @@ export interface paths {
         };
         /**
          * Job
-         * @description Everything known about one listing. The letter and its recipient stay in Telegram.
+         * @description Everything known about one listing. The letter stays in Telegram.
          */
         get: operations["job_api_v1_jobs__job_id__get"];
         put?: never;
@@ -471,11 +471,6 @@ export interface components {
              * @enum {string}
              */
             state: "offered" | "draft" | "creating" | "unclear" | "created" | "failed" | "cancelled" | "skipped" | "unconfirmed" | "applied" | "interview" | "job_offer" | "rejection";
-            /**
-             * Channel
-             * @description Null until a letter is prepared
-             */
-            channel: ("email" | "form") | null;
             /** Changed At */
             changed_at: string | null;
             /**
@@ -487,7 +482,7 @@ export interface components {
              * Problem
              * @description Why there is no draft. Null for failures before this was recorded
              */
-            problem: ("login" | "account" | "refused" | "connection" | "file") | ("not_in_drafts" | "recipient" | "not_in_sent") | null;
+            problem: ("login" | "account" | "refused" | "connection" | "file" | "addressed") | ("not_in_drafts" | "recipient" | "not_in_sent") | null;
             /**
              * Is Retry Safe
              * @description True when there is certainly no draft, false when there may be one. Null when nothing was tried
@@ -539,8 +534,12 @@ export interface components {
              * @enum {string}
              */
             state: "offered" | "draft" | "creating" | "unclear" | "created" | "failed" | "cancelled" | "skipped" | "unconfirmed" | "applied" | "interview" | "job_offer" | "rejection";
-            /** Channel */
-            channel: ("email" | "form") | null;
+            /**
+             * Method
+             * @description How the company takes applications, by local rules
+             * @enum {string}
+             */
+            method: "email" | "portal" | "unknown";
             match: components["schemas"]["Match"] | null;
             /**
              * Changed At
@@ -759,6 +758,19 @@ export interface components {
             without_time: components["schemas"]["InterviewWithoutTime"][];
             /** Calendars */
             calendars: components["schemas"]["ImportedCalendar"][];
+        };
+        /**
+         * ChosenCv
+         * @description What goes with an application that is prepared now.
+         */
+        ChosenCv: {
+            /**
+             * Version
+             * @description Null for the student's own file
+             */
+            version: number | null;
+            /** Is For Listing */
+            is_for_listing: boolean;
         };
         /**
          * CityMap
@@ -1476,6 +1488,19 @@ export interface components {
              */
             url: string | null;
             /**
+             * Is Official
+             * @description Whether the link leads to the company's own page
+             */
+            is_official: boolean;
+            /**
+             * Method
+             * @description How the company takes applications, by local rules. With 'portal' there is no draft. No draft names a recipient, whatever stands here
+             * @enum {string}
+             */
+            method: "email" | "portal" | "unknown";
+            /** @description Null without a profile */
+            chosen_cv: components["schemas"]["ChosenCv"] | null;
+            /**
              * Description
              * @description Plain text from a stranger. Never render it as HTML
              */
@@ -1537,7 +1562,7 @@ export interface components {
              * Detail
              * @description Why there is no draft, how it is known that there is one, or what an answer of the company seems to say
              */
-            detail: ("login" | "account" | "refused" | "connection" | "file") | ("not_in_drafts" | "recipient" | "not_in_sent") | ("received" | "interview" | "job_offer" | "rejection" | "unclear" | "undelivered") | ("in_sent" | "in_drafts") | null;
+            detail: ("login" | "account" | "refused" | "connection" | "file" | "addressed") | ("not_in_drafts" | "recipient" | "not_in_sent") | ("received" | "interview" | "job_offer" | "rejection" | "unclear" | "undelivered") | ("in_sent" | "in_drafts") | null;
         };
         /** JobFilterOptions */
         JobFilterOptions: {

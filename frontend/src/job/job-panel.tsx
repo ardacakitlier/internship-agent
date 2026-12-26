@@ -265,6 +265,46 @@ function Attempt({ application }: { application: ApplicationDetail }) {
   );
 }
 
+/** How the company takes applications, which CV goes with one, and who fills in the recipient. */
+function HowToApply({ job }: { job: JobDetail }) {
+  const { t } = useTranslation();
+  const { method, chosen_cv: chosen } = job;
+  const inDraft = job.application_detail?.cv_version ?? null;
+  const cv =
+    inDraft !== null
+      ? t("cv.version", { number: inDraft })
+      : chosen &&
+        (chosen.version === null
+          ? t("cv.ownFile")
+          : t(chosen.is_for_listing ? "cv.versionFor" : "cv.version", { number: chosen.version }));
+  return (
+    <dl className="mt-4 space-y-3 text-sm">
+      <div>
+        <dt className="text-muted">{t("method.label")}</dt>
+        <dd>
+          <span className="font-medium">{t(`method.${method}`)}</span>
+          <span className="block max-w-prose text-muted">{t(`method.${method}Hint`)}</span>
+        </dd>
+      </div>
+      {method !== "portal" && job.status !== "applied" && (
+        <div>
+          <dt className="text-muted">{t("job.recipient")}</dt>
+          <dd>
+            <span className="font-medium">{t("job.recipientEmpty")}</span>
+            <span className="block max-w-prose text-muted">{t("job.recipientHint")}</span>
+          </dd>
+        </div>
+      )}
+      {cv && (
+        <div>
+          <dt className="text-muted">{t(inDraft !== null ? "job.cvInDraft" : "job.cvChosen")}</dt>
+          <dd className="font-medium">{cv}</dd>
+        </div>
+      )}
+    </dl>
+  );
+}
+
 function Application({ job }: { job: JobDetail }) {
   const { t } = useTranslation();
   const format = useFormat();
@@ -291,18 +331,7 @@ function Application({ job }: { job: JobDetail }) {
         </div>
       )}
       {application && <Attempt application={application} />}
-      {application?.channel && (
-        <p className="mt-3 text-sm">
-          <span className="text-muted">{t("job.channel")}</span>{" "}
-          {t(`channel.${application.channel}`)}
-        </p>
-      )}
-      {application && application.cv_version !== null && (
-        <p className="mt-1 text-sm">
-          <span className="text-muted">{t("nav.cv")}</span>{" "}
-          {t("cv.version", { number: application.cv_version })}
-        </p>
-      )}
+      <HowToApply job={job} />
       <h4 className="mt-4 mb-2 text-sm text-muted">{t("job.history")}</h4>
       {job.history.length === 0 ? (
         <p className="text-sm text-muted">{t("job.historyEmpty")}</p>
@@ -452,11 +481,14 @@ function Listing({ job }: { job: JobDetail }) {
 
         {job.match && <TwoAnswers job={job} match={job.match} />}
 
+        {!job.is_official && job.url && (
+          <p className="mt-5 max-w-prose text-sm text-muted">{t("job.notOfficial")}</p>
+        )}
         <div className="mt-5 flex flex-wrap items-center gap-2">
           {job.url ? (
             <Button variant="primary" asChild>
               <a href={job.url} target="_blank" rel="noopener noreferrer nofollow">
-                {t("common.openListing")}
+                {t(job.is_official ? "job.openOfficial" : "common.openListing")}
                 <ExternalLink aria-hidden />
                 <span className="sr-only">({t("common.newTab")})</span>
               </a>

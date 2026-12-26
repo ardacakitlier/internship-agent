@@ -350,7 +350,7 @@ def test_a_normal_link_is_kept() -> None:
 def test_the_state_of_an_application(add, agent, ask, job_status, draft_status, state) -> None:
     add(status="offered")
     if draft_status:
-        agent.save_draft(1, "jobs@example.com", LETTER, "hash")
+        agent.save_draft(1, LETTER, "hash")
         agent._db.execute("UPDATE drafts SET status = ?", (draft_status,))
     agent._db.execute("UPDATE jobs SET status = ?", (job_status,))
     agent._db.commit()
@@ -365,7 +365,7 @@ def test_a_draft_that_is_created_for_too_long_is_unclear(add, agent: Store, ask)
     add(status="offered", title="Fresh")
     add(status="offered", title="Old")
     for job in (1, 2):
-        agent.save_draft(job, "jobs@example.com", LETTER, "hash")
+        agent.save_draft(job, LETTER, "hash")
         agent.link_draft_message(job, job)
         assert agent.claim_draft(job, job, "hash") == "claimed"
     with agent._db:
@@ -384,7 +384,7 @@ def test_a_draft_that_is_created_for_too_long_is_unclear(add, agent: Store, ask)
 
 def test_a_failure_says_why_and_whether_a_retry_is_safe(add, agent: Store, ask) -> None:
     add(status="offered")
-    agent.save_draft(1, "jobs@example.com", LETTER, "hash")
+    agent.save_draft(1, LETTER, "hash")
     assert ask("jobs/1")["application_detail"]["is_retry_safe"] is None
     agent.link_draft_message(1, 1)
     agent.claim_draft(1, 1, "hash")
@@ -410,14 +410,14 @@ def test_a_failure_says_why_and_whether_a_retry_is_safe(add, agent: Store, ask) 
 
 def test_an_old_failure_has_a_time_but_no_reason(add, agent: Store, ask) -> None:
     add(status="offered")
-    agent.save_draft(1, "jobs@example.com", LETTER, "hash")
+    agent.save_draft(1, LETTER, "hash")
     agent.set_draft_status(1, "failed")
     with agent._db:
         agent._db.execute("DELETE FROM events")  # as in a database from before the events
         agent._db.execute("UPDATE drafts SET updated_at = '2026-12-01 10:00:00'")
     job = ask("jobs/1")
     assert job["application_detail"] == {
-        "state": "failed", "channel": "email", "changed_at": "2026-12-01T10:00:00Z",
+        "state": "failed", "changed_at": "2026-12-01T10:00:00Z",
         "attempted_at": "2026-12-01T10:00:00Z", "problem": None, "is_retry_safe": True,
         "open_reply": None, "cv_version": None,
     }  # fmt: skip
@@ -432,7 +432,7 @@ def test_every_number_that_asks_for_attention_is_the_length_of_its_list(
     for state in states:
         job = add(status="offered")
         if state != "offered":
-            agent.save_draft(job, "jobs@example.com", LETTER, "hash")
+            agent.save_draft(job, LETTER, "hash")
         if state in {"failed", "unclear", "unconfirmed"}:
             agent.set_draft_status(job, state)
         elif state == "created":
@@ -460,18 +460,45 @@ def test_every_number_that_asks_for_attention_is_the_length_of_its_list(
 def test_applications_are_filtered_and_counted(add, agent: Store, ask) -> None:
     add(status="offered", title="A", company="Acme")
     add(status="offered", title="B", company="Beta")
-    agent.save_draft(2, None, LETTER, "hash")
+    agent.save_draft(2, LETTER, "hash")
     agent.mark_applied(2, "manual")
     page = ask("applications", state="applied")
-    assert titles(page) == ["B"] and page["items"][0]["channel"] == "form"
+    assert titles(page) == ["B"] and page["items"][0]["method"] == "unknown"
     assert page["total"] == 1 and page["states"]["offered"] == 1, "counts ignore the filter"
     assert titles(ask("applications", q="acme")) == ["A"]
     assert titles(ask("applications", sort="company", order="asc")) == ["A", "B"]
 
 
+@pytest.mark.parametrize(
+    ("changes", "method", "is_official"),
+    [
+        ({"description": "Send your CV to jobs@acme.example"}, "email", True),
+        ({"description": "Apply only on our careers page. Info: a@acme.example"}, "portal", True),
+        ({"description": "Python and SQL"}, "unknown", True),
+        # A copy cannot say that the company takes emails.
+        ({"source": "adzuna", "description": "Send your CV to a@acme.example"}, "unknown", False),
+    ],
+)
+def test_a_listing_says_how_to_apply_and_nothing_picks_an_address(
+    add, ask, changes, method, is_official
+) -> None:
+    add(status="offered", **{"source": "greenhouse"} | changes)
+    detail, (row,) = ask("jobs/1"), ask("applications")["items"]
+    assert (detail["method"], row["method"], detail["is_official"]) == (method, method, is_official)
+    assert detail.pop("description") == changes["description"], "the listing itself stays whole"
+    assert "@acme.example" not in str(detail) + str(row)
+
+
+def test_a_page_that_lost_its_text_does_not_say_how_to_apply(add, agent: Store, ask) -> None:
+    add(status="offered", source="greenhouse", description="Send your CV to jobs@acme.example")
+    with agent._db as db:
+        db.execute("UPDATE jobs SET text_gone_at = CURRENT_TIMESTAMP")
+    assert ask("jobs/1")["method"] == ask("applications")["items"][0]["method"] == "unknown"
+
+
 def test_an_application_moves_on_only_when_the_student_says_so(add, agent: Store, ask) -> None:
     add(status="offered")
-    agent.save_draft(1, "jobs@example.com", LETTER, "hash")
+    agent.save_draft(1, LETTER, "hash")
     agent.mark_applied(1, "sent")
     agent.add_reply("one", "received", NOW - timedelta(days=3), 1)
     agent.add_reply("two", "interview", NOW - timedelta(days=2), 1, 7)
@@ -483,7 +510,6 @@ def test_an_application_moves_on_only_when_the_student_says_so(add, agent: Store
     agent.set_stage(1, "interview", 7)
     detail = ask("jobs/1")["application_detail"]
     assert (detail["state"], detail["open_reply"]) == ("interview", None)
-    assert detail["channel"] == "email"
     assert ask("overview")["attention"]["replies"] == 0
     history = [(event["kind"], event["detail"]) for event in ask("jobs/1")["history"]]
     assert history[:2] == [("answered", "received"), ("answered", "interview")], "by time"
@@ -493,7 +519,7 @@ def test_an_application_moves_on_only_when_the_student_says_so(add, agent: Store
 def test_an_answered_application_still_counts_as_submitted(add, agent: Store, ask) -> None:
     for stage in (None, "interview", "job_offer", "rejection"):
         job = add(status="offered")
-        agent.save_draft(job, "jobs@example.com", LETTER, "hash")
+        agent.save_draft(job, LETTER, "hash")
         agent.mark_applied(job, "sent")
         agent.set_stage(job, stage, 1)
     overview = ask("overview")
@@ -521,7 +547,7 @@ def test_the_overview_counts_stored_data(add, agent: Store, ask) -> None:
     agent.skip_job(add(85, status="offered"))
     add(90, keep=False, status="rejected")
     add(88, status="offered")
-    agent.save_draft(5, "jobs@example.com", LETTER, "hash")
+    agent.save_draft(5, LETTER, "hash")
     agent.mark_applied(5, "sent")
     agent.add_search(5, 2, 1)
     overview = ask("overview")
@@ -595,7 +621,7 @@ def test_only_listings_seen_in_the_last_30_days_are_recommended(
 
 def test_an_expired_listing_and_its_application_stay_visible(add, agent: Store, ask) -> None:
     add(95, status="offered")
-    agent.save_draft(1, "jobs@example.com", LETTER, "hash")
+    agent.save_draft(1, LETTER, "hash")
     last_seen(agent, 1, "-90 days")
     assert ids(ask("jobs")["items"]) == ids(ask("overview")["recent"]) == [1]
     assert ask("jobs/1")["application"] == "draft"
@@ -632,7 +658,7 @@ def test_the_number_of_strong_matches_is_the_number_behind_it(add, agent: Store,
     add(80, status="offered")
     add(79)
     add(92, status="offered", title="Sending")
-    agent.save_draft(4, "jobs@example.com", LETTER, "hash")
+    agent.save_draft(4, LETTER, "hash")
     agent.link_draft_message(4, 7)
     assert agent.claim_draft(4, 7, "hash") == "claimed"
     add(94, keep=False)
@@ -799,7 +825,9 @@ def test_no_answer_contains_private_data(home: Path, add, agent: Store, profile,
     path.write_text(yaml.safe_dump(profile.model_dump(mode="json") | secret), encoding="utf-8")
     (home / "private" / "SECRET-CV.pdf").write_bytes(b"SECRET-CONTENT")
     add(status="offered")
-    agent.save_draft(1, "SECRET-RECIPIENT@example.com", LETTER, "SECRET-HASH")
+    agent.save_draft(1, LETTER, "SECRET-HASH")
+    with agent._db:  # as an older version left it
+        agent._db.execute("UPDATE drafts SET recipient = 'SECRET-RECIPIENT@example.com'")
     agent.save_answer("SECRET-CACHE", "SECRET-ANSWER")
     transit = home / "private" / "transit"
     transit.mkdir()
@@ -1117,7 +1145,7 @@ def test_a_failed_draft_says_whether_gmail_answered(
     ask.env = READY
     signed_in(home / "private")
     add(status="offered")
-    agent.save_draft(1, "jobs@example.com", LETTER, "hash")
+    agent.save_draft(1, LETTER, "hash")
     agent.set_draft_status(1, "failed", problem)
     use = uses(ask)["gmail"]
     assert (use and use["worked"]) is worked
@@ -1492,7 +1520,7 @@ def test_which_cv_a_company_got(home: Path, add, agent: Store, profile, ask) -> 
     built = build(home, agent, profile, None)
     agent.set_meta(CV_IN_USE, str(built.version.id))
     for job_id in (1, 2):
-        agent.save_draft(job_id, "jobs@example.com", LETTER, "hash")
+        agent.save_draft(job_id, LETTER, "hash")
         agent.link_draft_message(job_id, job_id)
     assert agent.claim_draft(1, 1, "hash", "mail", built.version.id) == "claimed"
     agent.mark_applied(1, "sent")
@@ -1516,6 +1544,20 @@ def test_which_cv_a_company_got(home: Path, add, agent: Store, profile, ask) -> 
         assert view["file"]["is_up_to_date"] is None, "a damaged file is not the newest version"
 
 
+def test_a_listing_names_the_cv_that_a_draft_would_get(
+    home: Path, add, agent: Store, profile, ask
+) -> None:
+    for title in ("First", "Second"):
+        add(90, "offered", title=title)
+    own = {"version": None, "is_for_listing": False}
+    assert [ask(f"jobs/{n}")["chosen_cv"] for n in (1, 2)] == [own, own]
+    built = build(home, agent, profile, 1)
+    special = {"version": built.version.id, "is_for_listing": True}
+    assert [ask(f"jobs/{n}")["chosen_cv"] for n in (1, 2)] == [special, own]
+    (home / "private" / "profile.yaml").unlink()
+    assert ask("jobs/1")["chosen_cv"] is None
+
+
 def test_an_empty_file_of_the_student_cannot_be_sent(home: Path, ask) -> None:
     (home / "private" / "cv.pdf").write_bytes(b"")
     file = ask("cv")["file"]
@@ -1529,7 +1571,7 @@ def test_the_cv_page_tells_no_contact_detail(home: Path, add, agent, profile, as
         yaml.safe_dump(private.model_dump(mode="json", exclude={"weekly_busy"})), "utf-8"
     )
     add(90, "offered")
-    agent.save_draft(1, "SECRET@example.com", LETTER, "hash")
+    agent.save_draft(1, LETTER, "hash")
     build(home, agent, private, 1)
     view = ask("cv", listing=1)
     assert view["preview"]["contact"] == ["email", "phone", "linkedin"]

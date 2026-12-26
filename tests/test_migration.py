@@ -211,10 +211,13 @@ def test_a_version_4_database_keeps_its_applications(tmp_path: Path, make_job) -
     store = Store(path)
     store.add_job(make_job())
     store.set_status(1, "offered")
-    store.save_draft(1, "jobs@example.com", Letter(subject="S", body="B"), "hash")
+    store.save_draft(1, Letter(subject="S", body="B"), "hash")
     store.mark_applied(1, "sent")
     store.close()
     db = sqlite3.connect(path)
+    # That version still filled in a recipient, and answers are recognized by it.
+    db.execute("UPDATE drafts SET recipient = 'jobs@example.com'")
+    db.commit()
     db.executescript(f"{WITHOUT_VERSION_5} PRAGMA user_version = 4")
     db.close()
 
@@ -254,7 +257,7 @@ def test_a_version_6_database_does_not_know_which_cv_was_sent(tmp_path: Path, ma
     store = Store(path)
     store.add_job(make_job())
     store.set_status(1, "offered")
-    store.save_draft(1, "jobs@example.com", Letter(subject="Hello", body="Text"), "hash")
+    store.save_draft(1, Letter(subject="Hello", body="Text"), "hash")
     store.mark_applied(1, "sent")
     store.set_stage(1, "interview", 1)
     now = datetime(2027, 1, 1, tzinfo=UTC)
@@ -319,7 +322,7 @@ def test_a_version_8_database_keeps_what_was_sent_and_asks_about_the_rest(
     for number, state in enumerate(states, 1):
         store.add_job(make_job(title=f"Intern {state}", url=f"https://example.com/{state}"))
         store.set_status(number, "offered")
-        store.save_draft(number, "jobs@example.com", letter, "real:hash")
+        store.save_draft(number, letter, "real:hash")
         if state in {"sent", "manual"}:
             store.mark_applied(number, state)
     store.close()
@@ -351,7 +354,7 @@ def test_a_version_9_database_does_not_know_what_was_checked(tmp_path: Path, mak
     store = Store(path)
     store.add_job(make_job())
     store.set_status(1, "offered")
-    store.save_draft(1, "jobs@example.com", letter, "hash")
+    store.save_draft(1, letter, "hash")
     store.add_cv("studio", "key", None, 1, lambda number: f"{number}.pdf", "digest")
     store.mark_created(1, "r-1", "m1", is_confirmed=True)
     store.close()

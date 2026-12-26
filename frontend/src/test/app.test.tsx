@@ -605,6 +605,41 @@ describe("internship panel", () => {
     expect(panel.getByText("Koşullu uygun")).toBeInTheDocument();
   });
 
+  it("says how to apply, and that the student types in the recipient", async () => {
+    openApp("/discover?job=1", {
+      "jobs/1": { ...jobDetail, description: "Send your CV to jobs@acme.example" },
+    });
+    const panel = await screen.findByRole("dialog");
+    const answerTo = async (question: string) =>
+      (await within(panel).findByText(question)).parentElement;
+    expect(await answerTo("How to apply")).toHaveTextContent(/EmailThe listing asks for/);
+    expect(await answerTo("Recipient of the draft")).toHaveTextContent(
+      /Empty, you type it in.*InternOS never puts a recipient into a draft/,
+    );
+    expect(await answerTo("CV for this application")).toHaveTextContent("Version 2");
+    expect(within(panel).getAllByText(/@acme\.example/)).toHaveLength(1);
+    expect(panel.querySelector("a[href^='mailto:']")).toBeNull();
+  });
+
+  it("promises no draft for a company that takes applications only on its page", async () => {
+    language.set("tr");
+    const chosen_cv = { version: 5, is_for_listing: true };
+    openApp("/discover?job=1", { "jobs/1": { ...jobDetail, method: "portal", chosen_cv } });
+    const panel = within(await screen.findByRole("dialog"));
+    expect(await panel.findByText("Yalnızca şirketin sayfası")).toBeInTheDocument();
+    expect(panel.getByText(/InternOS bu ilan için Gmail taslağı hazırlamaz/)).toBeInTheDocument();
+    expect(panel.queryByText("Boş, sen yazacaksın")).not.toBeInTheDocument();
+    expect(panel.getByText("Sürüm 5, bu ilan için hazırlandı")).toBeInTheDocument();
+  });
+
+  it("does not call a copy of a listing official", async () => {
+    openApp("/discover?job=1", { "jobs/1": { ...jobDetail, is_official: false } });
+    const panel = within(await screen.findByRole("dialog"));
+    expect(await panel.findByText(/does not lead to the company's own page/)).toBeInTheDocument();
+    expect(panel.queryByRole("link", { name: /official/ })).not.toBeInTheDocument();
+    expect(panel.getByRole("link", { name: /^Open original listing/ })).toBeInTheDocument();
+  });
+
   it("says when the assessment is outdated", async () => {
     openApp("/?job=1", { "jobs/1": { ...jobDetail, profile_changed: true } });
     const panel = within(await screen.findByRole("dialog", { name: /Python Intern/ }));
@@ -613,7 +648,6 @@ describe("internship panel", () => {
   });
 
   const attempt = {
-    channel: "email",
     changed_at: "2026-12-21T09:00:00Z",
     attempted_at: "2026-12-21T09:00:00Z",
   };
@@ -664,7 +698,7 @@ describe("internship panel", () => {
     expect(panel.getAllByText("Draft in Gmail").length).toBeGreaterThan(0);
     expect(panel.getByText(/has not been sent\. Send it there yourself/)).toBeInTheDocument();
     expect(panel.getByText("Draft created in Gmail, not sent")).toBeInTheDocument();
-    expect(panel.getByRole("link", { name: /Open original listing/ })).toBeInTheDocument();
+    expect(panel.getByRole("link", { name: /Open the official listing/ })).toBeInTheDocument();
     expect(panel.queryByText(/Application sent|^Applied$/)).not.toBeInTheDocument();
   });
 
@@ -708,7 +742,7 @@ describe("internship panel", () => {
     const panel = await screen.findByRole("dialog", { name: /Python Intern/ });
     expect(within(panel).getByText(/<img src=x onerror=alert\(1\)>/)).toBeInTheDocument();
     expect(panel.querySelector("img")).toBeNull();
-    const link = within(panel).getByRole("link", { name: /Open original listing/ });
+    const link = within(panel).getByRole("link", { name: /Open the official listing/ });
     expect(link).toHaveAttribute("href", "https://example.com/jobs/1");
     expect(link).toHaveAttribute("target", "_blank");
     expect(link.getAttribute("rel")).toContain("noopener");
@@ -755,7 +789,7 @@ describe("applications", () => {
   it("shows states and counts, and filters by state", async () => {
     const app = openApp("/applications");
     const row = await screen.findByRole("row", { name: /Python Intern/ });
-    expect(within(row).getByText("Form on the site")).toBeInTheDocument();
+    expect(within(row).getByText("Only on the company's page")).toBeInTheDocument();
     expect(within(row).getByText("Not recorded")).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "All 3" })).toHaveAttribute("aria-pressed", "true");
     expect(screen.getByText("1 tracked opportunity")).toBeInTheDocument();
@@ -1625,7 +1659,9 @@ describe("CV", () => {
       "jobs/1": { ...jobDetail, application_detail: { ...detail, cv_version: 2 } },
     });
     const panel = within(await screen.findByRole("dialog"));
-    expect((await panel.findByText("Version 2")).parentElement).toHaveTextContent("CV Version 2");
+    expect((await panel.findByText("Version 2")).parentElement).toHaveTextContent(
+      "CV in the draftVersion 2",
+    );
     await app.user.click(panel.getByRole("link", { name: "Compare with your CV" }));
     expect(app.address()).toBe("/cv?for=1");
   });

@@ -189,22 +189,24 @@ def test_a_trial_file_can_be_saved_again_after_a_new_preview(program) -> None:
 
 
 def test_a_listing_that_changed_needs_another_yes(program) -> None:
-    """The company names another address after the preview was shown."""
+    """The company names another address after the preview: the student has to look again."""
     preview = program.prepare()
     new_text = "Python and SQL. Send your CV to career@acme.example"
     with program.store._db as db:
         db.execute("UPDATE jobs SET job = json_set(job, '$.description', ?)", (new_text,))
     program.run(program.press("gmail:1", preview))
     assert program.google.drafts == []
-    assert "career@acme.example" in program.telegram.last
+    assert "have changed since this preview" in program.telegram.sent[-2]["text"]
     new = program.telegram.last_id
+    assert new > preview and "gmail:1" in program.telegram.buttons()
     program.run(program.press("gmail:1", preview))
     assert program.google.drafts == [], "the old button stays closed"
     program.run(program.press("gmail:1", new))
-    assert [message["To"] for message in program.google.drafts] == ["career@acme.example"]
+    assert len(program.google.drafts) == 1
+    assert "@acme.example" not in str(program.telegram.sent)
 
 
-def test_a_page_that_lost_its_text_before_the_offer_gives_no_address(program) -> None:
+def test_a_page_that_lost_its_text_before_the_offer_gives_no_draft(program) -> None:
     """The daily search found the listing, and the page is empty when the student first asks."""
     full = program.listings.jobs[0]
     program.store.add_search_results([full], complete=[("greenhouse", "Acme")])
@@ -217,6 +219,7 @@ def test_a_page_that_lost_its_text_before_the_offer_gives_no_address(program) ->
     for _ in range(2):
         program.run(program.press("apply:1"))
         assert "gmail:1" not in program.telegram.buttons()
+        assert "no longer shows the text" in program.telegram.last
         assert "@acme.example" not in program.telegram.last and full.url in program.telegram.last
         program.run(lambda: program.telegram.write("/search"))  # The page is still empty.
     program.run(program.press("gmail:1", program.telegram.last_id))
@@ -226,39 +229,23 @@ def test_a_page_that_lost_its_text_before_the_offer_gives_no_address(program) ->
     program.run(lambda: program.telegram.write("/search"))
     preview = program.prepare()
     program.run(program.press("gmail:1", preview))
-    assert [message["To"] for message in program.google.drafts] == ["jobs@acme.example"]
-
-
-@pytest.mark.parametrize("between", ["", "How to apply\n", "We look forward to meeting you.\n"])
-def test_an_address_below_a_heading_for_others_is_never_offered(program, between) -> None:
-    text = "Python and SQL. Internship in Warsaw.\n{}\n{}Send your CV to jobs@acme.example."
-    first, *others = program.listings.jobs
-    for_others = first.model_copy(
-        update={"description": text.format("For the London office:", between)}
-    )
-    second = others[0].model_copy(update={"description": text.format("Warsaw office", between)})
-    program.listings.jobs = (for_others, second, *others[1:])
-    program.run(program.press("apply:1"))
-    assert "gmail:1" not in program.telegram.buttons()
-    assert "jobs@acme.example" not in program.telegram.last
-    program.run(program.press("apply:2"))
-    assert "gmail:2" in program.telegram.buttons()
-    assert "Warsaw office" in program.telegram.last, "the student sees for whom the address is"
+    assert len(program.google.drafts) == 1
 
 
 @pytest.mark.parametrize("has_preview", [True, False])
 @pytest.mark.parametrize(
-    ("instruction", "address"),
+    ("instruction", "said", "can_be_a_draft"),
     [
-        ("Send your CV to new@acme.example", "new@acme.example"),
-        ("Please apply through our website only.", None),
-        ("", None),
+        ("Send your CV to new@acme.example", "How to apply: by email", True),
+        ("Python and SQL, ten hours a week.", "does not say it clearly", True),
+        ("Please apply through our website only.", "only on the company's page", False),
+        ("", "no longer shows the text", False),
         # The same address, and other tasks: that is for the student to read again too.
-        ("Java. Send your CV to jobs@acme.example", "jobs@acme.example"),
+        ("Java. Send your CV to jobs@acme.example", "How to apply: by email", True),
     ],
 )
 def test_new_instructions_of_the_company_replace_the_old_ones(
-    program, instruction, address, has_preview
+    program, instruction, said, can_be_a_draft, has_preview
 ) -> None:
     """The company edits its page after the offer, and the next search reads that."""
     if has_preview:
@@ -273,17 +260,16 @@ def test_new_instructions_of_the_company_replace_the_old_ones(
     assert program.google.drafts == [], "the old button creates nothing"
     assert "has changed this listing" in program.telegram.last
     new = program.telegram.last_id
-    if address is None:
+    assert said in program.telegram.last and edited.url in program.telegram.last
+    assert "@acme.example" not in program.telegram.last
+    if not can_be_a_draft:
         assert "gmail:1" not in program.telegram.buttons()
-        assert "@acme.example" not in program.telegram.last
-        assert edited.url in program.telegram.last
         return
-    assert f"To: {address}" in program.telegram.last
     if has_preview:
         program.run(program.press("gmail:1", old))
         assert program.google.drafts == []
     program.run(program.press("gmail:1", new))
-    assert [message["To"] for message in program.google.drafts] == [address]
+    assert len(program.google.drafts) == 1
     assert "changed or closed" not in program.telegram.last, "it was read after the change"
 
 
@@ -306,7 +292,7 @@ def test_what_changes_at_the_moment_of_the_press_is_noticed(
     preview = program.prepare()
     claim = program.store.claim_draft
     edited = program.listings.jobs[0].model_copy(
-        update={"description": "Send your CV to new@acme.example"}
+        update={"description": "Ten hours a week, and nothing about how to apply."}
     )
 
     def search_then_claim(*args, **kwargs):
@@ -321,7 +307,7 @@ def test_what_changes_at_the_moment_of_the_press_is_noticed(
     if is_closed:
         assert "gmail:1" not in program.telegram.buttons()
     else:
-        assert "To: new@acme.example" in program.telegram.last, "not what the check had read"
+        assert "does not say it clearly" in program.telegram.last, "not what the check had read"
 
 
 def test_what_changes_while_the_preview_is_built_is_noticed(program, monkeypatch) -> None:
@@ -358,16 +344,6 @@ def test_a_draft_that_the_company_overtook_is_said(program, is_closed) -> None:
     assert "changed or closed" in program.telegram.last
 
 
-def test_a_recipient_that_was_changed_in_the_database_is_not_used(program) -> None:
-    preview = program.prepare()
-    with program.store._db as db:
-        db.execute("UPDATE drafts SET recipient = 'other@example.com'")
-    program.run(program.press("gmail:1", preview))
-    assert program.google.drafts == [] and "other@example.com" not in program.telegram.last
-    program.run(program.press("gmail:1", program.telegram.last_id))
-    assert [message["To"] for message in program.google.drafts] == ["jobs@acme.example"]
-
-
 # --- After the draft ---
 
 
@@ -399,7 +375,10 @@ def test_there_is_one_draft_for_a_listing(program) -> None:
     assert len(program.google.drafts) == 1 and program.store.draft(1).status == "created"
 
 
-def test_a_listing_without_an_address_gets_its_own_page(program) -> None:
+def test_a_listing_with_its_own_form_gets_no_draft(program) -> None:
+    form = "Python. SQL. Please apply through our careers page only."
+    third = program.listings.jobs[2].model_copy(update={"description": form})
+    program.listings.jobs = (*program.listings.jobs[:2], third)
     program.run(program.press("apply:3"))
     assert program.telegram.buttons() == ["manual:3"]
     assert "https://example.com/3" in program.telegram.last
@@ -513,7 +492,7 @@ def test_the_cv_can_be_opened_before_the_yes(program) -> None:
     content = program.cv.read_bytes()
     size = f"CV.pdf ({round(len(content) / 1024)} KB)"
     preview = program.prepare()
-    for part in ("jobs@acme.example", size, "https://example.com/1"):
+    for part in ("To: <b>empty</b>", size, "https://example.com/1"):
         assert part in program.telegram.last
     assert program.telegram.files == [], "the file is not shown without being asked for"
     program.run(program.press("cv:1", preview))

@@ -106,7 +106,7 @@ The Claude API is optional. Without it, everything works in free mode. See
 [AI modes and limits](ai-modes.md). `setup` asks for the keys and writes them to `.env`, where
 [`.env.example`](../.env.example) explains all settings.
 
-InternOS never sends an email. It creates a draft in your Gmail once you have [connected it](gmail.md), and until then it
+InternOS never sends an email and never fills in a recipient. It creates a draft in your Gmail once you have [connected it](gmail.md), and until then it
 saves drafts as files in `private/outbox/`. The setting `SEND_EMAILS` of older versions has no effect any more.
 
 ## Telegram

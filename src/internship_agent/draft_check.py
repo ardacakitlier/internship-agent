@@ -1,5 +1,5 @@
-"""Whether listing, company, recipient, letter and CV belong together. Looked at twice: before the
-preview, and again when the student asks for the draft.
+"""Whether listing, company, position, letter and CV belong together, and whether an email is a way
+to apply at all. Looked at twice: before the preview, and again when the student asks for the draft.
 """
 
 import re
@@ -7,39 +7,46 @@ from collections.abc import Iterable
 from dataclasses import dataclass
 from typing import Literal
 
+from .application_method import Method, method_of
 from .cv_files import ChosenCv
 from .identity import company_key
 from .models import Letter
 from .profile import Profile
-from .recipient import find_recipient
 from .store import ListingState, StoredJob
 from .text import normalize
 
 # 'closed', 'expired' and 'unseen' are about the listing, as in `ListingState`.
+# 'portal': the company takes applications only on its page.
+# 'text_gone': its page shows no text now, so nobody can tell what this application is for.
 Mismatch = Literal[
-    "closed", "expired", "unseen", "no_address", "other_cv", "other_company", "other_position",
-    "unrelated_letter",
+    "closed", "expired", "unseen", "portal", "text_gone", "other_cv", "other_company",
+    "other_position", "unrelated_letter",
 ]  # fmt: skip
+# The listing is open, and its letter can still go into the form on the company's page.
+FOR_A_FORM: frozenset[Mismatch | None] = frozenset({"portal", "text_gone"})
 _SHORTEST_NAME = 3
 
 
 @dataclass(frozen=True)
 class Checked:
-    """A draft may be created only for a `recipient`, and there is one only when all is right."""
+    """A draft may be created only without a `mismatch`."""
 
-    recipient: str | None = None
-    source: str = ""  # the sentence of the listing that gives the recipient
     mismatch: Mismatch | None = None
     name: str = ""  # the other company or position that the letter names
+
+
+def way_to_apply(stored: StoredJob) -> Method:
+    """What the page of today says, not the one of yesterday."""
+    return "unknown" if stored.is_text_gone else method_of(stored.job)
 
 
 def check_listing(stored: StoredJob, listing: ListingState) -> Checked:
     """What can be known before a letter is written, which can cost money."""
     if listing != "listed":
         return Checked(mismatch=listing)
-    # Who takes applications says the page of today, not the one of yesterday.
-    found = None if stored.is_text_gone else find_recipient(stored.job)
-    return Checked(found.address, found.sentence) if found else Checked(mismatch="no_address")
+    if stored.is_text_gone:
+        return Checked(mismatch="text_gone")
+    return Checked(mismatch="portal" if way_to_apply(stored) == "portal" else None)
 
 
 def check_draft(

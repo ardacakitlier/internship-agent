@@ -100,6 +100,8 @@ _LISTINGS = """CREATE TABLE listings (
     job_id INTEGER NOT NULL REFERENCES jobs(id)
 )"""
 _LISTINGS_INDEX = "CREATE INDEX listings_by_job ON listings(job_id)"
+# `recipient` stays empty: the student types it into Gmail. Older versions filled it in, and answers
+# to those applications are recognized by it.
 _DRAFTS = """CREATE TABLE drafts (
     job_id INTEGER PRIMARY KEY REFERENCES jobs(id),
     recipient TEXT,
@@ -338,7 +340,7 @@ class SentApplication:
     job_id: int
     company: str
     title: str
-    recipient: str | None
+    recipient: str | None  # only from versions that still filled it in
     mail_id: str | None
     applied_at: datetime
     open_since: datetime  # since when an answer is looked for
@@ -347,11 +349,11 @@ class SentApplication:
 @dataclass(frozen=True)
 class Draft:
     job_id: int
-    recipient: str | None
     letter: Letter
     status: DraftStatus
     message_id: int | None
-    approval: str | None  # what a press of "Create Gmail draft" agrees to, see `claim_draft`
+    # What a press of "Create Gmail draft" agrees to, see `claim_draft`. None: to nothing
+    approval: str | None
     gmail_message: str | None = None  # the email in Gmail's draft
     is_confirmed: bool = False  # Gmail showed it again, and it was what the student had approved
 
@@ -706,7 +708,7 @@ class Store:
         if stored.source == job.source:
             is_emptied = bool(stored.description.strip()) and not job.description.strip()
             is_other_text = is_emptied or has_changed(stored, job)
-            if not is_emptied:
+            if job.description.strip():
                 self._db.execute("UPDATE jobs SET text_gone_at = NULL WHERE id = ?", (job_id,))
         else:
             is_other_text = row["closed_at"] is not None  # The page with the stored text is gone.
@@ -719,9 +721,9 @@ class Store:
         An opening that the student has not seen is judged again. An offer stays an offer, with its
         letter, and needs a new preview. What was skipped or applied to stays as it was.
 
-        A page without any text asks for no email, but it can also be incomplete for a day. That is
-        no reason to forget what is known, or to judge again. So only the old address stops
-        counting, until the page has a text again.
+        A page without any text can be incomplete for a day. That is no reason to judge again, or to
+        forget an opening that nobody was asked about. So it is only marked, and there is no draft
+        for it until the page has a text again.
         """
         text = (job.model_dump_json(), title_key(job), job_id)
         if job.description.strip():
@@ -738,9 +740,10 @@ class Store:
                 (job_id,),
             )
         cursor = self._db.execute(
-            """UPDATE jobs SET job = ?, title_key = ?, text_gone_at = NULL
+            """UPDATE jobs SET job = ?, title_key = ?, text_gone_at =
+                       CASE WHEN ? THEN COALESCE(text_gone_at, CURRENT_TIMESTAMP) END
                WHERE id = ? AND status = 'offered'""",
-            text,
+            (*text[:2], not job.description.strip(), job_id),
         )
         if cursor.rowcount == 1:
             self._note(job_id, "edited")
@@ -925,23 +928,21 @@ class Store:
         rows = self._db.execute("SELECT status, COUNT(*) AS n FROM jobs GROUP BY status")
         return {row["status"]: row["n"] for row in rows}
 
-    def save_draft(
-        self, job_id: int, recipient: str | None, letter: Letter, content_hash: str | None
-    ) -> bool:
+    def save_draft(self, job_id: int, letter: Letter, content_hash: str | None) -> bool:
         """Store a new letter; False when the job is closed or Gmail has, or may have, a draft.
 
         Overwriting that would forget the draft, and the next press would create a second one.
         """
         with self._db:
             cursor = self._db.execute(
-                """INSERT INTO drafts (job_id, recipient, letter, content_hash)
-                   SELECT id, ?, ?, ? FROM jobs WHERE id = ? AND status = 'offered'
-                   ON CONFLICT(job_id) DO UPDATE SET recipient = excluded.recipient,
+                """INSERT INTO drafts (job_id, letter, content_hash)
+                   SELECT id, ?, ? FROM jobs WHERE id = ? AND status = 'offered'
+                   ON CONFLICT(job_id) DO UPDATE SET recipient = NULL,
                        letter = excluded.letter, content_hash = excluded.content_hash,
                        status = 'draft', message_id = NULL, cv_id = NULL,
                        updated_at = CURRENT_TIMESTAMP
                    WHERE drafts.status IN ('draft', 'failed', 'cancelled')""",
-                (recipient, letter.model_dump_json(), content_hash, job_id),
+                (letter.model_dump_json(), content_hash, job_id),
             )
             if cursor.rowcount == 1:
                 self._note(job_id, "drafted")
@@ -1615,7 +1616,6 @@ def to_job(row: sqlite3.Row) -> StoredJob:
 def _to_draft(row: sqlite3.Row) -> Draft:
     return Draft(
         job_id=row["job_id"],
-        recipient=row["recipient"],
         letter=Letter.model_validate_json(row["letter"]),
         status=row["status"],
         message_id=row["message_id"],

@@ -6,8 +6,8 @@
 
 InternOS looks for internships in Warsaw every morning, drops the ones that do not fit your
 timetable or commute, and tells you about the rest on Telegram. If you press **Prepare application**, it writes the
-letter, shows you the whole email, and puts it into your Gmail as a draft if you want that. **You send it
-yourself. The program cannot.** A dashboard on your own computer shows what was found, why it fits, and what
+letter, shows you the whole email, and puts it into your Gmail as a draft if you want that. **You type in the
+recipient and send it yourself. The program does neither.** A dashboard on your own computer shows what was found, why it fits, and what
 happened to every application.
 
 It is made for students, who have to fit an internship around classes: hours per week, required
@@ -79,7 +79,7 @@ flowchart LR
     P <-.->|optional, counted first| K[Claude API]
     B <-->|you decide| T[Telegram]
     B -->|a draft, if you ask| G[Gmail]
-    G -->|you send it| C[Company]
+    G -->|you add the address<br>and send it| C[Company]
 ```
 
 Python, SQLite, Pydantic and FastAPI. React, TypeScript, Vite, Tailwind CSS, TanStack Query and
@@ -100,11 +100,11 @@ Recharts. The [architecture](docs/architecture.md) has the details and the reaso
 - **One listing, one draft.** One `UPDATE` claims it with every condition in it. If the answer of Gmail is lost, the
   program does not guess and does not try again: it asks you to look
   ([`claim_draft` in `store.py`](src/internship_agent/store.py)).
-- **It never guesses an address.** A draft needs a sentence of the company's own listing that asks for applications at an
-  address, on a domain of that company. Every word of that request has to be understood, in English or Polish, and
-  the preview shows the sentence. With any doubt you get the page of the listing instead
-  ([`application_request.py`](src/internship_agent/application_request.py),
-  [`recipient.py`](src/internship_agent/recipient.py)).
+- **A draft has no recipient, on purpose.** An earlier version read the address out of the listing. Its rules became
+  long, and independent tests still found an address of another office that got through. So the feature was taken out: the
+  fields stay empty, and you type the address in from the official listing. Four layers check this, each for itself, and
+  one of them looks at the bytes that would leave for Google
+  ([the decision](docs/architecture.md#why-a-draft-has-no-recipient)).
 - **A route planner without a map service.** The
   [Connection Scan Algorithm](https://arxiv.org/abs/1703.05997) runs over about 168,000 hops of
   Warsaw's timetable and gives the time to every stop in about a second
@@ -120,7 +120,7 @@ Recharts. The [architecture](docs/architecture.md) has the details and the reaso
   or a second copy lead to one search and one message a day ([`daily.py`](src/internship_agent/daily.py)).
 - **It asks before it reads.** Only public job APIs, and career pages that `robots.txt` leaves open. Sites that
   do not want programs are [left out, with the reason](docs/sources.md#what-is-not-read-and-why).
-- **Tested without the internet.** More than 2,100 Python tests, 180 tests of the pages and 67 in a real
+- **Tested without the internet.** More than 2,700 Python tests, 190 tests of the pages and 67 in a real
   browser, accessibility included. Claude, Telegram and Gmail are replaced by pretend ones. CI runs
   them on Windows and Linux, and starts the Docker image.
 
@@ -128,9 +128,11 @@ Recharts. The [architecture](docs/architecture.md) has the details and the reaso
 
 - **You send every application yourself.** InternOS has no code that sends an email. A draft is created only after a
   button press on a preview of that same email, and a yes to one application is no yes to another. If the
-  recipient, your CV, your details or the listing change in between, you get a new preview.
+  letter, your CV, your details or the listing change in between, you get a new preview.
+- **You type in every recipient yourself.** To, Cc and Bcc are always empty in a draft, also when the listing names
+  an address. The program shows the link of the listing and how the company takes applications.
 - **A draft is not an application.** The two are kept apart everywhere, and only you say "I applied".
-- Company, position, recipient, letter and CV have to belong to the same listing, and a listing that has ended
+- Company, position, letter and CV have to belong to the same listing, and a listing that has ended
   gets no draft. Neither does a CV with other contact details than your profile, or another Gmail account.
 - Searching sends nothing about you: no name, no CV, no address. It applies nowhere and fills in no form.
 - The daily run can only search and write one summary to you. Its way out leads to `sendMessage` of Telegram and
@@ -139,8 +141,8 @@ Recharts. The [architecture](docs/architecture.md) has the details and the reaso
   and the permission cannot read your inbox. You can take it back at any time.
 - The AI is off by default. If you use it, it never gets your surname, contact details, timetable, or
   where your home and university are.
-- The recipient comes from fixed rules, never from the model, because a listing is text from strangers and
-  could contain instructions.
+- A listing is text from strangers and could contain instructions. Nothing in it can choose a recipient, start a
+  draft or change a limit.
 - The bot listens to one Telegram account: the one that sent the code from your own terminal. Everybody else gets
   no answer. The dashboard answers this computer only, and no other website
   can press its button.
@@ -172,7 +174,8 @@ is needed, and everything else is optional and free, except the Claude API.
 
 - It is for one person on one computer, for internships in Warsaw. The dashboard has no login.
 - Most companies accept applications only through a form on their site. For those, the bot writes the
-  letter and gives the link, and you fill in the form.
+  letter and gives the link, and you fill in the form. How a company takes applications is read from words, so
+  look at the official listing before you use a draft.
 - Without Claude, matching is by keywords, so expect some odd scores.
 - It notices answers only in your Gmail inbox, and only if you allow it. The rules were tested on
   made-up emails, not on real ones.

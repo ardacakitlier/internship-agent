@@ -1,6 +1,7 @@
 """Puts a finished application into the student's Gmail as a draft.
 
-It has no way to send: `drafting_client` refuses every request that is not in its short list.
+It has no way to send: `drafting_client` refuses every request that is not in its short list, and
+every draft that names a recipient. Afterwards Gmail has to show that there is none.
 """
 
 import base64
@@ -18,7 +19,7 @@ import httpx
 
 from .drafts import DraftError, GmailDraft, OutcomeUnknown, as_bytes
 from .google_account import AccountError, Connect, access_token, bearer, confirm_account
-from .message import body_of
+from .message import body_of, recipients_in
 from .models import DraftProblem
 from .settings import AccountFiles
 from .web import drafting_client
@@ -60,7 +61,7 @@ class GmailDrafts:
         sender = parseaddr(str(message["From"]))[1]
         if self._own_address and self._own_address().casefold() != sender.casefold():
             raise DraftError("account")
-        raw = base64.urlsafe_b64encode(as_bytes(message)).decode()
+        raw = base64.urlsafe_b64encode(as_bytes(message)).decode()  # refuses a recipient
         with self._connect() as client:
             try:
                 token = access_token(client, self._files)
@@ -83,14 +84,17 @@ class GmailDrafts:
     def _shows(
         self, client: httpx.Client, headers: dict[str, str], draft_id: str, message: EmailMessage
     ) -> bool:
-        """Reads the draft again. When that fails, the draft is there but nobody has checked it."""
+        """Reads the draft again. When that fails, the draft is there but nobody has checked it.
+
+        The same holds when it has a recipient in Gmail, wherever that came from.
+        """
         try:
             answer = client.get(f"{_DRAFTS}/{draft_id}?format=raw", headers=headers)
             raw = answer.raise_for_status().json()["message"]["raw"]
             found = email.message_from_bytes(base64.urlsafe_b64decode(raw), policy=policy.default)
         except (httpx.HTTPError, ValueError, KeyError, TypeError, binascii.Error):
             return False
-        return _content(found) == _content(message)
+        return not recipients_in(found) and _content(found) == _content(message)
 
 
 def _ids_in(answer: httpx.Response) -> tuple[str, str]:
@@ -109,7 +113,6 @@ def _ids_in(answer: httpx.Response) -> tuple[str, str]:
 
 def _content(message: EmailMessage) -> list[object]:
     """What has to be the same. Gmail may write the sender and the line ends in its own way."""
-    others = [message[name] for name in ("Cc", "Bcc")]
     files = [(file.get_filename(), file.get_content()) for file in message.iter_attachments()]
     words = body_of(message).split()
-    return [str(message["To"]), str(message["Subject"]), others, words, files]
+    return [str(message["Subject"]), words, files]

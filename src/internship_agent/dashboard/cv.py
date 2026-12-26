@@ -17,6 +17,10 @@ from .queries import JobRow, ReadOnlyStore
 from .views import as_time
 
 
+def cv_files(store: ReadOnlyStore, profile: Profile, settings: Settings) -> CvFiles:
+    return CvFiles(store, settings.home / profile.cv_path, settings.cvs)
+
+
 def cv_view(
     store: ReadOnlyStore,
     settings: Settings,
@@ -24,7 +28,7 @@ def cv_view(
     details: CvDetails,
     row: JobRow | None,
 ) -> schemas.CvView:
-    files = CvFiles(store, settings.home / profile.cv_path, settings.cvs)
+    files = cv_files(store, profile, settings)
     general = compose(profile, details)
     plan = plan_cv(profile, details, row.stored.job if row else None)
     advice = None

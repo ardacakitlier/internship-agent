@@ -218,7 +218,7 @@ def offered(store: Store, make_job):
 
 def sent_with(store: Store, job_id: int, cv_id: int) -> None:
     letter = Letter(subject="Hello", body="I know Python.")
-    assert store.save_draft(job_id, "jobs@example.com", letter, "hash")
+    assert store.save_draft(job_id, letter, "hash")
     store.link_draft_message(job_id, 7)
     assert store.claim_draft(job_id, 7, "hash", "mail", cv_id) == "claimed"
 
@@ -396,7 +396,7 @@ def test_the_stored_letter_becomes_a_file(command, tmp_path: Path) -> None:
         command("letter", "1")
     assert "Press Apply in Telegram first" in str(problem.value)
     store = Store(tmp_path / "private" / "agent.db")
-    store.save_draft(1, None, Letter(subject="Hello", body="I know Docker."), None)
+    store.save_draft(1, Letter(subject="Hello", body="I know Docker."), None)
     store.close()
     said = command("letter", "1")
     assert "your profile does not: Docker" in said

@@ -18,9 +18,9 @@ flowchart LR
     E --> F[Python decides: language, hours, commute, score]
     F --> G[Telegram: daily summary,<br>and Prepare or Skip after /search]
     G --> H[Exact email preview]
-    H -->|verified address,<br>button pressed| I[Draft in Gmail]
-    H -->|no verified address| O[The company's own page]
-    I -->|you send it, then say so| L[Applied]
+    H -->|button pressed| I[Draft in Gmail,<br>without a recipient]
+    H -->|the company takes them<br>only on its page| O[The company's own page]
+    I -->|you type in the address,<br>send it, then say so| L[Applied]
     O -->|you apply, then say so| L
     L -->|off by default| J[Rules notice an answer]
     J --> K[Telegram: you say what it means]
@@ -47,14 +47,14 @@ flowchart LR
 | Only sites that allow programs | A source that has to be tricked breaks often and can end in a block. [Which ones, and why not the others](sources.md) |
 | Every company is a source of its own | One that fails is named and holds up nobody. Only a page that was read completely can say that a listing is gone |
 | Travel times are computed here | No map service learns where the student lives or looks for work |
-| A request for applications is read, not searched for | Every word from the address back to the request has to be known, in English or Polish. A list of bad words always misses one, and an unknown word here only means that the student applies on the page |
-| The recipient comes from fixed rules, and only from the company's own listing | A listing is text from strangers and could contain instructions for a model. A guessed address could give a CV to anybody |
+| A draft has no recipient | An address in a listing can be of another office, for questions, or of a stranger, and a CV that was sent cannot be taken back. [More below](#why-a-draft-has-no-recipient) |
+| How to apply is said, and not decided | A listing that takes applications only on a page gets no draft, because that would lead to the wrong way. In every other case the student looks, and "not stated" is an answer |
 
 ## From a press to a draft
 
 ```mermaid
 flowchart LR
-    P[Button pressed] --> C{Listing open, company,<br>position, recipient and CV<br>belong together?}
+    P[Button pressed] --> C{Listing open, company,<br>position, letter and CV<br>belong together?}
     C -->|no| N[The reason, and the<br>company's own page]
     C -->|yes| U{Same email as in<br>the preview, first press?}
     U -->|no| V[A new preview,<br>or already done]
@@ -64,14 +64,13 @@ flowchart LR
     G -->|refused| F[Failed: a new press may try again]
     G -->|answer lost| Q[Unclear: the student<br>looks in Drafts]
     G -->|created| R[Read back and compared]
-    R --> S[Draft created,<br>not an application]
-    S -->|I applied| A[Applied]
+    R --> S[Draft created, no recipient,<br>not an application]
+    S -->|you address and send it,<br>and press I applied| A[Applied]
 ```
 
-Six modules share this, and each has one job. `application_request.py` reads whether a sentence asks for applications at an
-address. `headings.py` says whether something above it, as "London office", makes it the address of somebody else.
-`recipient.py` finds the one address for which that is true in the whole listing, or none, and keeps the sentence and the
-headings above it for the preview. `draft_check.py` compares listing, letter, CV and recipient. `google_account.py` signs in with OAuth 2.0
+Five modules share this, and each has one job. `application_method.py` reads from the words of a listing whether the company
+takes applications by email, only on its page, or does not say. `message.py` builds the email. `draft_check.py` compares
+listing, letter and CV. `google_account.py` signs in with OAuth 2.0
 for desktop programs, with PKCE and an answer on 127.0.0.1, and keeps one key. `gmail.py` creates the draft and reads it again.
 Both of the last two get their web client from `drafting_client` in `web.py`, which knows five requests: exchange a code, take the
 permission back, see whose account it is, create a draft, and read one draft. It follows no redirects.
@@ -81,6 +80,28 @@ company voids it in the same transaction, and the `UPDATE` that claims the draft
 open and unchanged. So it does not matter which program is faster. Once the company's own page is known, only that page may
 change a listing, close it or open it again, and copies elsewhere cannot (`_note_listed`, `_close_missing` and
 `_replace_text` in `store.py`).
+
+### Why a draft has no recipient
+
+This is a decision about the product, and not a missing feature. Until December 2026, the program read the address for
+applications out of the listing. The rules were strict: only the company's own listing, only its own domain, and every
+word of the request had to be understood. Independent tests still found listings whose address belonged to another
+office, because a heading further up said so. Each correction made the rules longer, more than 900 lines in the end, and none could prove that
+the next listing has no new way of saying it. The mistake would have been a CV in the wrong hands, and the gain was one
+line of typing. So the feature was removed together with its rules.
+
+What holds now, in the program and not only on the screen:
+
+1. `build_message` takes no recipient, and nothing else in the program writes one into an email.
+2. `as_bytes` in `drafts.py` refuses an email that has To, Cc, Bcc or one of their `Resent-` forms, for Gmail and for files.
+3. `drafting_client` in `web.py` decodes each draft that is about to leave. The request may hold the email and nothing
+   beside it, and its headers may only be From, Subject, Message-ID, MIME-Version and Content-Type. This is a list of what is allowed,
+   so an unusual way of writing "To" is refused without a rule for it.
+4. After Gmail has taken the draft, it is read back. A recipient there, wherever it came from, is a warning that stays.
+
+The column `drafts.recipient` stays empty. It is kept because applications from older versions have one, and answers to
+those are recognized by it. `test_no_recipient.py` tries all of this with one address, several, the wrong one and none, and the
+pretend Gmail of the tests fails as soon as a recipient arrives.
 
 ## The daily run
 
@@ -174,10 +195,11 @@ What else is guarded, and where:
 
 | Risk | Answer |
 |---|---|
-| A listing that tries to give the model instructions | The model only fills in facts. Decisions, limits and recipients come from code |
+| A listing that tries to give the model instructions | The model only fills in facts. Decisions and limits come from code, and a recipient comes only from the student |
 | A search that does more than search | Its web client refuses everything but GET, it runs without the paid AI from the dashboard, and tests check that it loads no code for messages or drafts |
 | An email that the program sends | No module can: a test looks through all of them for mail protocols and for Gmail's addresses for sending. The web client for Gmail refuses every other request, and a pretend Gmail fails the tests as soon as anything asks it to send |
-| A CV that goes to a stranger | Only an address on the company's own domain counts, in a sentence of its own listing that asks for applications there, word for word. A doubt or a contradiction means no address, and the preview shows the sentence |
+| A CV that goes to a stranger or to another office | No draft has a recipient, whatever the listing says. The student takes the address from the official listing. The preview says whether its link leads there or to a copy |
+| An application that takes the wrong way | A listing that takes applications only on a page gets no draft. Where the way is not stated, the preview says so and asks the student to look first |
 | A letter or CV for another company | Both are compared with the other listings before the preview, and again at the press |
 | The key for Gmail | It stands in `private/gmail` on this computer, readable only for its owner on Linux and macOS, and is left out of backups. It works for one permission. A sign-in with a wider one, or with another account, is refused and taken back |
 | Somebody else's answer to the sign-in | The program listens on 127.0.0.1 for a few minutes only, and takes one answer that carries its own random `state`. The code in it is useless without the secret half of PKCE |
@@ -190,8 +212,7 @@ What else is guarded, and where:
 | Somebody else who writes to the bot | The owner is the account that sent the code from the student's own terminal. The number of the sender and of the chat both have to be the owner's, so a group never counts. Others get no answer |
 | A CV that is not the one that was approved | "Show the CV" takes the file out of the finished email. If that is not the email of the preview, it shows a new preview instead. A version is compared with the SHA-256 of the file that was saved |
 | An old address in the CV, the signature or Gmail | The text and the links of the attached PDF have to name the address of the profile and no other one. Google is asked whose account it is with the same key that creates the draft |
-| An address for another office or job | Words that limit an address ("for", "if", "only", "dla", "jeśli") have to be about this very listing, and so do all headings above it. What is not understood means no address |
-| An address that the company has taken down | A new text on its page replaces the old one. When the page has no text at all, the old one is kept, because the page can be incomplete for a day, but its address does not count |
+| A listing that the company has changed or emptied | A new text on its page replaces the old one and ends every approval. While the page has no text at all, there is no draft |
 | An update while the program runs | `install.py` opens each program file for writing before it changes anything, and stops when Windows refuses |
 | Folders of the computer in a chat | Messages name files without their folders, which often contain the student's name |
 | A trial that touches real data | `demo --telegram` has its own person, database in memory and numbers, and saves drafts only as files |
@@ -225,8 +246,8 @@ What else is guarded, and where:
 | `cv_files.py`, `cv_commands.py` | versions on the disk, and `internship-agent cv` |
 | `pipeline.py` | the steps inside a search, from sources to offers |
 | `bot.py`, `telegram.py` | the conversation |
-| `message.py`, `drafts.py` | the finished email, and where a draft goes: into Gmail or into a file |
-| `application_request.py`, `headings.py`, `recipient.py`, `draft_check.py` | what a sentence asks for, for whom, the address for applications, and whether everything belongs to one listing |
+| `message.py`, `drafts.py` | the email without a recipient, and where a draft goes: into Gmail or into a file |
+| `application_method.py`, `draft_check.py` | how a company takes applications, and whether listing, letter and CV belong together |
 | `google_account.py`, `gmail.py` | the sign-in at Google, and the draft in Gmail |
 | `agenda.py` | clashes, free time, usual week and reminders |
 | `ics.py`, `when.py`, `planner.py` | calendar files, times written by hand, and the calendar on Telegram |

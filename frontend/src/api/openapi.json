@@ -408,7 +408,7 @@
           "jobs"
         ],
         "summary": "Job",
-        "description": "Everything known about one listing. The letter and its recipient stay in Telegram.",
+        "description": "Everything known about one listing. The letter stays in Telegram.",
         "operationId": "job_api_v1_jobs__job_id__get",
         "parameters": [
           {
@@ -1758,22 +1758,6 @@
             ],
             "title": "State"
           },
-          "channel": {
-            "anyOf": [
-              {
-                "type": "string",
-                "enum": [
-                  "email",
-                  "form"
-                ]
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Channel",
-            "description": "Null until a letter is prepared"
-          },
           "changed_at": {
             "anyOf": [
               {
@@ -1808,7 +1792,8 @@
                   "account",
                   "refused",
                   "connection",
-                  "file"
+                  "file",
+                  "addressed"
                 ]
               },
               {
@@ -1874,7 +1859,6 @@
         "type": "object",
         "required": [
           "state",
-          "channel",
           "changed_at",
           "attempted_at",
           "problem",
@@ -1983,20 +1967,15 @@
             ],
             "title": "State"
           },
-          "channel": {
-            "anyOf": [
-              {
-                "type": "string",
-                "enum": [
-                  "email",
-                  "form"
-                ]
-              },
-              {
-                "type": "null"
-              }
+          "method": {
+            "type": "string",
+            "enum": [
+              "email",
+              "portal",
+              "unknown"
             ],
-            "title": "Channel"
+            "title": "Method",
+            "description": "How the company takes applications, by local rules"
           },
           "match": {
             "anyOf": [
@@ -2049,7 +2028,7 @@
           "company",
           "source",
           "state",
-          "channel",
+          "method",
           "match",
           "changed_at",
           "open_reply"
@@ -2452,6 +2431,33 @@
           "calendars"
         ],
         "title": "CalendarWeek"
+      },
+      "ChosenCv": {
+        "properties": {
+          "version": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Version",
+            "description": "Null for the student's own file"
+          },
+          "is_for_listing": {
+            "type": "boolean",
+            "title": "Is For Listing"
+          }
+        },
+        "type": "object",
+        "required": [
+          "version",
+          "is_for_listing"
+        ],
+        "title": "ChosenCv",
+        "description": "What goes with an application that is prepared now."
       },
       "CityMap": {
         "properties": {
@@ -4275,6 +4281,32 @@
             "title": "Url",
             "description": "Null when the link is not a web address"
           },
+          "is_official": {
+            "type": "boolean",
+            "title": "Is Official",
+            "description": "Whether the link leads to the company's own page"
+          },
+          "method": {
+            "type": "string",
+            "enum": [
+              "email",
+              "portal",
+              "unknown"
+            ],
+            "title": "Method",
+            "description": "How the company takes applications, by local rules. With 'portal' there is no draft. No draft names a recipient, whatever stands here"
+          },
+          "chosen_cv": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ChosenCv"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Null without a profile"
+          },
           "description": {
             "type": "string",
             "title": "Description",
@@ -4436,6 +4468,9 @@
           "posted_at",
           "closes_on",
           "url",
+          "is_official",
+          "method",
+          "chosen_cv",
           "description",
           "sources",
           "office_address",
@@ -4498,7 +4533,8 @@
                   "account",
                   "refused",
                   "connection",
-                  "file"
+                  "file",
+                  "addressed"
                 ]
               },
               {

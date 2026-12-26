@@ -347,6 +347,7 @@
     "refused": "Gmail refused it",
     "connection": "Gmail could not be reached",
     "file": "A file on this computer could not be read or saved",
+    "addressed": "The email named a recipient, and InternOS creates no draft that has one",
     "not_in_sent": "You did not find it in Sent in Gmail",
     "in_sent": "You found it in Sent in Gmail",
     "received": "Seems to confirm that your application arrived",
@@ -365,6 +366,7 @@
     "refused": "Wait a while, then press Create Gmail draft again in Telegram.",
     "connection": "Check your internet connection, then press Create Gmail draft again in Telegram.",
     "file": "Check that the disk is not full, then press the button again in Telegram.",
+    "addressed": "This is a mistake in the program. Update InternOS, or apply yourself on the official listing.",
     "not_in_sent": "Press Create Gmail draft in the newest preview in Telegram.",
     "unknown": "Press Create Gmail draft again in Telegram. A new failure is recorded with its reason.",
     "creating": "Wait a moment. The answer of Gmail appears here and in Telegram.",
@@ -443,7 +445,6 @@
     "found": "Found",
     "id": "Number",
     "application": "Application",
-    "channel": "Channel",
     "history": "History",
     "historyEmpty": "Nothing was recorded for this listing.",
     "description": "Description",
@@ -483,7 +484,14 @@
     "skillsFew": "The listing names very few skills, so they were counted out of {{asked, number}}.",
     "skillsRule": "A required skill weighs more than one that is nice to have, and the better you know it, the more of that weight you get. A missing skill lowers the score, but it does not stop you from applying: it can be learned during an internship.",
     "skillsNoneCounted": "The listing names no technology, so skills brought no points.",
-    "closes": "Last day to apply"
+    "closes": "Last day to apply",
+    "openOfficial": "Open the official listing",
+    "notOfficial": "This link does not lead to the company's own page. Find the official listing on the company's site before you apply.",
+    "recipient": "Recipient of the draft",
+    "recipientEmpty": "Empty, you type it in",
+    "recipientHint": "InternOS never puts a recipient into a draft. Look the address up in the official listing, type it into Gmail and send the email yourself.",
+    "cvChosen": "CV for this application",
+    "cvInDraft": "CV in the draft"
   },
   "listing": {
     "closed": "No longer open",
@@ -498,9 +506,14 @@
     "no_experience": "No experience needed",
     "no_experienceHint": "The listing says so itself"
   },
-  "channel": {
-    "email": "Gmail draft",
-    "form": "Form on the site"
+  "method": {
+    "label": "How to apply",
+    "email": "Email",
+    "emailHint": "The listing asks for applications by email.",
+    "portal": "Only on the company's page",
+    "portalHint": "Open the official listing and apply there. InternOS prepares no Gmail draft for this one.",
+    "unknown": "Not stated",
+    "unknownHint": "Look at the official listing first. If it has a form, apply there. Use a Gmail draft only if the company takes applications by email."
   },
   "applications": {
     "count_one": "{{count, number}} tracked opportunity",
@@ -513,9 +526,8 @@
       "company": "Company"
     },
     "position": "Position",
-    "channel": "Channel",
     "changed": "Last change",
-    "note": "Every listing that was suggested to you is tracked here. Submitted are “Applied”, “Interview”, “Job offer” and “Rejection”. Letters, recipients and the buttons stay in Telegram.",
+    "note": "Every listing that was suggested to you is tracked here. Submitted are “Applied”, “Interview”, “Job offer” and “Rejection”. Letters and the buttons stay in Telegram.",
     "empty": "No applications yet",
     "emptyHint": "Listings appear here once the agent suggests them to you.",
     "noMatch": "No application matches these filters",

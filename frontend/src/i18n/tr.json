@@ -347,6 +347,7 @@
     "refused": "Gmail kabul etmedi",
     "connection": "Gmail'e ulaşılamadı",
     "file": "Bu bilgisayardaki bir dosya okunamadı veya kaydedilemedi",
+    "addressed": "E-postada bir alıcı vardı, InternOS alıcısı olan taslak oluşturmaz",
     "not_in_sent": "Gmail'de Gönderilenler'de bulamadın",
     "in_sent": "Gmail'de Gönderilenler'de buldun",
     "received": "Başvurunun ulaştığını doğruluyor gibi",
@@ -365,6 +366,7 @@
     "refused": "Bir süre bekle, sonra Telegram'da yeniden Gmail taslağı oluştur'a bas.",
     "connection": "İnternet bağlantını kontrol et, sonra Telegram'da yeniden Gmail taslağı oluştur'a bas.",
     "file": "Diskte yer olduğunu kontrol et, sonra Telegram'da düğmeye yeniden bas.",
+    "addressed": "Bu programdaki bir hatadır. InternOS'u güncelle ya da başvuruyu resmî ilandan kendin yap.",
     "not_in_sent": "Telegram'daki en yeni önizlemede Gmail taslağı oluştur'a bas.",
     "unknown": "Telegram'da yeniden Gmail taslağı oluştur'a bas. Yeni bir hata, nedeniyle birlikte kaydedilir.",
     "creating": "Biraz bekle. Gmail'in yanıtı burada ve Telegram'da görünür.",
@@ -443,7 +445,6 @@
     "found": "Bulundu",
     "id": "Numara",
     "application": "Başvuru",
-    "channel": "Kanal",
     "history": "Geçmiş",
     "historyEmpty": "Bu ilan için kayıt yok.",
     "description": "Açıklama",
@@ -483,7 +484,14 @@
     "skillsFew": "İlan çok az beceri yazıyor. Bu yüzden {{asked, number}} pay üzerinden sayıldı.",
     "skillsRule": "Zorunlu beceri, tercih edilenden daha çok pay taşır. Bir beceriyi ne kadar iyi biliyorsan payının o kadarını alırsın. Eksik beceri puanı düşürür ama başvurmana engel değildir: stajda öğrenilebilir.",
     "skillsNoneCounted": "İlanda teknoloji adı geçmiyor, bu yüzden becerilerden puan gelmedi.",
-    "closes": "Son başvuru günü"
+    "closes": "Son başvuru günü",
+    "openOfficial": "Resmî ilanı aç",
+    "notOfficial": "Bu bağlantı şirketin kendi sayfası değil. Başvurmadan önce resmî ilanı şirketin sitesinde bul.",
+    "recipient": "Taslağın alıcısı",
+    "recipientEmpty": "Boş, sen yazacaksın",
+    "recipientHint": "InternOS taslağa hiçbir zaman alıcı eklemez. Adresi resmî ilandan kontrol et, Gmail'de kendin yaz ve kendin gönder.",
+    "cvChosen": "Başvuruya eklenecek CV",
+    "cvInDraft": "Taslaktaki CV"
   },
   "listing": {
     "closed": "İlan kapandı",
@@ -498,9 +506,14 @@
     "no_experience": "Deneyim gerekmiyor",
     "no_experienceHint": "İlanın kendisi böyle yazıyor"
   },
-  "channel": {
-    "email": "Gmail taslağı",
-    "form": "Sitedeki form"
+  "method": {
+    "label": "Başvuru yöntemi",
+    "email": "E-posta",
+    "emailHint": "İlan, başvuruyu e-postayla istiyor.",
+    "portal": "Yalnızca şirketin sayfası",
+    "portalHint": "Resmî ilanı açıp başvuruyu orada yap. InternOS bu ilan için Gmail taslağı hazırlamaz.",
+    "unknown": "İlanda yazmıyor",
+    "unknownHint": "Önce resmî ilana bak. Orada bir başvuru formu varsa oradan başvur. Gmail taslağını yalnızca şirket e-postayla başvuru alıyorsa kullan."
   },
   "applications": {
     "count_one": "Takip edilen {{count, number}} ilan",
@@ -513,9 +526,8 @@
       "company": "Şirket"
     },
     "position": "Pozisyon",
-    "channel": "Kanal",
     "changed": "Son değişiklik",
-    "note": "Sana önerilen her ilan burada takip edilir. Başvurusu yapılanlar “Başvuruldu”, “Görüşme”, “İş teklifi” ve “Ret” durumundakilerdir. Mektuplar, alıcılar ve düğmeler Telegram'da kalır.",
+    "note": "Sana önerilen her ilan burada takip edilir. Başvurusu yapılanlar “Başvuruldu”, “Görüşme”, “İş teklifi” ve “Ret” durumundakilerdir. Mektuplar ve düğmeler Telegram'da kalır.",
     "empty": "Henüz başvuru yok",
     "emptyHint": "Program sana bir ilan önerince burada görünür.",
     "noMatch": "Bu filtrelere uyan başvuru yok",

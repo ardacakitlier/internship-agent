@@ -12,6 +12,7 @@ from datetime import UTC, date, datetime
 from email.message import EmailMessage
 from pathlib import Path
 
+from .application_method import method_of
 from .bot import Bot
 from .cv import CvDetails
 from .cv_files import CvFiles, plan_cv
@@ -20,7 +21,6 @@ from .drafts import FileDrafts
 from .models import Job
 from .pipeline import search
 from .profile import Profile
-from .recipient import application_address
 from .replies import find_replies
 from .rules import RuleAssistant
 from .sources import JobFilter
@@ -224,14 +224,15 @@ def run_demo() -> None:
         offers = demo.search()
         print_not_offered(store)
 
-        first = next(o for o in offers if application_address(o.job))
+        first = next(o for o in offers if method_of(o.job) == "email")
         print("\n=== 2. The student presses Prepare application ===")
         bot.handle(Event(message_id=0, action=f"apply:{first.id}"))
         print("\n=== 3. The student presses the button that saves the draft ===")
         draft = store.draft(first.id)
         assert draft is not None and draft.message_id is not None
         bot.handle(Event(message_id=draft.message_id, action=f"gmail:{first.id}"))
-        print("\n=== 4. The student sends it by hand and presses I applied. An answer arrives ===")
+        print("\n=== 4. The student types the address into Gmail, sends the email by hand and")
+        print("       presses I applied. An answer arrives ===")
         bot.handle(Event(message_id=0, action=f"manual:{first.id}"))
         show_answer(store, bot)
         bot.handle(Event(message_id=0, action=f"interview:{first.id}"))

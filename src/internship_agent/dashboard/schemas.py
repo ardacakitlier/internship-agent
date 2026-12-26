@@ -10,6 +10,7 @@ from typing import Literal
 from pydantic import BaseModel, Field
 
 from ..agenda import EntryKind
+from ..application_method import Method
 from ..cv import AdviceKind
 from ..cv_check import CheckName, CheckState
 from ..eligibility import CheckKind
@@ -41,7 +42,6 @@ ApplicationState = Literal[
 ]  # fmt: skip
 MatchLevel = Literal["strong", "good", "weak", "ruled_out"]
 Assessor = Literal["ai", "rules"]
-Channel = Literal["email", "form"]
 Season = Literal["summer", "term"]
 Beginners = Literal["first_year", "no_experience"]
 Period = Literal["day", "month"]
@@ -235,7 +235,6 @@ class JobEvent(BaseModel):
 
 class ApplicationDetail(BaseModel):
     state: ApplicationState
-    channel: Channel | None = Field(description="Null until a letter is prepared")
     changed_at: datetime | None
     attempted_at: datetime | None = Field(
         description="When a draft was last asked for. Null when none was, or once there is one"
@@ -284,8 +283,21 @@ class PlannedInterview(BaseModel):
     clashes: list[Clash]
 
 
+class ChosenCv(BaseModel):
+    """What goes with an application that is prepared now."""
+
+    version: int | None = Field(description="Null for the student's own file")
+    is_for_listing: bool
+
+
 class JobDetail(JobSummary):
     url: str | None = Field(description="Null when the link is not a web address")
+    is_official: bool = Field(description="Whether the link leads to the company's own page")
+    method: Method = Field(
+        description="How the company takes applications, by local rules. With 'portal' there is no "
+        "draft. No draft names a recipient, whatever stands here"
+    )
+    chosen_cv: ChosenCv | None = Field(description="Null without a profile")
     description: str = Field(description="Plain text from a stranger. Never render it as HTML")
     sources: list[str]
     office_address: str | None
@@ -317,7 +329,7 @@ class ApplicationSummary(BaseModel):
     company: str
     source: str
     state: ApplicationState
-    channel: Channel | None
+    method: Method = Field(description="How the company takes applications, by local rules")
     match: Match | None
     changed_at: datetime | None = Field(description="Null when it was not recorded")
     open_reply: ReplyKind | None = Field(description="An answer the student has not judged yet")

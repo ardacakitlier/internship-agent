@@ -56,10 +56,6 @@ def in_warsaw(location: str) -> bool:
     return bool(_WARSAW.search(normalize(location)))
 
 
-def without_warsaw(text: str, instead: str) -> str:
-    return _WARSAW.sub(instead, normalize(text))
-
-
 def mentions_remote(text: str) -> bool:
     return bool(_REMOTE.search(normalize(text)))
 

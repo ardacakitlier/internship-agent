@@ -93,9 +93,11 @@ def world(tmp_path: Path, monkeypatch, profile, make_job, store: Store, cv):
     Server.mails, Server.calls, Server.is_down, Server.refuses = [], [], False, ""
     store.add_job(make_job())
     store.set_status(1, "offered")
-    store.save_draft(1, "jobs@acme.example", LETTER, "hash")
+    store.save_draft(1, LETTER, "hash")
     store.mark_applied(1, "sent")
-    store._db.execute("UPDATE drafts SET mail_id = '<sent-1@example.com>'")
+    store._db.execute(  # As a version that still sent emails left it
+        "UPDATE drafts SET mail_id = '<sent-1@example.com>', recipient = 'jobs@acme.example'"
+    )
     store._db.commit()
 
     class World:

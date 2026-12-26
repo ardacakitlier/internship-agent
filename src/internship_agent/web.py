@@ -1,5 +1,8 @@
 """How this program reads the web."""
 
+import base64
+import binascii
+import json
 import re
 
 import httpx
@@ -58,8 +61,31 @@ _DRAFTING = re.compile(
 )
 
 
+# All that a draft may say about itself. A recipient is not in the list, in no way of writing it.
+_HEADERS_OF_A_DRAFT = re.compile(
+    rb"(?:(?:From|Subject|Message-ID|MIME-Version|Content-Type):[^\r\n]*\r\n"
+    rb"(?:[ \t][^\r\n]*\r\n)*)+\r\n",
+    re.IGNORECASE,
+)
+
+
 class OnlyDrafts(Exception):
     """Something asked Google for more than a draft. That is a mistake in the program."""
+
+
+def _names_no_recipient(content: bytes) -> bool:
+    """Whether this is one whole email and nothing beside it, and no line of it says 'To'.
+
+    It looks at the bytes that would leave, and trusts nothing that the program did before.
+    """
+    try:
+        body = json.loads(content)
+        raw = base64.b64decode(body["message"]["raw"], altchars=b"-_", validate=True)
+    except (ValueError, KeyError, TypeError, binascii.Error):
+        return False
+    return body == {"message": {"raw": body["message"]["raw"]}} and bool(
+        _HEADERS_OF_A_DRAFT.match(raw)
+    )
 
 
 def _only_draft(request: httpx.Request) -> None:
@@ -68,10 +94,14 @@ def _only_draft(request: httpx.Request) -> None:
     if is_disguised or not _DRAFTING.fullmatch(f"{request.method} {request.url}"):
         # Without the rest of the address, because a draft or a key can stand in it.
         raise OnlyDrafts(f"only drafts, not {request.method} to {request.url.host}")
+    is_new_draft = request.method == "POST" and request.url.path.endswith("/drafts")
+    if is_new_draft and not _names_no_recipient(request.read()):
+        raise OnlyDrafts("only drafts without a recipient")
 
 
 def drafting_client(transport: httpx.BaseTransport | None = None) -> httpx.Client:
-    """The only way to Google's servers. It can put a draft into Gmail, and it cannot send one.
+    """The only way to Google's servers. It can put a draft without a recipient into Gmail, and it
+    cannot send one.
 
     `transport` is for tests, and the list above holds for them too.
     """

@@ -1,4 +1,5 @@
 """InternOS has no way to send an email: not in its code, not in its settings, not in any flow.
+`test_no_recipient.py` has the other half: no draft says to whom it goes.
 
 `test_gmail.py` checks the web client, and `test_telegram_approval.py` every button.
 """
@@ -130,7 +131,7 @@ assert "smtplib" not in sys.modules, "nothing in the program needs it"
         encoding="utf-8", check=False, timeout=120,
     )  # fmt: skip
     assert done.returncode == 0, done.stderr[-2000:]
-    assert "To: " in done.stdout
+    assert "To: empty" in done.stdout
 
 
 def _environment() -> dict[str, str]:

@@ -76,11 +76,6 @@ function ChangedAt({ at }: { at: string | null }) {
   return at ? <RelativeTime at={at} /> : t("common.notRecorded");
 }
 
-function Channel({ channel }: { channel: ApplicationSummary["channel"] }) {
-  const { t } = useTranslation();
-  return channel ? t(`channel.${channel}`) : <span aria-hidden>–</span>;
-}
-
 function ApplicationTable({ items }: { items: ApplicationSummary[] }) {
   const { t } = useTranslation();
   const head = "px-3 py-2 font-normal whitespace-nowrap first:pl-4 last:pr-4";
@@ -93,7 +88,7 @@ function ApplicationTable({ items }: { items: ApplicationSummary[] }) {
           <th className={head}>{t("applications.state")}</th>
           <th className={head}>{t("applications.position")}</th>
           <th className={cn(head, "whitespace-normal")}>{t("match.label")}</th>
-          <th className={head}>{t("applications.channel")}</th>
+          <th className={head}>{t("method.label")}</th>
           <th className={cn(head, "text-right")}>{t("applications.changed")}</th>
         </tr>
       </thead>
@@ -111,9 +106,7 @@ function ApplicationTable({ items }: { items: ApplicationSummary[] }) {
             <td className={cell}>
               <Score match={item.match} />
             </td>
-            <td className={cn(cell, "text-muted")}>
-              <Channel channel={item.channel} />
-            </td>
+            <td className={cn(cell, "text-muted")}>{t(`method.${item.method}`)}</td>
             <td className={cn(cell, "text-right whitespace-nowrap text-muted")}>
               <ChangedAt at={item.changed_at} />
             </td>

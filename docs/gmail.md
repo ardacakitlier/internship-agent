@@ -1,8 +1,9 @@
 # Gmail drafts
 
-InternOS can put a finished application into your Gmail as a draft: recipient, subject, letter and CV. You
-open it in Gmail, read it, and send it yourself. **The program never sends an email.** Without this setup
-everything works too, and a draft is then a file in `private/outbox/`.
+InternOS can put an application into your Gmail as a draft: subject, letter, signature and CV. **The recipient is
+always empty.** You open the draft in Gmail, look the address up in the official listing, type it in, read everything
+once more, and send it yourself. The program never sends an email. Without this setup everything works too, and a
+draft is then a file in `private/outbox/`.
 
 - [What the permission says, and what the program does](#what-the-permission-says-and-what-the-program-does)
 - [Before you start](#before-you-start)
@@ -24,6 +25,10 @@ makes sending impossible:
 - The only way to Google is a web client with [a short list](../src/internship_agent/web.py) of what may leave:
   sign in, sign out, see whose account it is, create a draft, and read that one draft again. Everything else is
   refused before it leaves your computer.
+- The same client looks into each draft before it leaves. Only an email whose headers are the sender, the subject and
+  three technical ones gets through. With To, Cc, Bcc or any other header it is refused, however that is written.
+- The draft is then read back. If Gmail shows a recipient, or anything else than the preview, a warning stands beside
+  the draft from then on.
 - Right before each draft, Google is asked whose account this is. If that is not the address in your profile, there is
   no draft.
 - `SEND_EMAILS` of older versions has no effect, whatever it says.

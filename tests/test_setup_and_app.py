@@ -69,8 +69,9 @@ def run_cli(*args: str, home: Path) -> subprocess.CompletedProcess[str]:
 def test_demo_runs_offline(tmp_path: Path) -> None:
     done = run_cli("demo", home=tmp_path)
     assert done.returncode == 0, done.stderr
-    assert "To: jobs@made-up-maps.example" in done.stdout
-    assert "The listing says: Send your CV to jobs@made-up-maps.example." in done.stdout
+    assert "How to apply: by email." in done.stdout
+    assert "To: empty. InternOS never fills in a recipient." in done.stdout
+    assert "jobs@made-up-maps.example" not in done.stdout
     assert "there is no draft in Gmail" in done.stdout
     assert "invitation to an interview" in done.stdout
     assert "Senior Python Developer" not in done.stdout
