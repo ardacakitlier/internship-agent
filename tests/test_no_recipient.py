@@ -250,6 +250,35 @@ def test_the_client_lets_no_such_draft_out(content) -> None:
             client.post(DRAFTS)
 
 
+GOOD_RAW = raw_of(GOOD_HEAD)["message"]["raw"]
+PADDED_RAW = next(
+    raw for end in range(3) if (raw := raw_of(GOOD_HEAD + b"." * end)["message"]["raw"])[-1] == "="
+)
+BAD_RAW = raw_of(GOOD_HEAD + f"\r\nTo: {JOBS}".encode())["message"]["raw"]
+
+
+@pytest.mark.parametrize(
+    "content",
+    [
+        # Python takes the last of two fields with one name, and another program can take the first
+        f'{{"message":{{"raw":"{BAD_RAW}"}},"message":{{"raw":"{GOOD_RAW}"}}}}'.encode(),
+        f'{{"message":{{"raw":"{BAD_RAW}","raw":"{GOOD_RAW}"}}}}'.encode(),
+        # The same text in other bytes, and something after the end
+        f'{{"message":{{"raw":"{GOOD_RAW}"}}}}'.encode("utf-16"),
+        f'{{"message":{{"raw":"{GOOD_RAW}"}}}}{{"message":{{"raw":"{BAD_RAW}"}}}}'.encode(),
+        f'{{"message":{{"raw":"\\u0052{GOOD_RAW[1:]}"}}}}'.encode(),
+        # A second part after the '=' at which Python stops
+        f'{{"message":{{"raw":"{PADDED_RAW}{BAD_RAW}"}}}}'.encode(),
+    ],
+)
+def test_the_client_lets_no_body_out_that_can_be_read_in_two_ways(content) -> None:
+    def server(request: httpx.Request) -> httpx.Response:
+        raise AssertionError("left the computer")
+
+    with drafting_client(httpx.MockTransport(server)) as client, pytest.raises(OnlyDrafts):
+        client.post(DRAFTS, content=content, headers={"Content-Type": "application/json"})
+
+
 def test_the_client_lets_a_draft_without_a_recipient_out(message) -> None:
     seen = []
 

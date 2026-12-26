@@ -2,7 +2,6 @@
 
 import base64
 import binascii
-import json
 import re
 
 import httpx
@@ -62,6 +61,7 @@ _DRAFTING = re.compile(
 
 
 # All that a draft may say about itself. A recipient is not in the list, in no way of writing it.
+_ONE_EMAIL = re.compile(rb'\s*\{\s*"message"\s*:\s*\{\s*"raw"\s*:\s*"([\w-]+={0,2})"\s*\}\s*\}\s*')
 _HEADERS_OF_A_DRAFT = re.compile(
     rb"(?:(?:From|Subject|Message-ID|MIME-Version|Content-Type):[^\r\n]*\r\n"
     rb"(?:[ \t][^\r\n]*\r\n)*)+\r\n",
@@ -78,14 +78,15 @@ def _names_no_recipient(content: bytes) -> bool:
 
     It looks at the bytes that would leave, and trusts nothing that the program did before.
     """
-    try:
-        body = json.loads(content)
-        raw = base64.b64decode(body["message"]["raw"], altchars=b"-_", validate=True)
-    except (ValueError, KeyError, TypeError, binascii.Error):
+    # Not with a JSON parser: of two fields with one name, Google could read the other one. And only
+    # with '=' at the end, because Python stops reading there and another program may go on.
+    if not (found := _ONE_EMAIL.fullmatch(content)):
         return False
-    return body == {"message": {"raw": body["message"]["raw"]}} and bool(
-        _HEADERS_OF_A_DRAFT.match(raw)
-    )
+    try:
+        raw = base64.b64decode(found[1], altchars=b"-_")
+    except binascii.Error:
+        return False
+    return _HEADERS_OF_A_DRAFT.match(raw) is not None
 
 
 def _only_draft(request: httpx.Request) -> None:
