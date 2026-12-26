@@ -68,9 +68,10 @@ flowchart LR
     S -->|I applied| A[Applied]
 ```
 
-Five modules share this, and each has one job. `application_request.py` reads whether a sentence asks for applications at an
-address. `recipient.py` finds the one address for which that is true in the whole listing, or none, and keeps the sentence
-for the preview. `draft_check.py` compares listing, letter, CV and recipient. `google_account.py` signs in with OAuth 2.0
+Six modules share this, and each has one job. `application_request.py` reads whether a sentence asks for applications at an
+address. `headings.py` says whether something above it, as "London office", makes it the address of somebody else.
+`recipient.py` finds the one address for which that is true in the whole listing, or none, and keeps the sentence and the
+headings above it for the preview. `draft_check.py` compares listing, letter, CV and recipient. `google_account.py` signs in with OAuth 2.0
 for desktop programs, with PKCE and an answer on 127.0.0.1, and keeps one key. `gmail.py` creates the draft and reads it again.
 Both of the last two get their web client from `drafting_client` in `web.py`, which knows five requests: exchange a code, take the
 permission back, see whose account it is, create a draft, and read one draft. It follows no redirects.
@@ -189,7 +190,8 @@ What else is guarded, and where:
 | Somebody else who writes to the bot | The owner is the account that sent the code from the student's own terminal. The number of the sender and of the chat both have to be the owner's, so a group never counts. Others get no answer |
 | A CV that is not the one that was approved | "Show the CV" takes the file out of the finished email. If that is not the email of the preview, it shows a new preview instead. A version is compared with the SHA-256 of the file that was saved |
 | An old address in the CV, the signature or Gmail | The text and the links of the attached PDF have to name the address of the profile and no other one. Google is asked whose account it is with the same key that creates the draft |
-| An address for another office or job | Words that limit an address ("for", "if", "only", "dla", "jeśli") have to be about this very listing. What is not understood means no address |
+| An address for another office or job | Words that limit an address ("for", "if", "only", "dla", "jeśli") have to be about this very listing, and so do all headings above it. What is not understood means no address |
+| An address that the company has taken down | A new text on its page replaces the old one. When the page has no text at all, the old one is kept, because the page can be incomplete for a day, but its address does not count |
 | An update while the program runs | `install.py` opens each program file for writing before it changes anything, and stops when Windows refuses |
 | Folders of the computer in a chat | Messages name files without their folders, which often contain the student's name |
 | A trial that touches real data | `demo --telegram` has its own person, database in memory and numbers, and saves drafts only as files |
@@ -224,7 +226,7 @@ What else is guarded, and where:
 | `pipeline.py` | the steps inside a search, from sources to offers |
 | `bot.py`, `telegram.py` | the conversation |
 | `message.py`, `drafts.py` | the finished email, and where a draft goes: into Gmail or into a file |
-| `application_request.py`, `recipient.py`, `draft_check.py` | what a sentence asks for, the address for applications, and whether everything belongs to one listing |
+| `application_request.py`, `headings.py`, `recipient.py`, `draft_check.py` | what a sentence asks for, for whom, the address for applications, and whether everything belongs to one listing |
 | `google_account.py`, `gmail.py` | the sign-in at Google, and the draft in Gmail |
 | `agenda.py` | clashes, free time, usual week and reminders |
 | `ics.py`, `when.py`, `planner.py` | calendar files, times written by hand, and the calendar on Telegram |

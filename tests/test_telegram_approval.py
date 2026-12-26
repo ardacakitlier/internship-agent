@@ -204,6 +204,48 @@ def test_a_listing_that_changed_needs_another_yes(program) -> None:
     assert [message["To"] for message in program.google.drafts] == ["career@acme.example"]
 
 
+def test_a_page_that_lost_its_text_before_the_offer_gives_no_address(program) -> None:
+    """The daily search found the listing, and the page is empty when the student first asks."""
+    full = program.listings.jobs[0]
+    program.store.add_search_results([full], complete=[("greenhouse", "Acme")])
+    program.listings.jobs = (
+        full.model_copy(update={"description": ""}),
+        *program.listings.jobs[1:],
+    )
+    program.run()
+    assert program.store.job(1).status == "offered"
+    for _ in range(2):
+        program.run(program.press("apply:1"))
+        assert "gmail:1" not in program.telegram.buttons()
+        assert "@acme.example" not in program.telegram.last and full.url in program.telegram.last
+        program.run(lambda: program.telegram.write("/search"))  # The page is still empty.
+    program.run(program.press("gmail:1", program.telegram.last_id))
+    assert program.google.drafts == []
+
+    program.listings.jobs = (full, *program.listings.jobs[1:])
+    program.run(lambda: program.telegram.write("/search"))
+    preview = program.prepare()
+    program.run(program.press("gmail:1", preview))
+    assert [message["To"] for message in program.google.drafts] == ["jobs@acme.example"]
+
+
+@pytest.mark.parametrize("between", ["", "How to apply\n", "We look forward to meeting you.\n"])
+def test_an_address_below_a_heading_for_others_is_never_offered(program, between) -> None:
+    text = "Python and SQL. Internship in Warsaw.\n{}\n{}Send your CV to jobs@acme.example."
+    first, *others = program.listings.jobs
+    for_others = first.model_copy(
+        update={"description": text.format("For the London office:", between)}
+    )
+    second = others[0].model_copy(update={"description": text.format("Warsaw office", between)})
+    program.listings.jobs = (for_others, second, *others[1:])
+    program.run(program.press("apply:1"))
+    assert "gmail:1" not in program.telegram.buttons()
+    assert "jobs@acme.example" not in program.telegram.last
+    program.run(program.press("apply:2"))
+    assert "gmail:2" in program.telegram.buttons()
+    assert "Warsaw office" in program.telegram.last, "the student sees for whom the address is"
+
+
 @pytest.mark.parametrize("has_preview", [True, False])
 @pytest.mark.parametrize(
     ("instruction", "address"),

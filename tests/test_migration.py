@@ -17,6 +17,7 @@ from tests_support import (
     WITHOUT_VERSION_7,
     WITHOUT_VERSION_9,
     WITHOUT_VERSION_10,
+    WITHOUT_VERSION_11,
     content,
     lost,
 )
@@ -367,5 +368,26 @@ def test_a_version_9_database_does_not_know_what_was_checked(tmp_path: Path, mak
     assert lost(before, content(store._db)) == []
     store.close()
     backup = sqlite3.connect(tmp_path / "agent.db.v9.bak")
+    assert list(backup.iterdump()) == dump
+    backup.close()
+
+
+def test_a_version_10_database_knows_no_page_that_lost_its_text(tmp_path: Path, make_job) -> None:
+    path = tmp_path / "agent.db"
+    store = Store(path)
+    store.add_job(make_job())
+    store.set_status(1, "offered")
+    store.close()
+    db = sqlite3.connect(path)
+    db.executescript(f"{WITHOUT_VERSION_11} PRAGMA user_version = 10")
+    before, dump = content(db), list(db.iterdump())
+    db.close()
+
+    store = Store(path)
+    assert store._db.execute("PRAGMA user_version").fetchone()[0] == SCHEMA_VERSION
+    assert store.job(1).status == "offered" and not store.job(1).is_text_gone
+    assert lost(before, content(store._db)) == []
+    store.close()
+    backup = sqlite3.connect(tmp_path / "agent.db.v10.bak")
     assert list(backup.iterdump()) == dump
     backup.close()

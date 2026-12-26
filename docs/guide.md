@@ -198,7 +198,7 @@ It has no code that sends one. You open the draft in Gmail, read it, and press S
 
 1. **Prepare application** on Telegram writes the letter and shows the whole email: recipient, subject, text and the name
    of the CV, with the link of the listing above it. Below the recipient stands the sentence of the listing that gives
-   the address, in its own words, so you can check it at a glance. Your signature is left out of the chat. "Show the
+   the address, in its own words and with the headings right above it, so you can check it at a glance. Your signature is left out of the chat. "Show the
    CV" opens the exact file that would go with it. To change the letter, reply to the message.
 2. **Create Gmail draft** puts exactly that into Drafts. The program then reads the draft back and compares it with
    the preview. If it could not, or something differs, a warning stands beside the draft from then on, however often you
@@ -216,6 +216,11 @@ It has no code that sends one. You open the draft in Gmail, read it, and press S
 - **The address is for something else.** "For the London office, send your CV to …", "for our sales team", "only for
   full-time roles", "if you live in Germany": every word about whom or what an address is for has to fit this
   listing. What the program does not understand counts as a doubt, and a doubt means no address.
+- **It stands in the section of somebody else.** Below "London office" or "Sales team", no address counts, whatever
+  stands between that heading and the address. A text does not show where a section ends, so this holds down to the
+  end of the listing.
+- **The company's page shows no text at the moment.** What is known about the listing stays, but the address in the
+  old text does not count until the page has a text again.
 - **The listing contradicts itself.** It gives two addresses for applications, takes no applications by email, or asks
   you to apply on a page in another sentence. Only when it offers the choice ("or send your CV to …", "you can also …") is
   the address used. Most companies take applications only on their own page, so the page is the usual case.
@@ -398,6 +403,9 @@ by company, position and source.
 - Listings that were judged by an earlier version name no eligibility of their own until they are judged
   again. An unmet requirement that was found then still counts.
 - The pages are built once after the installation, and again after an update.
+- Whether a heading speaks of another office is read from words, because a listing has no reliable layout. Unusual
+  headings can hide a correct address, and you get the page instead. A single word in small letters in the middle of
+  a list is taken for a line of that list. The preview shows the headings, so look at them.
 - Many companies accept applications only through a form on their site. For those, the bot writes
   the letter and gives the link, and you fill in the form.
 - Many listings do not give the office address. The bot then shows the time to the city centre,

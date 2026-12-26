@@ -37,6 +37,10 @@ def _any(words: str) -> str:
     return rf"\b(?:{'|'.join(words.split())})\b".replace("_", " ")
 
 
+def any_of(words: str) -> re.Pattern[str]:
+    return re.compile(_any(words))
+
+
 _GAP = r"[^\w@?!]+"  # between two words of one request. It never crosses an address
 
 
@@ -228,9 +232,10 @@ _OPENING = _any(
     r"(?:to|and)_work_with_us work_for_us (?:you|we|they|it|that|what)'(?:re|d|ll|s|ve) "
     r"here_offices? offices?_(?:in_)?here biur\w*_(?:w_)?here here_biur\w* w_here here \d+ i we "
     r"they it that what how where and or so then please interns? internships trainees? does "
-    r"sounds? seems like love great good right perfect excit(?:ed|ing) curious motivated think "
-    r"fit meet joining about hear from with considered consideration prepare look looking forward "
-    r"learn more info information details? any questions? email e-mail write contact alternatively "
+    r"sounds? seems like love great good right perfect interesting excit(?:ed|ing) curious "
+    r"motivated think fit meet joining about hear from with considered consideration "
+    r"prepare look looking forward learn more info information details? any questions? "
+    r"email e-mail write contact alternatively "
     r"next steps? process recruitment hiring cvs? resumes? applications? cover letters? "
     r"jak dla a i oraz lub wiec zatem ci cie ciebie tobie wam was z_nami rozwijac spelniasz "
     r"wymagania oczekiwania ofert\w* przygotuj\w* nasz\w* brzmi dobrze ciekaw\w* podoba pasuje "
@@ -238,6 +243,7 @@ _OPENING = _any(
     r"aplikuj\w* zgloszen\w* alternatywnie ewentualnie"
 )
 _IN_FRONT = re.compile(rf"{_OPENING}|{_TO_APPLY}|{_LEAD}|{_APPLY}|{_ELSEWHERE}|{_TO}")
+_IN_FRONT_OR_WHEN = re.compile(rf"{_IN_FRONT.pattern}|{_WHEN}")
 _AFTERWARDS = re.compile(
     rf"{_IN_FRONT.pattern}|{_AROUND}|{_PAPER}|{_WHEN}|{_PLACE}|"
     + _any(
@@ -252,6 +258,7 @@ _AFTERWARDS = re.compile(
 _LIMITS = re.compile(
     _any(
         r"for if in from at as only who whose when unless based regarding concerning outside "
+        r"(?:applies|apply|refers?|relates?)_to "
         r"dla jesli jezeli gdy tylko wylacznie w we(?=_(?:wr|wl|ws|fr|fl)) z ze do na przy spoza "
         r"dotyczy"  # The English 'we' is another word than the Polish one in 'we Wroclawiu'.
     )
@@ -274,6 +281,17 @@ _BY_EMAIL = re.compile(
 _THIS_MAILBOX = re.compile(
     r"\b(?:this|the above|ten|tego|tym) (?:e-?mail|address|mailbox|inbox|adres\w*|mail\w*|"
     r"skrzynk\w*)\b"
+)
+# 'These instructions are for the London office', 'Only for the London office'
+_THIS_PART = re.compile(
+    r"\b(?:(?:this|these|the|ta|te|ten|to) (?:(?:above|following|next|previous) )?"
+    r"(?:sections?|parts?|paragraphs?|instructions?|contacts?|steps|czesc|sekcja|instrukcj\w*)|"
+    r"the (?:above|following)|(?:powyzsz|ponizsz)\w*(?: \w+)?) "
+    r"(?:is|are|appl(?:y|ies)|refers?|relates?|jest|sa|dotycz\w*)\b|"
+    r"^\W*(?:only|tylko|wylacznie) (?:for|in|from|if|dla|w|z|jesli|jezeli)\b"
+)
+_FOR_THEM_ONLY = re.compile(
+    r"\b(?:applicants|candidates|applications|offices?|teams?|roles|positions|kandydat\w*) only\W*$"
 )
 _NO_EMAILS = re.compile(
     r"\b(?:do not|don't|dont|never) (?:\w+ ){0,2}e-?mails?\b|"
@@ -343,9 +361,9 @@ def _is_understood(words: str, known: re.Pattern[str]) -> bool:
     return not re.search(r"\w", known.sub(" ", words))
 
 
-def is_about_this_opening(words: str) -> bool:
+def is_about_this_opening(words: str, or_when: bool = False) -> bool:
     """What stands in front of a request names nothing that is unknown here."""
-    return _is_understood(words, _IN_FRONT)
+    return _is_understood(words, _IN_FRONT_OR_WHEN if or_when else _IN_FRONT)
 
 
 def limits(words: str) -> bool:
@@ -357,7 +375,9 @@ def limits(words: str) -> bool:
 
 def is_kept_for_others(words: str) -> bool:
     """'This mailbox is for the London office only', in a sentence of its own."""
-    return bool(_THIS_MAILBOX.search(words)) and limits(words)
+    if _THIS_MAILBOX.search(words) or _THIS_PART.search(words):
+        return limits(words)
+    return bool(_FOR_THEM_ONLY.search(words)) and not _is_understood(words, _AFTERWARDS)
 
 
 def _is_for_this_opening(in_front: str, after: str) -> bool:

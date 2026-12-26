@@ -80,7 +80,8 @@ EventKind = Literal[
 # Version 8 records what a search read and found, and which listings have closed.
 # Version 9 knows the draft in Gmail. No version after it sends emails.
 # Version 10 knows whether Gmail showed the draft as it was approved, and which bytes a CV has.
-SCHEMA_VERSION = 10
+# Version 11 knows whether the company's page has lost its text.
+SCHEMA_VERSION = 11
 
 _JOBS = """CREATE TABLE {name} (
     id INTEGER PRIMARY KEY,
@@ -221,8 +222,11 @@ _VERSION_9 = (
     "ALTER TABLE drafts ADD COLUMN gmail_message TEXT",
     "UPDATE drafts SET status = 'unconfirmed' WHERE status = 'sending'",
 )
+# In `jobs`: since when the company's page shows the opening without any text. `job` still has the
+# old one, and what was found out from it stays, but its address for applications does not count.
 # In `drafts`: `is_confirmed` is 1 when Gmail showed the same content again. Empty means that nobody
 # knows, also for older drafts. In `cvs`: `digest` is the SHA-256 of the file as it was saved.
+_VERSION_11 = ("ALTER TABLE jobs ADD COLUMN text_gone_at TEXT",)
 _VERSION_10 = (
     "ALTER TABLE drafts ADD COLUMN is_confirmed INTEGER",
     "ALTER TABLE cvs ADD COLUMN digest TEXT",
@@ -315,6 +319,7 @@ class StoredJob:
     assessment: Assessment | None
     decision: Decision | None
     stage: Stage | None = None  # only for 'applied'
+    is_text_gone: bool = False  # `job` has the last text that the company's page showed
 
 
 @dataclass(frozen=True)
@@ -477,7 +482,10 @@ class Store:
             if version < 9:
                 for statement in _VERSION_9:
                     self._db.execute(statement)
-            for statement in _VERSION_10:
+            if version < 10:
+                for statement in _VERSION_10:
+                    self._db.execute(statement)
+            for statement in _VERSION_11:
                 self._db.execute(statement)
             if has_data and version < 3:
                 self._db.execute(
@@ -696,9 +704,10 @@ class Store:
         )
         self._save_closing_day(job_id, job)
         if stored.source == job.source:
-            # A page without a text is no reason to judge again, but it asks for no email either.
-            is_emptied = row["status"] == "offered" and stored.description and not job.description
+            is_emptied = bool(stored.description.strip()) and not job.description.strip()
             is_other_text = is_emptied or has_changed(stored, job)
+            if not is_emptied:
+                self._db.execute("UPDATE jobs SET text_gone_at = NULL WHERE id = ?", (job_id,))
         else:
             is_other_text = row["closed_at"] is not None  # The page with the stored text is gone.
         if is_other_text:
@@ -709,16 +718,29 @@ class Store:
 
         An opening that the student has not seen is judged again. An offer stays an offer, with its
         letter, and needs a new preview. What was skipped or applied to stays as it was.
+
+        A page without any text asks for no email, but it can also be incomplete for a day. That is
+        no reason to forget what is known, or to judge again. So only the old address stops
+        counting, until the page has a text again.
         """
         text = (job.model_dump_json(), title_key(job), job_id)
-        self._db.execute(
-            """UPDATE jobs SET job = ?, title_key = ?, status = 'new', reason = '',
-                   assessment = NULL, decision = NULL
-               WHERE id = ? AND status IN ('new', 'rejected')""",
-            text,
-        )
+        if job.description.strip():
+            self._db.execute(
+                """UPDATE jobs SET job = ?, title_key = ?, status = 'new', reason = '',
+                       assessment = NULL, decision = NULL, text_gone_at = NULL
+                   WHERE id = ? AND status IN ('new', 'rejected')""",
+                text,
+            )
+        else:
+            self._db.execute(
+                """UPDATE jobs SET text_gone_at = COALESCE(text_gone_at, CURRENT_TIMESTAMP)
+                   WHERE id = ? AND status IN ('new', 'rejected')""",
+                (job_id,),
+            )
         cursor = self._db.execute(
-            "UPDATE jobs SET job = ?, title_key = ? WHERE id = ? AND status = 'offered'", text
+            """UPDATE jobs SET job = ?, title_key = ?, text_gone_at = NULL
+               WHERE id = ? AND status = 'offered'""",
+            text,
         )
         if cursor.rowcount == 1:
             self._note(job_id, "edited")
@@ -1586,6 +1608,7 @@ def to_job(row: sqlite3.Row) -> StoredJob:
         assessment=Assessment.model_validate_json(row["assessment"]) if row["assessment"] else None,
         decision=Decision.model_validate_json(row["decision"]) if row["decision"] else None,
         stage=row["stage"],
+        is_text_gone=row["text_gone_at"] is not None,
     )
 
 

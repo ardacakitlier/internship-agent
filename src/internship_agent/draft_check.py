@@ -37,7 +37,8 @@ def check_listing(stored: StoredJob, listing: ListingState) -> Checked:
     """What can be known before a letter is written, which can cost money."""
     if listing != "listed":
         return Checked(mismatch=listing)
-    found = find_recipient(stored.job)
+    # Who takes applications says the page of today, not the one of yesterday.
+    found = None if stored.is_text_gone else find_recipient(stored.job)
     return Checked(found.address, found.sentence) if found else Checked(mismatch="no_address")
 
 

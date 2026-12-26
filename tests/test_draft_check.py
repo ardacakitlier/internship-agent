@@ -119,6 +119,15 @@ def test_an_old_listing_or_one_without_an_address_gets_no_draft(
     assert world.check() == Checked(mismatch=mismatch)
 
 
+def test_the_address_of_a_page_that_has_no_text_any_more_does_not_count(world, store) -> None:
+    job = store.job(1).job
+    assert job.source == "greenhouse" and job.description
+    store.add_job(job.model_copy(update={"description": ""}))
+    assert world.check() == Checked(mismatch="no_address")
+    store.add_job(job)
+    assert world.check().recipient == JOBS
+
+
 def test_a_listing_that_closes_later_is_open(world, store) -> None:
     with store._db as db:
         db.execute("UPDATE jobs SET closes_on = '2999-01-01'")

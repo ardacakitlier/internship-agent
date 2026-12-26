@@ -92,6 +92,83 @@ def test_an_edited_listing_is_judged_again(store, make_job, make_assessment, sta
     assert stored.job.description == "Now only 12 hours per week"
 
 
+def everything(store: Store) -> list[str]:
+    """What is stored about the openings, without the days on which they were seen."""
+    with store._db as db:
+        return [
+            str({name: row[name] for name in row.keys() if name not in {"seen_at", "text_gone_at"}})  # noqa: SIM118
+            for table in ("jobs", "events", "listings")
+            for row in db.execute(f"SELECT * FROM {table} ORDER BY 1")
+        ]
+
+
+@pytest.mark.parametrize("status", ["new", "rejected"])
+@pytest.mark.parametrize("empty", ["", " \n "])
+def test_a_page_that_lost_its_text_loses_nothing_that_is_known(
+    store, make_job, make_assessment, status, empty
+) -> None:
+    """It can be incomplete for a day. Only the address in the old text does not count then."""
+    store.add_job(first_party(make_job))
+    store.save_evaluation(1, make_assessment(), Decision(keep=False, score=10))
+    store.set_status(1, status, "too many hours")
+    before = everything(store)
+    assert not store.job(1).is_text_gone
+
+    for _ in range(2):
+        store.add_job(first_party(make_job, description=empty))
+        assert store.job(1).is_text_gone
+        assert everything(store) == before, "nothing is forgotten, and nothing is judged again"
+        with store._db as db:
+            db.execute("UPDATE jobs SET text_gone_at = '2026-12-01 08:00:00'")
+    store.add_job(first_party(make_job, description=empty))
+    (since,) = store._db.execute("SELECT text_gone_at FROM jobs").fetchone()
+    assert since == "2026-12-01 08:00:00", "the first day without a text counts"
+    store.add_job(make_job(source="adzuna", provider_id="adzuna:7"))
+    assert store.job(1).is_text_gone, "a copy elsewhere says nothing about the company's page"
+
+    store.add_job(first_party(make_job))
+    assert not store.job(1).is_text_gone, "the page shows it again"
+    assert (store.job(1).status, store.job(1).decision.score) == (status, 10)
+
+
+@pytest.mark.parametrize("status", ["new", "rejected"])
+def test_another_text_after_an_empty_page_is_judged_again(
+    store, make_job, make_assessment, status
+) -> None:
+    store.add_job(first_party(make_job))
+    store.save_evaluation(1, make_assessment(), Decision(keep=False, score=10))
+    store.set_status(1, status)
+    store.add_job(first_party(make_job, description=""))
+    store.add_job(first_party(make_job, description="Apply on our website"))
+    stored = store.job(1)
+    assert (stored.status, stored.decision, stored.is_text_gone) == ("new", None, False)
+    assert stored.job.description == "Apply on our website"
+
+
+@pytest.mark.parametrize("status", ["skipped", "applied"])
+def test_an_empty_page_changes_no_answer_of_the_student(store, make_job, status) -> None:
+    store.add_job(first_party(make_job))
+    store.set_status(1, status)
+    before = everything(store)
+    store.add_job(first_party(make_job, description=""))
+    assert everything(store) == before
+
+
+@pytest.mark.parametrize("status", ["new", "offered"])
+def test_a_listing_that_moves_to_a_page_without_a_text_keeps_no_address(
+    store, make_job, status
+) -> None:
+    """The company closes it on one of its pages, and shows it on another one without a text."""
+    pages = [("greenhouse", "Acme"), ("lever", "Acme")]
+    store.add_search_results([first_party(make_job)], complete=pages)
+    moved = make_job(source="lever", provider_id="lever:1", description="")
+    store.add_search_results([moved], complete=pages)
+    assert store.job(1).is_text_gone and store.listing_state(1) == "listed"
+    store.set_status(1, status)
+    store.add_search_results([moved.model_copy(update={"description": "New"})], complete=pages)
+    assert (store.job(1).job.description, store.job(1).is_text_gone) == ("New", False)
+
+
 @pytest.mark.parametrize("status", ["skipped", "applied"])
 def test_a_listing_the_student_is_done_with_is_left_alone(store, make_job, status) -> None:
     store.add_job(first_party(make_job))
